@@ -992,7 +992,12 @@ impl ConfigBuilder {
             return Err(Error::ErrIdentityNoPsk);
         }
 
-        self.offered_cipher_suites(is_client)?;
+        let dtls12_effective = self.min_version == DtlsVersion::Dtls1_2
+            && !self.require_post_quantum_key_exchange
+            && (self.cipher_suites.is_empty() || !self.configured_suites(false).is_empty());
+        if dtls12_effective {
+            self.offered_cipher_suites(is_client)?;
+        }
 
         Ok(())
     }
@@ -1011,28 +1016,43 @@ impl ConfigBuilder {
             .ok_or(Error::MissingCryptoProvider)?;
         self.validate(is_client)?;
 
+        let dtls12 = self.min_version == DtlsVersion::Dtls1_2
+            && !self.require_post_quantum_key_exchange
+            && (self.cipher_suites.is_empty() || !self.configured_suites(false).is_empty());
+
         // Each id is paired with the suite's own `is_psk`, so the checks below can tell the two
-        // families apart without a second definition of which suites are psk.
-        let mut local_cipher_suites: Vec<(CipherSuiteId, bool)> = self
-            .offered_cipher_suites(is_client)?
-            .iter()
-            .map(|cs| (cs.id(), cs.is_psk()))
-            .filter(|(id, _)| id.supported_by(crypto_provider.crypto()))
-            .collect();
-        if local_cipher_suites.is_empty() {
-            return Err(Error::ErrNoAvailableCipherSuites);
-        }
+        // families apart without a second definition of which suites are psk. When DTLS 1.2 is
+        // disallowed (`min_version == Dtls1_3`), legacy suites are never offered and a DTLS
+        // 1.3-only cipher suite (e.g. TLS_AES_256_GCM_SHA384) or DTLS 1.3-only signing key (e.g.
+        // ML-DSA-87) must not be rejected for lacking a DTLS 1.2 match.
+        let mut local_cipher_suites: Vec<(CipherSuiteId, bool)> = if dtls12 {
+            let suites: Vec<_> = self
+                .offered_cipher_suites(is_client)?
+                .iter()
+                .map(|cs| (cs.id(), cs.is_psk()))
+                .filter(|(id, _)| id.supported_by(crypto_provider.crypto()))
+                .collect();
+            if suites.is_empty() {
+                return Err(Error::ErrNoAvailableCipherSuites);
+            }
+            suites
+        } else {
+            Vec::new()
+        };
 
         let sigs: Vec<u16> = self.signature_schemes.iter().map(|x| *x as u16).collect();
         // A pair is listed only if the provider verifies what it stands for: in DTLS 1.2 an
         // ECDSA pair on every curve the provider verifies (the peer's certificate picks it).
-        let dtls12 = self.min_version == DtlsVersion::Dtls1_2;
         let local_signature_schemes: Vec<_> = parse_signature_schemes(&sigs, self.insecure_hashes)?
             .into_iter()
             .filter(|algorithm| algorithm.listed_with(crypto_provider.crypto(), dtls12))
             .collect();
 
-        let has_non_psk_suites = local_cipher_suites.iter().any(|(_, is_psk)| !is_psk);
+        let has_non_psk_suites = if dtls12 {
+            local_cipher_suites.iter().any(|(_, is_psk)| !is_psk)
+        } else {
+            true
+        };
         if has_non_psk_suites && local_signature_schemes.is_empty() {
             return Err(Error::ErrNoAvailableSignatureSchemes);
         }
@@ -1051,7 +1071,7 @@ impl ConfigBuilder {
             return Err(Error::ErrNoAvailableCipherSuites);
         }
 
-        if !is_client && has_non_psk_suites {
+        if dtls12 && !is_client && has_non_psk_suites {
             let signing_key = &self.certificates[0].private_key.signing_key;
             local_cipher_suites.retain(|(id, is_psk)| {
                 *is_psk
@@ -1078,10 +1098,16 @@ impl ConfigBuilder {
                     })
             });
             // A mixed config keeps its psk suites either way, so being left with only those
-            // means the certificate can sign none of the suites offered alongside them.
+            // means the certificate can sign none of the suites offered alongside them. If DTLS
+            // 1.3 is enabled, defer the error until we see whether the certificate can sign a
+            // DTLS 1.3 handshake (e.g. a DTLS 1.3-only ML-DSA-87 certificate); otherwise fail
+            // immediately.
             let only_psk_suites_left = local_cipher_suites.iter().all(|(_, is_psk)| *is_psk);
             if only_psk_suites_left {
-                return Err(Error::ErrNoAvailableCipherSuites);
+                if self.max_version != DtlsVersion::Dtls1_3 {
+                    return Err(Error::ErrNoAvailableCipherSuites);
+                }
+                local_cipher_suites.clear();
             }
         }
 
@@ -1116,7 +1142,7 @@ impl ConfigBuilder {
             }
         }
         if local_tls13_cipher_suites.is_empty() {
-            if self.min_version == DtlsVersion::Dtls1_3 {
+            if self.min_version == DtlsVersion::Dtls1_3 || local_cipher_suites.is_empty() {
                 return Err(Error::ErrNoAvailableCipherSuites);
             }
             max_version = DtlsVersion::Dtls1_2;
@@ -1168,12 +1194,13 @@ impl ConfigBuilder {
             .take(crate::dtls13::hello::KEY_SHARES_OFFERED)
             .collect();
 
-        // A list with TLS 1.3 suites only leaves nothing to negotiate DTLS 1.2 with; so does
-        // a required post-quantum key exchange, which DTLS 1.2 has no group for.
+        // A list with TLS 1.3 suites only, a DTLS 1.3-only certificate (e.g. ML-DSA-87), or a
+        // required post-quantum key exchange leaves nothing to negotiate DTLS 1.2 with.
         let min_version = if require_post_quantum
             || (max_version == DtlsVersion::Dtls1_3
-                && !self.cipher_suites.is_empty()
-                && self.configured_suites(false).is_empty())
+                && (local_cipher_suites.is_empty()
+                    || (!self.cipher_suites.is_empty()
+                        && self.configured_suites(false).is_empty())))
         {
             DtlsVersion::Dtls1_3
         } else {

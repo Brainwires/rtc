@@ -784,8 +784,10 @@ impl RTCCertificate {
 
         let signing_key = [
             SignatureScheme::EcdsaP256Sha256,
+            SignatureScheme::EcdsaP384Sha384,
             SignatureScheme::Ed25519,
             SignatureScheme::RsaPkcs1Sha256,
+            SignatureScheme::MlDsa87,
         ]
         .into_iter()
         .filter(|scheme| crypto.supports(crypto::CryptoAlgorithm::SigningKeyImport(*scheme)))
@@ -1094,6 +1096,9 @@ impl RTCCertificate {
             "1.2.840.113549.1.1.12" | "1.2.840.10045.4.3.3" => Some(HashAlgorithm::Sha384),
             // sha512WithRSAEncryption, ecdsa-with-SHA512
             "1.2.840.113549.1.1.13" | "1.2.840.10045.4.3.4" => Some(HashAlgorithm::Sha512),
+            // id-ml-dsa-87 (FIPS 204 / RFC 9881): CNSA 2.0 pairs ML-DSA-87 with SHA-384
+            // fingerprints (RFC 8122 section 5.1).
+            "2.16.840.1.101.3.4.3.19" => Some(HashAlgorithm::Sha384),
             _ => None,
         }
     }
@@ -1127,6 +1132,8 @@ impl RcgenSigningKey {
             SignatureScheme::RsaPkcs1Sha256 => &rcgen::PKCS_RSA_SHA256,
             SignatureScheme::RsaPkcs1Sha384 => &rcgen::PKCS_RSA_SHA384,
             SignatureScheme::RsaPkcs1Sha512 => &rcgen::PKCS_RSA_SHA512,
+            #[cfg(feature = "crypto-aws-lc-rs")]
+            SignatureScheme::MlDsa87 => &rcgen::PKCS_ML_DSA_87,
             _ => {
                 return Err(Error::UnsupportedCryptoOperation(format!(
                     "certificate generation does not support {scheme:?}"
@@ -1154,7 +1161,8 @@ impl RcgenSigningKey {
             }
             PublicKeyEncoding::EcUncompressedPoint
             | PublicKeyEncoding::Ed25519Raw
-            | PublicKeyEncoding::RsaPkcs1Der => public_key.bytes.to_vec(),
+            | PublicKeyEncoding::RsaPkcs1Der
+            | PublicKeyEncoding::MlDsa87Raw => public_key.bytes.to_vec(),
             _ => {
                 return Err(Error::UnsupportedCryptoOperation(format!(
                     "certificate generation does not support public-key encoding {:?}",
@@ -1891,6 +1899,57 @@ zj0EAQNIADBFAiEAix6bYOROXuhdGaXjT+viSaHtUBynCKIP3iVZS71mQ0sCIA1c
                 ("sha-512".to_owned(), CERT_ECDSA_SHA512_SHA512.to_owned()),
             ]
         );
+        Ok(())
+    }
+
+    #[cfg(feature = "crypto-aws-lc-rs")]
+    #[test]
+    fn test_generate_ml_dsa_87_certificate_emits_sha384_and_roundtrips_pem() -> Result<()> {
+        let provider = crypto::providers::AwsLcRsProvider::new();
+        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        let cert = RTCCertificate::generate_certificate(
+            provider.crypto(),
+            SignatureScheme::MlDsa87,
+            None,
+            now,
+        )?;
+        let fps = cert.get_fingerprints(provider.crypto())?;
+        assert_eq!(fps.len(), 2);
+        assert_eq!(fps[0].algorithm, "sha-256");
+        assert_eq!(fps[1].algorithm, "sha-384");
+
+        // serialize_pem / from_pem round-trip
+        let pem = cert.serialize_pem()?;
+        let reloaded = RTCCertificate::from_pem(&pem, provider.crypto())?;
+        assert_eq!(reloaded, cert);
+
+        // export_pem / import_pem round-trip with sha-384 expected fingerprint
+        let exported = cert.export_pem()?;
+        let imported = RTCCertificate::import_pem(
+            &exported,
+            provider.crypto(),
+            now + Duration::from_secs(60),
+            &[fps[1].clone()],
+        )?;
+        assert_eq!(imported, cert);
+        Ok(())
+    }
+
+    #[test]
+    fn test_generate_p384_certificate_and_roundtrip_pem() -> Result<()> {
+        let provider = default_test_provider()?;
+        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        let cert = RTCCertificate::generate_certificate(
+            provider.crypto(),
+            SignatureScheme::EcdsaP384Sha384,
+            None,
+            now,
+        )?;
+        let fps = cert.get_fingerprints(provider.crypto())?;
+        assert!(fps.iter().any(|f| f.algorithm == "sha-384"));
+        let pem = cert.serialize_pem()?;
+        let reloaded = RTCCertificate::from_pem(&pem, provider.crypto())?;
+        assert_eq!(reloaded, cert);
         Ok(())
     }
 }

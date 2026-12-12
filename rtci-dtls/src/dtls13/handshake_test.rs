@@ -2647,3 +2647,151 @@ fn a_required_post_quantum_key_exchange_is_negotiated_or_the_handshake_fails() -
     }
     Ok(())
 }
+
+/// Mutual-authentication DTLS 1.3 handshake with FIPS 204 ML-DSA-87 (`0x0906`) certificates
+/// and `SecP384r1MLKEM1024` key exchange over a 1200-byte MTU: verifies that the ~14 KB
+/// post-quantum flights (2,592-byte public keys + 4,627-byte `CertificateVerify` signatures +
+/// 1,665-byte key shares) fragment, reassemble, verify, and exchange protected application data.
+#[cfg(feature = "crypto-aws-lc-rs")]
+#[test]
+fn ml_dsa_87_mutual_auth_handshake_over_mtu_1200() -> Result<()> {
+    use crate::cipher_suite::CipherSuiteId;
+    use crate::config::ClientAuthType;
+    use crate::crypto::Certificate;
+    use crate::curve::named_curve::NamedCurve;
+    use crate::signature_hash_algorithm::SignatureScheme;
+
+    let provider: Arc<dyn RTCCryptoProvider> = Arc::new(crypto::providers::AwsLcRsProvider::new());
+    let client_cert = Certificate::generate_self_signed_with_alg(
+        vec!["client.cnsa.local".to_owned()],
+        &rcgen::PKCS_ML_DSA_87,
+        provider.crypto(),
+    )?;
+    let server_cert = Certificate::generate_self_signed_with_alg(
+        vec!["server.cnsa.local".to_owned()],
+        &rcgen::PKCS_ML_DSA_87,
+        provider.crypto(),
+    )?;
+
+    // PEM round-trip for ML-DSA-87 certificates must preserve the key.
+    let pem = server_cert.serialize_pem()?;
+    let reloaded = Certificate::from_pem(&pem, provider.crypto())?;
+    assert_eq!(reloaded, server_cert);
+
+    let client_cfg = ConfigBuilder::default()
+        .with_crypto_provider(provider.clone())
+        .with_certificates(vec![client_cert])
+        .with_insecure_skip_verify(true)
+        .with_protocol_versions(DtlsVersion::Dtls1_3, DtlsVersion::Dtls1_3)
+        .with_cipher_suites(vec![CipherSuiteId::Tls_Aes_256_Gcm_Sha384])
+        .with_signature_schemes(vec![SignatureScheme::MlDsa87])
+        .with_prefer_post_quantum_1024(true)
+        .with_require_post_quantum_key_exchange(true)
+        .with_mtu(1200)
+        .build(true, None)?;
+
+    let server_cfg = ConfigBuilder::default()
+        .with_crypto_provider(provider)
+        .with_certificates(vec![server_cert])
+        .with_client_auth(ClientAuthType::RequireAnyClientCert)
+        .with_cookie_exchange(false)
+        .with_protocol_versions(DtlsVersion::Dtls1_3, DtlsVersion::Dtls1_3)
+        .with_cipher_suites(vec![CipherSuiteId::Tls_Aes_256_Gcm_Sha384])
+        .with_signature_schemes(vec![SignatureScheme::MlDsa87])
+        .with_prefer_post_quantum_1024(true)
+        .with_require_post_quantum_key_exchange(true)
+        .with_mtu(1200)
+        .build(false, None)?;
+
+    let mut pair = Pair::with(Arc::new(client_cfg), Arc::new(server_cfg))?;
+    let mut server_flight_bytes = 0usize;
+    let mut max_datagram = 0usize;
+    for _ in 0..64 {
+        let to_server = take(&mut pair.client);
+        for d in &to_server {
+            max_datagram = max_datagram.max(d.len());
+            assert!(d.len() <= 1200, "client datagram exceeded MTU: {}", d.len());
+        }
+        let progress_c = !to_server.is_empty();
+        pair.deliver_to_server(to_server);
+
+        let to_client = take(&mut pair.server);
+        for d in &to_client {
+            max_datagram = max_datagram.max(d.len());
+            server_flight_bytes += d.len();
+            assert!(d.len() <= 1200, "server datagram exceeded MTU: {}", d.len());
+        }
+        let progress_s = !to_client.is_empty();
+        pair.deliver_to_client(to_client);
+
+        if pair.client_complete && pair.server_complete {
+            break;
+        }
+        if !progress_c && !progress_s {
+            // Flights exceeding RFC 9147 §5.8.3's 10-record burst cap (such as a ~10+ KB
+            // ML-DSA-87 + SecP384r1MLKEM1024 flight at MTU 1200) complete once the client's
+            // delayed ACK or the server's next pacing/retransmit timer fires.
+            let next = match (
+                pair.client.poll_timeout(&server_addr()),
+                pair.server.poll_timeout(&client_addr()),
+            ) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            };
+            let Some(t) = next else {
+                break;
+            };
+            pair.now = t;
+            let _ = pair.client.handle_timeout(server_addr(), t);
+            let _ = pair.server.handle_timeout(client_addr(), t);
+        }
+    }
+
+    assert!(
+        pair.client_complete,
+        "client handshake did not complete (client_error={:?}, server_error={:?}, server_flight_bytes={server_flight_bytes})",
+        pair.client_error, pair.server_error,
+    );
+    assert!(
+        pair.server_complete,
+        "server handshake did not complete (client_error={:?}, server_error={:?})",
+        pair.client_error, pair.server_error,
+    );
+    assert!(
+        server_flight_bytes > 7000,
+        "expected fragmented PQ server flight (>7 KB), got {server_flight_bytes} B"
+    );
+    assert!(max_datagram <= 1200);
+
+    let c_state = pair.client.get_connection_state(server_addr()).unwrap();
+    let s_state = pair.server.get_connection_state(client_addr()).unwrap();
+    assert_eq!(c_state.negotiated_version(), Some(DtlsVersion::Dtls1_3));
+    assert_eq!(s_state.negotiated_version(), Some(DtlsVersion::Dtls1_3));
+    assert_eq!(
+        c_state.cipher_suite().unwrap().id(),
+        CipherSuiteId::Tls_Aes_256_Gcm_Sha384
+    );
+    assert_eq!(
+        s_state.cipher_suite().unwrap().id(),
+        CipherSuiteId::Tls_Aes_256_Gcm_Sha384
+    );
+    assert_eq!(
+        c_state.key_exchange_group(),
+        Some(NamedCurve::SecP384r1MlKem1024)
+    );
+    assert_eq!(
+        s_state.key_exchange_group(),
+        Some(NamedCurve::SecP384r1MlKem1024)
+    );
+
+    // Bidirectional application data after handshake.
+    assert_eq!(
+        pair.client_sends(b"cnsa-2.0-mldsa87-client-to-server"),
+        vec![b"cnsa-2.0-mldsa87-client-to-server".to_vec()]
+    );
+    assert_eq!(
+        pair.server_sends(b"cnsa-2.0-mldsa87-server-to-client"),
+        vec![b"cnsa-2.0-mldsa87-server-to-client".to_vec()]
+    );
+    Ok(())
+}

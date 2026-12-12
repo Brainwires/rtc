@@ -32,6 +32,9 @@ pub enum HashAlgorithm {
     /// `Intrinsic` (`8`): the hash is part of the signature algorithm. The value of Ed25519
     /// (`0x0807`) and of the RSASSA-PSS schemes (`0x0804` to `0x0806`), whose first byte this is.
     Ed25519 = 8,
+    /// `ML-DSA` (`9`): first byte of the `draft-ietf-tls-mldsa` schemes (`0x0904`..`0x0906`).
+    /// The hash is intrinsic to FIPS 204 ML-DSA.
+    MlDsa = 9,
     /// An algorithm this crate does not implement.
     Unsupported,
 }
@@ -47,6 +50,7 @@ impl From<u8> for HashAlgorithm {
             5 => HashAlgorithm::Sha384,
             6 => HashAlgorithm::Sha512,
             8 => HashAlgorithm::Ed25519,
+            9 => HashAlgorithm::MlDsa,
             _ => HashAlgorithm::Unsupported,
         }
     }
@@ -63,6 +67,7 @@ impl fmt::Display for HashAlgorithm {
             HashAlgorithm::Sha384 => write!(f, "sha-384"), // [RFC4055]
             HashAlgorithm::Sha512 => write!(f, "sha-512"), // [RFC4055]
             HashAlgorithm::Ed25519 => write!(f, "null"), // [RFC4055]
+            HashAlgorithm::MlDsa => write!(f, "ml-dsa"),
             _ => write!(f, "unknown or unsupported hash algorithm"),
         }
     }
@@ -99,6 +104,12 @@ pub enum SignatureAlgorithm {
     RsaPssRsaeSha384 = 5,
     /// `rsa_pss_rsae_sha512` (`0x0806`).
     RsaPssRsaeSha512 = 6,
+    /// `mldsa87` (`0x0906`, `draft-ietf-tls-mldsa`, FIPS 204 ML-DSA-87; DTLS 1.3 only).
+    ///
+    /// Uses internal discriminant `0xfe` so it does not collide with `RsaPssRsaeSha512 = 6` on
+    /// the low wire byte; wire encoding and decoding go through
+    /// [`SignatureHashAlgorithm::scheme_code`] and [`SignatureHashAlgorithm::from_scheme_code`].
+    MlDsa87 = 0xfe,
     /// An algorithm this crate does not implement.
     Unsupported = 0xff,
 }
@@ -138,23 +149,40 @@ pub struct SignatureHashAlgorithm {
 
 impl SignatureHashAlgorithm {
     /// The pair as the 16-bit SignatureScheme of RFC 8446 section 4.2.3: the hash byte, then
-    /// the signature byte.
+    /// the signature byte (with `0x0906` mapped for `(HashAlgorithm::MlDsa, SignatureAlgorithm::MlDsa87)`).
     pub fn scheme_code(&self) -> u16 {
-        u16::from_be_bytes([self.hash as u8, self.signature as u8])
+        match (self.hash, self.signature) {
+            (HashAlgorithm::MlDsa, SignatureAlgorithm::MlDsa87) => 0x0906,
+            _ => u16::from_be_bytes([self.hash as u8, self.signature as u8]),
+        }
     }
 
     /// The pair for a 16-bit SignatureScheme.
     pub fn from_scheme_code(code: u16) -> Self {
-        let [hash, signature] = code.to_be_bytes();
-        Self {
-            hash: hash.into(),
-            signature: signature.into(),
+        match code {
+            0x0906 => Self {
+                hash: HashAlgorithm::MlDsa,
+                signature: SignatureAlgorithm::MlDsa87,
+            },
+            // Other 0x09xx code points (e.g. ML-DSA-44 0x0904, ML-DSA-65 0x0905) share low
+            // bytes with RsaPssRsaeSha256/384; keep them explicitly unsupported.
+            _ if (code >> 8) == 0x09 => Self {
+                hash: HashAlgorithm::MlDsa,
+                signature: SignatureAlgorithm::Unsupported,
+            },
+            _ => {
+                let [hash, signature] = code.to_be_bytes();
+                Self {
+                    hash: hash.into(),
+                    signature: signature.into(),
+                }
+            }
         }
     }
 
     /// Whether the pair may sign a TLS 1.3 CertificateVerify (RFC 8446 section 4.4.3): ECDSA
-    /// with the curve its hash names, Ed25519, or RSASSA-PSS. RSA PKCS#1 v1.5 and SHA-1 may
-    /// not.
+    /// with the curve its hash names, Ed25519, RSASSA-PSS, or ML-DSA-87 (`draft-ietf-tls-mldsa`).
+    /// RSA PKCS#1 v1.5 and SHA-1 may not.
     pub(crate) fn is_tls13_signature(&self) -> bool {
         matches!(
             (self.signature, self.hash),
@@ -167,13 +195,16 @@ impl SignatureHashAlgorithm {
                     | SignatureAlgorithm::RsaPssRsaeSha384
                     | SignatureAlgorithm::RsaPssRsaeSha512,
                 HashAlgorithm::Ed25519
-            )
+            ) | (SignatureAlgorithm::MlDsa87, HashAlgorithm::MlDsa)
         )
     }
 
     pub(crate) fn crypto_scheme(&self) -> Result<crypto::SignatureScheme> {
         match (self.signature, self.hash) {
             (SignatureAlgorithm::Ed25519, _) => Ok(crypto::SignatureScheme::Ed25519),
+            (SignatureAlgorithm::MlDsa87, HashAlgorithm::MlDsa) => {
+                Ok(crypto::SignatureScheme::MlDsa87)
+            }
             (SignatureAlgorithm::RsaPssRsaeSha256, HashAlgorithm::Ed25519) => {
                 Ok(crypto::SignatureScheme::RsaPssSha256)
             }
@@ -217,6 +248,10 @@ impl SignatureHashAlgorithm {
     /// `h`; any other pair is its one scheme. (In TLS 1.3 an ECDSA scheme names the curve too,
     /// RFC 8446 section 4.2.3: [`crypto_scheme`](Self::crypto_scheme).)
     pub(crate) fn tls12_schemes(&self) -> Vec<crypto::SignatureScheme> {
+        if self.signature == SignatureAlgorithm::MlDsa87 {
+            // draft-ietf-tls-mldsa: ML-DSA is TLS 1.3 / DTLS 1.3 only.
+            return Vec::new();
+        }
         if self.signature == SignatureAlgorithm::Ecdsa {
             EcdsaCurve::ALL
                 .into_iter()
@@ -364,6 +399,12 @@ pub(crate) fn default_signature_schemes() -> Vec<SignatureHashAlgorithm> {
             hash: HashAlgorithm::Ed25519,
             signature: SignatureAlgorithm::RsaPssRsaeSha512,
         },
+        // FIPS 204 ML-DSA-87 (draft-ietf-tls-mldsa, 0x0906): DTLS 1.3 only; filtered out on
+        // providers without ML-DSA-87 (such as `ring`) via `listed_with`.
+        SignatureHashAlgorithm {
+            hash: HashAlgorithm::MlDsa,
+            signature: SignatureAlgorithm::MlDsa87,
+        },
     ]
 }
 
@@ -473,6 +514,10 @@ pub enum SignatureScheme {
     /// `ED25519` (`0x0807`).
     Ed25519 = 0x0807,
 
+    // Post-quantum ML-DSA algorithms (draft-ietf-tls-mldsa, TLS 1.3 / DTLS 1.3 only).
+    /// `MLDSA87` (`0x0906`, FIPS 204 ML-DSA-87; CNSA 2.0 quantum-resistant authentication).
+    MlDsa87 = 0x0906,
+
     // Legacy signature and hash algorithms for TLS 1.2.
     /// `PKCS1_WITH_SHA1` (`0x0201`).
     Pkcs1WithSha1 = 0x0201,
@@ -492,21 +537,17 @@ pub(crate) fn parse_signature_schemes(
 
     let mut out = vec![];
     for ss in sigs {
-        let sig: SignatureAlgorithm = ((*ss & 0xFF) as u8).into();
-        if sig == SignatureAlgorithm::Unsupported {
+        let pair = SignatureHashAlgorithm::from_scheme_code(*ss);
+        if pair.signature == SignatureAlgorithm::Unsupported {
             return Err(Error::ErrInvalidSignatureAlgorithm);
         }
-        let h: HashAlgorithm = (((*ss >> 8) & 0xFF) as u8).into();
-        if h == HashAlgorithm::Unsupported || h.invalid() {
+        if pair.hash == HashAlgorithm::Unsupported || pair.hash.invalid() {
             return Err(Error::ErrInvalidHashAlgorithm);
         }
-        if h.insecure() && !insecure_hashes {
+        if pair.hash.insecure() && !insecure_hashes {
             continue;
         }
-        out.push(SignatureHashAlgorithm {
-            hash: h,
-            signature: sig,
-        })
+        out.push(pair);
     }
 
     if out.is_empty() {

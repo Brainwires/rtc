@@ -135,7 +135,9 @@ impl Certificate {
         let schemes = [
             CryptoSignatureScheme::Ed25519,
             CryptoSignatureScheme::EcdsaP256Sha256,
+            CryptoSignatureScheme::EcdsaP384Sha384,
             CryptoSignatureScheme::RsaPkcs1Sha256,
+            CryptoSignatureScheme::MlDsa87,
         ];
         let signing_key = schemes
             .into_iter()
@@ -249,7 +251,16 @@ impl CryptoPrivateKey {
         } else if key_pair.is_compatible(&rcgen::PKCS_RSA_SHA256) {
             CryptoSignatureScheme::RsaPkcs1Sha256
         } else {
-            return Err(Error::UnsupportedKeyPair);
+            #[cfg(feature = "crypto-aws-lc-rs")]
+            if key_pair.is_compatible(&rcgen::PKCS_ML_DSA_87) {
+                CryptoSignatureScheme::MlDsa87
+            } else {
+                return Err(Error::UnsupportedKeyPair);
+            }
+            #[cfg(not(feature = "crypto-aws-lc-rs"))]
+            {
+                return Err(Error::UnsupportedKeyPair);
+            }
         };
         let signing_key = crypto
             .import_signing_key(scheme, serialized_der.as_ref())
@@ -293,6 +304,8 @@ pub(crate) fn generate_key_signature(
 pub const OID_ED25519: Oid<'static> = oid!(1.3.101.112);
 /// The X.509 algorithm OID for ECDSA with a named curve.
 pub const OID_ECDSA: Oid<'static> = oid!(1.2.840.10045.2.1);
+/// The X.509 algorithm OID for FIPS 204 ML-DSA-87 (RFC 9881: `id-ml-dsa-87`).
+pub const OID_ML_DSA_87: Oid<'static> = oid!(2.16.840.1.101.3.4.3.19);
 
 /// The hash and signature pair `der`, an X.509 certificate, is signed with, as a TLS 1.2
 /// SignatureAndHashAlgorithm. `None` for an algorithm with no such pair here (RSASSA-PSS, or
@@ -316,6 +329,7 @@ fn certificate_signature_pair(der: &[u8]) -> Option<SignatureHashAlgorithm> {
         "1.2.840.113549.1.1.12" => (HashAlgorithm::Sha384, SignatureAlgorithm::Rsa),
         "1.2.840.113549.1.1.13" => (HashAlgorithm::Sha512, SignatureAlgorithm::Rsa),
         "1.3.101.112" => (HashAlgorithm::Ed25519, SignatureAlgorithm::Ed25519),
+        "2.16.840.1.101.3.4.3.19" => (HashAlgorithm::MlDsa, SignatureAlgorithm::MlDsa87),
         _ => return None,
     };
     Some(SignatureHashAlgorithm { hash, signature })
@@ -375,6 +389,16 @@ fn verify_signature(
         | SignatureAlgorithm::RsaPssRsaeSha256
         | SignatureAlgorithm::RsaPssRsaeSha384
         | SignatureAlgorithm::RsaPssRsaeSha512 => PublicKeyEncoding::RsaPkcs1Der,
+        SignatureAlgorithm::MlDsa87 => {
+            // RFC 9881: id-ml-dsa-87 AlgorithmIdentifier MUST omit parameters.
+            let spki_alg = &certificate.tbs_certificate.subject_pki.algorithm;
+            if spki_alg.algorithm.to_id_string() != "2.16.840.1.101.3.4.3.19"
+                || spki_alg.parameters.is_some()
+            {
+                return Err(Error::ErrKeySignatureMismatch);
+            }
+            PublicKeyEncoding::MlDsa87Raw
+        }
         SignatureAlgorithm::Unsupported => return Err(Error::ErrKeySignatureVerifyUnimplemented),
     };
     if hash_algorithm.signature.is_rsa()

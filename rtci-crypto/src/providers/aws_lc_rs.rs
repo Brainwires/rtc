@@ -162,18 +162,22 @@ impl RTCCrypto for AwsLcRsCrypto {
                         | SignatureScheme::RsaPkcs1Sha512
                         | SignatureScheme::RsaPssSha256
                         | SignatureScheme::RsaPssSha384
-                        | SignatureScheme::RsaPssSha512,
+                        | SignatureScheme::RsaPssSha512
+                        | SignatureScheme::MlDsa87,
                 )
                 | CryptoAlgorithm::SigningKeyGeneration(
                     SignatureScheme::Ed25519
                         | SignatureScheme::EcdsaP256Sha256
-                        | SignatureScheme::RsaPkcs1Sha256,
+                        | SignatureScheme::EcdsaP384Sha384
+                        | SignatureScheme::RsaPkcs1Sha256
+                        | SignatureScheme::MlDsa87,
                 )
                 | CryptoAlgorithm::SigningKeyImport(
                     SignatureScheme::Ed25519
                         | SignatureScheme::EcdsaP256Sha256
                         | SignatureScheme::EcdsaP384Sha384
-                        | SignatureScheme::RsaPkcs1Sha256,
+                        | SignatureScheme::RsaPkcs1Sha256
+                        | SignatureScheme::MlDsa87,
                 )
         )
     }
@@ -858,6 +862,8 @@ enum AwsLcRsSigningKeyKind {
     /// ECDSA P-256 with SHA-256 or P-384 with SHA-384: the scheme fixes the curve.
     Ecdsa(signature::EcdsaKeyPair),
     Rsa(signature::RsaKeyPair),
+    /// FIPS 204 ML-DSA-87 (`draft-ietf-tls-mldsa`, code point `0x0906`).
+    MlDsa87(signature::PqdsaKeyPair),
 }
 
 struct AwsLcRsSigningKey {
@@ -877,6 +883,10 @@ impl AwsLcRsSigningKey {
                 &signature::ECDSA_P256_SHA256_ASN1_SIGNING,
                 &rng,
             ),
+            SignatureScheme::EcdsaP384Sha384 => signature::EcdsaKeyPair::generate_pkcs8(
+                &signature::ECDSA_P384_SHA384_ASN1_SIGNING,
+                &rng,
+            ),
             // W3C webrtc-pc 4.9 generateCertificate: RSASSA-PKCS1-v1_5 with a 2048-bit
             // modulus, public exponent 65537 (AWS-LC's key generation default), SHA-256.
             SignatureScheme::RsaPkcs1Sha256 => {
@@ -885,6 +895,23 @@ impl AwsLcRsSigningKey {
                     .map_err(|_| CryptoError::RandomnessFailed)?;
                 let pkcs8 = key.as_der().map_err(|_| CryptoError::RandomnessFailed)?;
                 return Self::import(scheme, pkcs8.as_ref());
+            }
+            SignatureScheme::MlDsa87 => {
+                let key = signature::PqdsaKeyPair::generate(&signature::ML_DSA_87_SIGNING)
+                    .map_err(|_| CryptoError::RandomnessFailed)?;
+                let pkcs8 = key
+                    .to_pkcs8v1()
+                    .map_err(|_| CryptoError::RandomnessFailed)?;
+                let public_key = key.public_key().as_ref().to_vec();
+                let pkcs8_der = SecretVec::new(pkcs8.as_ref().to_vec());
+                crate::scrub_stack();
+                return Ok(Arc::new(Self {
+                    scheme,
+                    kind: AwsLcRsSigningKeyKind::MlDsa87(key),
+                    public_key,
+                    public_key_encoding: PublicKeyEncoding::MlDsa87Raw,
+                    pkcs8_der,
+                }));
             }
             _ => {
                 return Err(CryptoError::UnsupportedAlgorithm(
@@ -934,6 +961,17 @@ impl AwsLcRsSigningKey {
                     AwsLcRsSigningKeyKind::Rsa(key),
                     public,
                     PublicKeyEncoding::RsaPkcs1Der,
+                )
+            }
+            SignatureScheme::MlDsa87 => {
+                let key =
+                    signature::PqdsaKeyPair::from_pkcs8(&signature::ML_DSA_87_SIGNING, pkcs8_der)
+                        .map_err(|_| CryptoError::InvalidPrivateKey)?;
+                let public = key.public_key().as_ref().to_vec();
+                (
+                    AwsLcRsSigningKeyKind::MlDsa87(key),
+                    public,
+                    PublicKeyEncoding::MlDsa87Raw,
                 )
             }
             _ => {
@@ -997,6 +1035,15 @@ impl SigningKey for AwsLcRsSigningKey {
                     .map_err(|_| CryptoError::Provider("signature generation failed".into()))?;
                 Ok(signature)
             }
+            AwsLcRsSigningKeyKind::MlDsa87(key) => {
+                let mut sig = vec![0u8; signature::ML_DSA_87_SIGNING.signature_len()];
+                let written = key.sign(message, &mut sig).map_err(|_| {
+                    CryptoError::Provider("ML-DSA-87 signature generation failed".into())
+                })?;
+                sig.truncate(written);
+                crate::scrub_stack();
+                Ok(sig)
+            }
         }
     }
 
@@ -1039,6 +1086,7 @@ fn verification_algorithm(
         SignatureScheme::RsaPssSha256 => &signature::RSA_PSS_2048_8192_SHA256,
         SignatureScheme::RsaPssSha384 => &signature::RSA_PSS_2048_8192_SHA384,
         SignatureScheme::RsaPssSha512 => &signature::RSA_PSS_2048_8192_SHA512,
+        SignatureScheme::MlDsa87 => &signature::ML_DSA_87,
     }
 }
 
@@ -1049,6 +1097,7 @@ fn verify_public_key_encoding(
     let valid = matches!(
         (scheme, encoding),
         (SignatureScheme::Ed25519, PublicKeyEncoding::Ed25519Raw)
+            | (SignatureScheme::MlDsa87, PublicKeyEncoding::MlDsa87Raw)
             | (
                 SignatureScheme::EcdsaP256Sha256
                     | SignatureScheme::EcdsaP256Sha384
@@ -1389,5 +1438,79 @@ mod fips_cipher_tests {
             aws_cbc.encrypt_blocks(&iv, &mut []),
             Err(CryptoError::OutputTooSmall { .. })
         ));
+    }
+
+    #[test]
+    fn ml_dsa_87_keygen_pkcs8_sign_verify_roundtrip() {
+        let crypto = AwsLcRsCrypto;
+        assert!(crypto.supports(CryptoAlgorithm::Signature(SignatureScheme::MlDsa87)));
+        assert!(crypto.supports(CryptoAlgorithm::SigningKeyGeneration(
+            SignatureScheme::MlDsa87
+        )));
+        assert!(crypto.supports(CryptoAlgorithm::SigningKeyImport(SignatureScheme::MlDsa87)));
+
+        let key = crypto
+            .generate_signing_key(SignatureScheme::MlDsa87)
+            .expect("ML-DSA-87 keygen");
+        let pk = key.public_key();
+        assert_eq!(pk.encoding, PublicKeyEncoding::MlDsa87Raw);
+        assert_eq!(pk.bytes.len(), 2592, "FIPS 204 ML-DSA-87 public key length");
+
+        let msg = b"DTLS 1.3 CertificateVerify ML-DSA-87 test transcript";
+        let sig = key.sign(SignatureScheme::MlDsa87, msg).expect("sign");
+        assert_eq!(sig.len(), 4627, "FIPS 204 ML-DSA-87 signature length");
+
+        crypto
+            .verify_signature(SignatureScheme::MlDsa87, pk, msg, &sig)
+            .expect("verify");
+        assert!(matches!(
+            crypto.verify_signature(SignatureScheme::MlDsa87, pk, b"tampered", &sig),
+            Err(CryptoError::InvalidSignature)
+        ));
+        assert!(matches!(
+            crypto.verify_signature(
+                SignatureScheme::MlDsa87,
+                PublicKey {
+                    encoding: PublicKeyEncoding::Ed25519Raw,
+                    bytes: pk.bytes,
+                },
+                msg,
+                &sig,
+            ),
+            Err(CryptoError::InvalidPublicKey)
+        ));
+
+        // Export PKCS#8 and re-import.
+        let pkcs8 = key.to_pkcs8_der().unwrap().expect("exportable");
+        let imported = crypto
+            .import_signing_key(SignatureScheme::MlDsa87, pkcs8.as_ref())
+            .expect("import ML-DSA-87 PKCS#8");
+        assert_eq!(imported.public_key().bytes, pk.bytes);
+        let sig2 = imported
+            .sign(SignatureScheme::MlDsa87, msg)
+            .expect("sign imported");
+        crypto
+            .verify_signature(SignatureScheme::MlDsa87, imported.public_key(), msg, &sig2)
+            .expect("verify imported");
+    }
+
+    #[test]
+    fn ecdsa_p384_keygen_and_roundtrip() {
+        let crypto = AwsLcRsCrypto;
+        assert!(crypto.supports(CryptoAlgorithm::SigningKeyGeneration(
+            SignatureScheme::EcdsaP384Sha384
+        )));
+        let key = crypto
+            .generate_signing_key(SignatureScheme::EcdsaP384Sha384)
+            .expect("P-384 keygen");
+        let pk = key.public_key();
+        assert_eq!(pk.encoding, PublicKeyEncoding::EcUncompressedPoint);
+        assert_eq!(pk.bytes.len(), 97);
+        let sig = key
+            .sign(SignatureScheme::EcdsaP384Sha384, b"p384 msg")
+            .expect("sign");
+        crypto
+            .verify_signature(SignatureScheme::EcdsaP384Sha384, pk, b"p384 msg", &sig)
+            .expect("verify");
     }
 }

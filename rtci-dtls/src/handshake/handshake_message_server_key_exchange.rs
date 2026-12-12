@@ -63,8 +63,7 @@ impl HandshakeMessageServerKeyExchange {
         writer.write_u8(self.public_key.len() as u8)?;
         writer.write_all(&self.public_key)?;
 
-        writer.write_u8(self.algorithm.hash as u8)?;
-        writer.write_u8(self.algorithm.signature as u8)?;
+        writer.write_u16::<BigEndian>(self.algorithm.scheme_code())?;
 
         writer.write_u16::<BigEndian>(self.signature.len() as u16)?;
         writer.write_all(&self.signature)?;
@@ -126,17 +125,14 @@ impl HandshakeMessageServerKeyExchange {
             return Err(Error::ErrBufferTooSmall);
         }
 
-        let hash_algorithm = data[offset].into();
-        offset += 1;
-        if data.len() <= offset {
+        if data.len() < offset + 4 {
             return Err(Error::ErrBufferTooSmall);
         }
-
-        let signature_algorithm = data[offset].into();
-        offset += 1;
-        if data.len() < offset + 2 {
-            return Err(Error::ErrBufferTooSmall);
-        }
+        let algorithm = SignatureHashAlgorithm::from_scheme_code(u16::from_be_bytes([
+            data[offset],
+            data[offset + 1],
+        ]));
+        offset += 2;
 
         let signature_length = (((data[offset] as u16) << 8) | data[offset + 1] as u16) as usize;
         offset += 2;
@@ -155,10 +151,7 @@ impl HandshakeMessageServerKeyExchange {
             elliptic_curve_type,
             named_curve,
             public_key,
-            algorithm: SignatureHashAlgorithm {
-                hash: hash_algorithm,
-                signature: signature_algorithm,
-            },
+            algorithm,
             signature,
         })
     }
