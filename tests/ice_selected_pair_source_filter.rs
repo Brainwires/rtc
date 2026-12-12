@@ -128,11 +128,9 @@ fn selected_pair_packets_received(pc: &mut RTCPeerConnection) -> u64 {
 async fn non_stun_datagrams_from_other_addresses_are_dropped() -> Result<()> {
     let mut offer = Peer::new(RTCDtlsRole::Server).await?;
     let mut answer = Peer::new(RTCDtlsRole::Client).await?;
-    let init = RTCDataChannelInit {
-        ordered: true,
-        negotiated: Some(NEGOTIATED_ID),
-        ..Default::default()
-    };
+    let init = RTCDataChannelInit::new()
+        .with_ordered(true)
+        .with_negotiated(NEGOTIATED_ID);
     let offer_dc = offer
         .pc
         .create_data_channel("strays", Some(init.clone()))?
@@ -198,11 +196,9 @@ async fn non_stun_datagrams_from_other_addresses_are_dropped() -> Result<()> {
 async fn srtp_shaped_packets_are_decrypted_only_from_the_peers_address() -> Result<()> {
     let mut offer = Peer::new(RTCDtlsRole::Server).await?;
     let mut answer = Peer::new(RTCDtlsRole::Client).await?;
-    let init = RTCDataChannelInit {
-        ordered: true,
-        negotiated: Some(NEGOTIATED_ID),
-        ..Default::default()
-    };
+    let init = RTCDataChannelInit::new()
+        .with_ordered(true)
+        .with_negotiated(NEGOTIATED_ID);
     offer.pc.create_data_channel("srtp", Some(init.clone()))?;
     answer.pc.create_data_channel("srtp", Some(init))?;
     let sdp = offer.pc.create_offer(None)?;

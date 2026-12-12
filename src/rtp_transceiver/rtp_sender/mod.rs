@@ -122,10 +122,7 @@
 //! let mut peer_connection = RTCPeerConnectionBuilder::new().build(Instant::now())?;
 //!
 //! // Configure simulcast with three layers
-//! let mut init = RTCRtpTransceiverInit {
-//!     direction: RTCRtpTransceiverDirection::Sendrecv,
-//!     ..Default::default()
-//! };
+//! let mut init = RTCRtpTransceiverInit::sendrecv();
 //!
 //! // High quality layer
 //! init.send_encodings.push(RTCRtpEncodingParameters {

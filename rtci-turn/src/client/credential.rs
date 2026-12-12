@@ -265,6 +265,7 @@ impl Credential {
                     unsigned
                 }
             }
+            _ => return Ok(Checked::NeverReceived),
         };
         Ok(Checked::Valid(valid))
     }

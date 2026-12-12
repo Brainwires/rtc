@@ -130,7 +130,7 @@ impl From<RequestError> for Error {
     fn from(err: RequestError) -> Self {
         match err {
             RequestError::Failed(err) => err,
-            RequestError::Rejected(response) => Error::ServerRejected(response),
+            RequestError::Rejected(response) => Error::ServerRejected(Box::new(response)),
         }
     }
 }

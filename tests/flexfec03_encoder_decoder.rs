@@ -427,10 +427,9 @@ async fn run_fec(fec: Fec, drop_on_the_wire: bool) -> Result<()> {
 
     answerer_pc.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Recvonly,
-            ..Default::default()
-        }),
+        Some(RTCRtpTransceiverInit::with_direction(
+            RTCRtpTransceiverDirection::Recvonly,
+        )),
     )?;
     answerer_pc.add_local_candidate(
         RTCIceCandidate::from(&host_candidate(&answerer_local_addr)?).to_json()?,

@@ -70,6 +70,8 @@ impl Ssrc {
     }
 }
 
+impl crate::attribute::sealed::Sealed for Ssrc {}
+
 impl TypedAttribute for Ssrc {
     const NAME: &'static str = "ssrc";
 
@@ -138,6 +140,8 @@ pub struct SsrcGroup {
     /// media stream).
     pub ssrcs: Vec<u32>,
 }
+
+impl crate::attribute::sealed::Sealed for SsrcGroup {}
 
 impl TypedAttribute for SsrcGroup {
     const NAME: &'static str = "ssrc-group";

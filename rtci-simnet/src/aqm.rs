@@ -100,6 +100,7 @@ impl AqmConfig {
 
 /// Outcome of enqueuing one packet into [`AqmQueue`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum AqmOutcome {
     /// Packet accepted; leaves the bottleneck after `sojourn` delay with the resulting ECN
     /// codepoint (potentially upgraded to `Some(EcnCodepoint::Ce)`).

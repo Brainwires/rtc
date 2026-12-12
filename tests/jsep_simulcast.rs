@@ -1650,11 +1650,11 @@ fn a_reanswer_naming_a_rid_outside_the_offer_ignores_it() -> TestResult {
         .collect();
     let id = pc1.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendrecv,
-            streams: vec![],
-            send_encodings: encodings,
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendrecv)
+                .with_streams(vec![])
+                .with_send_encodings(encodings),
+        ),
     )?;
     let sender = pc1
         .rtp_transceiver(id)

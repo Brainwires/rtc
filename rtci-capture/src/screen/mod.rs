@@ -25,6 +25,7 @@ pub mod x11_session;
 
 /// Pixel layout of a captured screen [`Frame`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PixelFormat {
     /// 32-bit BGRA, 8 bits per channel (`kCVPixelFormatType_32BGRA` on macOS).
     Bgra,
@@ -61,6 +62,7 @@ pub struct MonitorRect {
 
 /// Which Wayland desktop-portal source to capture. Ignored on X11 and macOS.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum CaptureSource {
     /// Capture the real physical monitor.
     #[default]

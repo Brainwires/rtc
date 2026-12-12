@@ -603,10 +603,7 @@ fn drive(
     let link = world.link;
     world.peers[0].pc.create_data_channel(
         "lossy-link",
-        Some(RTCDataChannelInit {
-            ordered: false,
-            ..Default::default()
-        }),
+        Some(RTCDataChannelInit::new().with_ordered(false)),
     )?;
     let now = world.now;
     let offer = world.peers[0].pc.create_offer(None)?;

@@ -53,6 +53,7 @@ impl Protocol {
 
 /// Which protocol answered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum MappingProtocol {
     /// PCP (RFC 6887).
     Pcp,
@@ -151,6 +152,7 @@ pub fn pcp_map_request(
 
 /// What a PCP response says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PcpAnswer {
     /// SUCCESS with the mapping.
     Mapped(Mapping),
@@ -214,6 +216,7 @@ pub fn nat_pmp_map_request(
 
 /// A NAT-PMP answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum NatPmpAnswer {
     /// The external IPv4 address (opcode 128).
     Address(Ipv4Addr),

@@ -523,12 +523,54 @@ fn tclass(_: &socket2::SockRef<'_>) -> io::Result<u32> {
 /// # Errors
 ///
 /// The option is refused or not offered on this platform.
-pub fn set_traffic_class(socket: socket2::SockRef<'_>, ipv6: bool, value: u8) -> io::Result<()> {
+fn set_traffic_class_ref(socket: socket2::SockRef<'_>, ipv6: bool, value: u8) -> io::Result<()> {
     if ipv6 {
         set_tclass(&socket, u32::from(value))
     } else {
         socket.set_tos_v4(u32::from(value))
     }
+}
+
+fn traffic_class_ref(socket: socket2::SockRef<'_>, ipv6: bool) -> io::Result<u32> {
+    if ipv6 {
+        tclass(&socket)
+    } else {
+        socket.tos_v4()
+    }
+}
+
+/// Sets the socket's IPv4 TOS / IPv6 Traffic Class byte (`IP_TOS` / `IPV6_TCLASS`).
+///
+/// Accepts any standard socket reference implementing [`AsFd`](std::os::fd::AsFd) on Unix
+/// (or `AsSocket` on Windows) without exposing `socket2` in the public API.
+///
+/// # Errors
+///
+/// The option is refused or not offered on this platform.
+#[cfg(unix)]
+pub fn set_traffic_class<S: std::os::fd::AsFd>(
+    socket: &S,
+    ipv6: bool,
+    value: u8,
+) -> io::Result<()> {
+    set_traffic_class_ref(socket2::SockRef::from(socket), ipv6, value)
+}
+
+/// Sets the socket's IPv4 TOS / IPv6 Traffic Class byte (`IP_TOS` / `IPV6_TCLASS`).
+///
+/// Accepts any standard socket reference implementing `AsSocket` on Windows without exposing
+/// `socket2` in the public API.
+///
+/// # Errors
+///
+/// The option is refused or not offered on this platform.
+#[cfg(windows)]
+pub fn set_traffic_class<S: std::os::windows::io::AsSocket>(
+    socket: &S,
+    ipv6: bool,
+    value: u8,
+) -> io::Result<()> {
+    set_traffic_class_ref(socket2::SockRef::from(socket), ipv6, value)
 }
 
 /// The byte the socket's packets carry in the IPv4 TOS / IPv6 Traffic Class field, as the
@@ -537,12 +579,20 @@ pub fn set_traffic_class(socket: socket2::SockRef<'_>, ipv6: bool, value: u8) ->
 /// # Errors
 ///
 /// The option is not offered on this platform.
-pub fn traffic_class(socket: socket2::SockRef<'_>, ipv6: bool) -> io::Result<u32> {
-    if ipv6 {
-        tclass(&socket)
-    } else {
-        socket.tos_v4()
-    }
+#[cfg(unix)]
+pub fn traffic_class<S: std::os::fd::AsFd>(socket: &S, ipv6: bool) -> io::Result<u32> {
+    traffic_class_ref(socket2::SockRef::from(socket), ipv6)
+}
+
+/// The byte the socket's packets carry in the IPv4 TOS / IPv6 Traffic Class field, as the
+/// operating system reports it (`getsockopt` of `IP_TOS` / `IPV6_TCLASS`).
+///
+/// # Errors
+///
+/// The option is not offered on this platform.
+#[cfg(windows)]
+pub fn traffic_class<S: std::os::windows::io::AsSocket>(socket: &S, ipv6: bool) -> io::Result<u32> {
+    traffic_class_ref(socket2::SockRef::from(socket), ipv6)
 }
 
 #[cfg(test)]

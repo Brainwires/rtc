@@ -93,7 +93,7 @@ impl HandshakeRandom {
         self.gmt_unix_time = shared::time::wall_clock_now();
         random
             .fill(&mut self.random_bytes)
-            .map_err(|error| crate::error::Error::Crypto(error))?;
+            .map_err(crate::error::Error::Crypto)?;
         Ok(())
     }
 }

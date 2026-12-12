@@ -121,7 +121,7 @@ impl NamedCurve {
     ) -> Result<NamedCurveKeypair> {
         let active = crypto
             .start_key_exchange(self.crypto_algorithm()?)
-            .map_err(|error| Error::Crypto(error))?;
+            .map_err(Error::Crypto)?;
         let public_key = active.public_key().to_vec();
         Ok(NamedCurveKeypair {
             curve: self,

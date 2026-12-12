@@ -9,11 +9,10 @@
 /// ```
 /// use rtci::peer_connection::configuration::RTCAnswerOptions;
 ///
-/// let options = RTCAnswerOptions {
-///     voice_activity_detection: Some(true),
-/// };
+/// let options = RTCAnswerOptions::new().with_voice_activity_detection(true);
 /// ```
 #[derive(Default, Debug, PartialEq, Eq, Copy, Clone)]
+#[non_exhaustive]
 pub struct RTCAnswerOptions {
     /// RFC 9429 section 5.3.3.1 `VoiceActivityDetection`, when specified: `Some(true)` keeps
     /// silence suppression where the offer indicated support for it (its `CN` formats, an
@@ -22,6 +21,19 @@ pub struct RTCAnswerOptions {
     /// not use silence suppression. `None` (the default) leaves the answer as the media engine
     /// has it.
     pub voice_activity_detection: Option<bool>,
+}
+
+impl RTCAnswerOptions {
+    /// Creates an empty `RTCAnswerOptions` dictionary (all defaults).
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sets [`Self::voice_activity_detection`].
+    pub fn with_voice_activity_detection(mut self, enabled: bool) -> Self {
+        self.voice_activity_detection = Some(enabled);
+        self
+    }
 }
 
 /// Options for creating SDP offers.
@@ -35,16 +47,14 @@ pub struct RTCAnswerOptions {
 /// use rtci::peer_connection::configuration::RTCOfferOptions;
 ///
 /// // Create offer with ICE restart
-/// let options = RTCOfferOptions {
-///     ice_restart: true,
-///     ..Default::default()
-/// };
+/// let options = RTCOfferOptions::new().with_ice_restart(true);
 /// ```
 ///
 /// ## Specifications
 ///
 /// * [W3C RTCOfferOptions](https://www.w3.org/TR/webrtc/#dictionary-rtcofferoptions-members)
 #[derive(Default, Debug, PartialEq, Eq, Copy, Clone)]
+#[non_exhaustive]
 pub struct RTCOfferOptions {
     /// Force ICE restart with new credentials.
     ///
@@ -77,4 +87,35 @@ pub struct RTCOfferOptions {
     /// W3C webrtc-pc 4.4.3 legacy `offerToReceiveVideo`; as
     /// [`offer_to_receive_audio`](Self::offer_to_receive_audio) for video.
     pub offer_to_receive_video: Option<bool>,
+}
+
+impl RTCOfferOptions {
+    /// Creates an `RTCOfferOptions` dictionary with all defaults (`ice_restart = false`).
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sets [`Self::ice_restart`].
+    pub fn with_ice_restart(mut self, ice_restart: bool) -> Self {
+        self.ice_restart = ice_restart;
+        self
+    }
+
+    /// Sets [`Self::voice_activity_detection`].
+    pub fn with_voice_activity_detection(mut self, enabled: bool) -> Self {
+        self.voice_activity_detection = Some(enabled);
+        self
+    }
+
+    /// Sets [`Self::offer_to_receive_audio`].
+    pub fn with_offer_to_receive_audio(mut self, offer: bool) -> Self {
+        self.offer_to_receive_audio = Some(offer);
+        self
+    }
+
+    /// Sets [`Self::offer_to_receive_video`].
+    pub fn with_offer_to_receive_video(mut self, offer: bool) -> Self {
+        self.offer_to_receive_video = Some(offer);
+        self
+    }
 }

@@ -187,6 +187,7 @@ impl SimulcastRateAllocator {
 
 /// Standard WebRTC SVC scalability modes (W3C `webrtc-svc`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum SvcScalabilityMode {
     /// 1 spatial layer, 1 temporal layer.
     L1T1,

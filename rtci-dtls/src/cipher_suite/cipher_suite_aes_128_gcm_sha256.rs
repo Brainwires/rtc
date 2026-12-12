@@ -19,6 +19,8 @@ impl CipherSuiteAes128GcmSha256 {
     }
 }
 
+impl crate::cipher_suite::sealed::Sealed for CipherSuiteAes128GcmSha256 {}
+
 impl CipherSuite for CipherSuiteAes128GcmSha256 {
     fn to_string(&self) -> String {
         if self.rsa {

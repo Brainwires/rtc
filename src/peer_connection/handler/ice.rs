@@ -163,6 +163,7 @@ impl<'a> IceHandler<'a> {
                 Some(::ice::DataPath::Valid(local, remote)) => {
                     Some((local.id().to_owned(), remote.id().to_owned()))
                 }
+                Some(_) => None,
             };
 
             // only ICE connection is ready and bypass it
@@ -349,6 +350,7 @@ impl<'a> IceHandler<'a> {
                 Some(::ice::DataPath::Valid(local, remote)) => {
                     Some((local.id().to_owned(), remote.id().to_owned()))
                 }
+                Some(_) => None,
             };
             let bytes = msg.message.len();
             let now = msg.now;

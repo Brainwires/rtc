@@ -176,6 +176,7 @@ async fn handle(State(app): State<Arc<App>>, request: Request) -> Response {
                             }
                             Ok(None)
                         }
+                        Ok(_) => Err(app.endpoint.unprocessable("unsupported PATCH kind")),
                     },
                 }
             };
@@ -213,6 +214,7 @@ async fn handle(State(app): State<Arc<App>>, request: Request) -> Response {
                 None => app.endpoint.not_found(),
             }
         }
+        Ok(_) => app.endpoint.unprocessable("unsupported request"),
     };
     response.map(axum::body::Body::from)
 }

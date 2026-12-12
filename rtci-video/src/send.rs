@@ -117,6 +117,7 @@ pub fn min_bitrate_for(pixels: u64, framerate: f64) -> u32 {
 /// Which of resolution and frame rate gives way when the target is short (W3C
 /// `RTCDegradationPreference`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum DegradationPreference {
     /// "Degrade a balance of framerate and resolution": the steps alternate, resolution first.
     /// The W3C default.
@@ -132,6 +133,7 @@ pub enum DegradationPreference {
 
 /// How often a key-frame request is served.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum KeyFrameRateLimit {
     /// RFC 5104 section 3.5.1: a request that arrives within two round trips of the last key
     /// frame sent is not served (the requester had not seen it yet). The round trip is the one
@@ -144,6 +146,7 @@ pub enum KeyFrameRateLimit {
 
 /// What asked for a key frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum KeyFrameTrigger {
     /// A Picture Loss Indication from the peer (RFC 4585 6.3.1).
     Pli,
@@ -155,6 +158,7 @@ pub enum KeyFrameTrigger {
 
 /// What became of a key-frame request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum KeyFrameDecision {
     /// The next picture encoded is a key frame.
     Served,
@@ -237,6 +241,7 @@ pub struct RtpStreamConfig {
 
 /// Why a picture was not sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum DropReason {
     /// The target is 0: the pacer's pause.
     Paused,
@@ -267,6 +272,7 @@ pub struct SentFrame {
 
 /// What [`SendPipeline::send_frame`] did with a picture.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum FrameOutcome {
     /// Encoded and packetized.
     Sent(SentFrame),

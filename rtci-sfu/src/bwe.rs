@@ -10,6 +10,7 @@ use crate::layers::Layer;
 
 /// Relative priority of a subscribed video track when allocating a subscriber's bandwidth.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+#[non_exhaustive]
 pub enum TrackPriority {
     /// Background thumbnail or off-screen tile (lowest priority; paused first).
     Background = 1,

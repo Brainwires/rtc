@@ -774,7 +774,7 @@ fn initalize_cipher_suite(
 
         let mut chains = vec![];
         if !cfg.insecure_skip_verify {
-            let cert_verifier = cfg.server_cert_verifier.as_ref().ok_or_else(|| {
+            let cert_verifier = cfg.server_cert_verifier.as_ref().ok_or({
                 (
                     Some(Alert {
                         alert_level: AlertLevel::Fatal,

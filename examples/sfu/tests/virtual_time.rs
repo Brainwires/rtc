@@ -330,10 +330,9 @@ impl Subscriber {
         let mut pc = pc(&runtime)?;
         pc.add_transceiver_from_kind(
             RtpCodecKind::Video,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Recvonly,
-                ..Default::default()
-            }),
+            Some(RTCRtpTransceiverInit::with_direction(
+                RTCRtpTransceiverDirection::Recvonly,
+            )),
         )?;
         Ok(Self {
             peer: Peer::new(runtime, ip, Protocol::Whep, pc)?,

@@ -86,11 +86,17 @@ pub use simulcast::{Rid, RidDirection, RidIdGrammar, Simulcast, SimulcastId};
 pub use source::{Ssrc, SsrcGroup};
 pub use validate::check_attribute;
 
+pub(crate) mod sealed {
+    pub trait Sealed {}
+}
+
 /// An attribute with a value whose grammar this crate knows.
 ///
 /// `parse` takes the text after `a=<name>:` and checks all of it; `Display` writes that text
 /// back in the form the defining RFC gives.
-pub trait TypedAttribute: Sized + fmt::Display {
+///
+/// This trait is sealed and cannot be implemented outside `rtci-sdp`.
+pub trait TypedAttribute: sealed::Sealed + Sized + fmt::Display {
     /// The attribute name, as it follows `a=`.
     const NAME: &'static str;
 
@@ -162,6 +168,8 @@ macro_rules! string_attribute {
                 &self.0
             }
         }
+
+        impl $crate::attribute::sealed::Sealed for $name {}
 
         impl $crate::attribute::TypedAttribute for $name {
             const NAME: &'static str = $key;

@@ -942,6 +942,8 @@ mod tests {
 
     struct MockCipherSuite {}
 
+    impl crate::cipher_suite::sealed::Sealed for MockCipherSuite {}
+
     impl CipherSuite for MockCipherSuite {
         fn to_string(&self) -> String {
             "MockCipherSuite".into()

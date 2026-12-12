@@ -7,6 +7,7 @@ use rtp::codec::dependency_descriptor::DependencyDescriptor;
 
 /// The video payload formats the pipeline assembles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum Codec {
     /// VP8 (RFC 7741).
     Vp8,
@@ -68,6 +69,7 @@ pub type PictureGroup = Vec<(u8, Vec<u8>)>;
 
 /// What a codec payload descriptor says about a frame's place in the stream.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum CodecHeader {
     /// None of the descriptors below: H.264, H.265, or AV1 without a Dependency Descriptor.
     #[default]

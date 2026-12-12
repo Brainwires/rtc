@@ -122,11 +122,9 @@ async fn send_larger_than_max_message_size_is_rejected() -> Result<()> {
     let mut offer = Peer::new(RTCDtlsRole::Server).await?;
     let mut answer = Peer::new(RTCDtlsRole::Client).await?;
 
-    let init = RTCDataChannelInit {
-        ordered: true,
-        negotiated: Some(NEGOTIATED_ID),
-        ..Default::default()
-    };
+    let init = RTCDataChannelInit::new()
+        .with_ordered(true)
+        .with_negotiated(NEGOTIATED_ID);
     let offer_dc = offer
         .pc
         .create_data_channel("size", Some(init.clone()))?

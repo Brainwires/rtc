@@ -48,11 +48,11 @@ fn add(
 ) -> rtci::Result<RTCRtpSenderId> {
     pc.add_transceiver_from_kind(
         kind,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendonly,
-            streams: vec![],
-            send_encodings: encodings,
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                .with_streams(vec![])
+                .with_send_encodings(encodings),
+        ),
     )
     .map(RTCRtpSenderId::from)
 }

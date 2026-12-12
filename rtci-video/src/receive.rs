@@ -103,6 +103,7 @@ pub struct DecodeRequest {
 
 /// What the decoder made of a picture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DecodeOutcome {
     /// Decoded.
     Decoded {

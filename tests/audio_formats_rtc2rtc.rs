@@ -347,14 +347,14 @@ impl World {
         };
         let transceiver = world.peers[0].pc.add_transceiver_from_kind(
             kind,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Sendonly,
-                streams: vec![],
-                send_encodings: vec![RTCRtpEncodingParameters {
-                    active: true,
-                    ..Default::default()
-                }],
-            }),
+            Some(
+                RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                    .with_streams(vec![])
+                    .with_send_encodings(vec![RTCRtpEncodingParameters {
+                        active: true,
+                        ..Default::default()
+                    }]),
+            ),
         )?;
         let sender = world.peers[0]
             .pc
@@ -1042,14 +1042,14 @@ fn codec_preferences_do_not_renumber_the_formats_a_sender_sends() -> Result<()> 
     let mut pc = Peer::new("10.0.0.1:5000", false)?.pc;
     let transceiver = pc.add_transceiver_from_kind(
         RtpCodecKind::Audio,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendonly,
-            streams: vec![],
-            send_encodings: vec![RTCRtpEncodingParameters {
-                active: true,
-                ..Default::default()
-            }],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                .with_streams(vec![])
+                .with_send_encodings(vec![RTCRtpEncodingParameters {
+                    active: true,
+                    ..Default::default()
+                }]),
+        ),
     )?;
     let sender = pc
         .rtp_transceiver(transceiver)

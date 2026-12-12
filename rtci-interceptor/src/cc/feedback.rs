@@ -6,6 +6,7 @@ use crate::twcc::stream_supports_twcc;
 
 /// The per-packet feedback format a stream's arrivals are reported in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum CongestionFeedbackFormat {
     /// RTCP congestion control feedback, RFC 8888 (`a=rtcp-fb:<pt> ack ccfb`).
     Rfc8888,

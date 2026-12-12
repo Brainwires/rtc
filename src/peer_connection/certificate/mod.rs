@@ -33,7 +33,7 @@
 //! use rtci::peer_connection::configuration::RTCConfigurationBuilder;
 //! use rtci::peer_connection::certificate::RTCCertificate;
 //! use rtci::crypto::{self, SignatureScheme};
-//! use rtci::peer_connection::certificate::CertificateParams;
+//! use rtci::peer_connection::certificate::RTCCertificateParams;
 //!
 //! # fn example() -> Result<(), Box<dyn std::error::Error>> {
 //!     let provider = crypto::default_provider()?;
@@ -41,7 +41,7 @@
 //! let certificate = RTCCertificate::generate(
 //!     provider.crypto(),
 //!     SignatureScheme::EcdsaP256Sha256,
-//!     CertificateParams::new(vec!["localhost".to_owned()])?,
+//!     RTCCertificateParams::new(vec!["localhost".to_owned()]),
 //! )?;
 //!
 //! // Use in peer connection
@@ -61,7 +61,7 @@
 //! ```
 //! use rtci::peer_connection::certificate::RTCCertificate;
 //! use rtci::crypto::{self, SignatureScheme};
-//! use rtci::peer_connection::certificate::CertificateParams;
+//! use rtci::peer_connection::certificate::RTCCertificateParams;
 //!
 //! # fn example() -> Result<(), Box<dyn std::error::Error>> {
 //!     let provider = crypto::default_provider()?;
@@ -69,7 +69,7 @@
 //! let certificate = RTCCertificate::generate(
 //!     provider.crypto(),
 //!     SignatureScheme::Ed25519,
-//!     CertificateParams::new(vec!["localhost".to_owned()])?,
+//!     RTCCertificateParams::new(vec!["localhost".to_owned()]),
 //! )?;
 //!
 //! // Get fingerprint for SDP signaling
@@ -86,14 +86,14 @@
 //!     let provider = crypto::default_provider()?;
 //! use rtci::peer_connection::certificate::RTCCertificate;
 //! use rtci::crypto::{self, SignatureScheme};
-//! use rtci::peer_connection::certificate::CertificateParams;
+//! use rtci::peer_connection::certificate::RTCCertificateParams;
 //! use std::fs;
 //!
 //! // First run: Generate and save certificate
 //! let certificate = RTCCertificate::generate(
 //!     provider.crypto(),
 //!     SignatureScheme::EcdsaP256Sha256,
-//!     CertificateParams::new(vec!["localhost".to_owned()])?,
+//!     RTCCertificateParams::new(vec!["localhost".to_owned()]),
 //! )?;
 //! let pem_data = certificate.serialize_pem()?;
 //! fs::write("my_cert.pem", pem_data)?;
@@ -111,14 +111,14 @@
 //! ```
 //! use rtci::peer_connection::certificate::RTCCertificate;
 //! use rtci::crypto::{self, SignatureScheme};
-//! use rtci::peer_connection::certificate::CertificateParams;
+//! use rtci::peer_connection::certificate::RTCCertificateParams;
 //!
 //! # fn example() -> Result<(), Box<dyn std::error::Error>> {
 //!     let provider = crypto::default_provider()?;
 //! let certificate = RTCCertificate::generate(
 //!     provider.crypto(),
 //!     SignatureScheme::EcdsaP256Sha256,
-//!     CertificateParams::new(vec!["localhost".to_owned()])?,
+//!     RTCCertificateParams::new(vec!["localhost".to_owned()]),
 //! )?;
 //!
 //! // Get fingerprints for SDP offer/answer
@@ -136,7 +136,7 @@
 //! ```
 //! use rtci::peer_connection::certificate::RTCCertificate;
 //! use rtci::crypto::{self, SignatureScheme};
-//! use rtci::peer_connection::certificate::CertificateParams;
+//! use rtci::peer_connection::certificate::RTCCertificateParams;
 //! use std::time::Instant;
 //!
 //! # fn example() -> Result<(), Box<dyn std::error::Error>> {
@@ -146,7 +146,7 @@
 //! let _ecdsa_cert = RTCCertificate::generate(
 //!     provider.crypto(),
 //!     SignatureScheme::EcdsaP256Sha256,
-//!     CertificateParams::new(vec!["localhost".to_owned()])?,
+//!     RTCCertificateParams::new(vec!["localhost".to_owned()]),
 //! )?;
 //! println!("ECDSA generation: {:?}", start.elapsed());
 //!
@@ -155,7 +155,7 @@
 //! let _ed_cert = RTCCertificate::generate(
 //!     provider.crypto(),
 //!     SignatureScheme::Ed25519,
-//!     CertificateParams::new(vec!["localhost".to_owned()])?,
+//!     RTCCertificateParams::new(vec!["localhost".to_owned()]),
 //! )?;
 //! println!("Ed25519 generation: {:?}", start.elapsed());
 //! # Ok(())
@@ -212,13 +212,82 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use crypto::{HashAlgorithm, PublicKeyEncoding, RTCCrypto, SignatureScheme, SigningKey};
-/// X.509 certificate parameters — subject alt names, validity window, distinguished name.
+/// Parameters for generating a self-signed [`RTCCertificate`].
 ///
-/// Re-exported from `rcgen` because it appears in [`RTCCertificate::generate`]'s signature and
-/// must therefore be nameable without adding a direct `rcgen` dependency. Certificate *format*
-/// is deliberately not a crypto-provider concern (see `docs/crypto-provider-decisions.md`), so
-/// this type stays an rcgen type rather than being wrapped.
-pub use rcgen::CertificateParams;
+/// Replaces the previously re-exported `rcgen::CertificateParams` so callers do not couple to
+/// `rcgen`'s 0.x API.
+#[derive(Debug, Clone, Default)]
+#[non_exhaustive]
+pub struct RTCCertificateParams {
+    /// Subject Alternative Names (DNS names or IP addresses).
+    pub subject_alt_names: Vec<String>,
+    /// Optional X.509 Subject Common Name (`CN`).
+    pub common_name: Option<String>,
+    /// Optional certificate validity start time (`notBefore`).
+    pub not_before: Option<SystemTime>,
+    /// Optional certificate validity end time (`notAfter`).
+    pub not_after: Option<SystemTime>,
+    /// Optional positive X.509 serial number bytes (at most 20 octets per RFC 5280 §4.1.2.2).
+    pub serial_number: Option<Vec<u8>>,
+}
+
+impl RTCCertificateParams {
+    /// Creates certificate parameters with the given Subject Alternative Names.
+    #[must_use]
+    pub fn new(subject_alt_names: Vec<String>) -> Self {
+        Self {
+            subject_alt_names,
+            ..Default::default()
+        }
+    }
+
+    /// Sets the X.509 Subject Common Name (`CN`).
+    #[must_use]
+    pub fn with_common_name(mut self, common_name: impl Into<String>) -> Self {
+        self.common_name = Some(common_name.into());
+        self
+    }
+
+    /// Sets the certificate validity start time (`notBefore`).
+    #[must_use]
+    pub fn with_not_before(mut self, not_before: SystemTime) -> Self {
+        self.not_before = Some(not_before);
+        self
+    }
+
+    /// Sets the certificate validity end time (`notAfter`).
+    #[must_use]
+    pub fn with_not_after(mut self, not_after: SystemTime) -> Self {
+        self.not_after = Some(not_after);
+        self
+    }
+
+    /// Sets the X.509 certificate serial number bytes.
+    #[must_use]
+    pub fn with_serial_number(mut self, serial_number: Vec<u8>) -> Self {
+        self.serial_number = Some(serial_number);
+        self
+    }
+
+    fn into_rcgen(self) -> Result<rcgen::CertificateParams> {
+        let mut params = rcgen::CertificateParams::new(self.subject_alt_names)?;
+        if let Some(cn) = self.common_name {
+            let mut dn = rcgen::DistinguishedName::new();
+            dn.push(rcgen::DnType::CommonName, cn);
+            params.distinguished_name = dn;
+        }
+        if let Some(nb) = self.not_before {
+            params.not_before = nb.into();
+        }
+        if let Some(na) = self.not_after {
+            params.not_after = na.into();
+        }
+        if let Some(serial) = self.serial_number {
+            params.serial_number = Some(serial.into());
+        }
+        Ok(params)
+    }
+}
 use rustls::pki_types::CertificateDer;
 
 use crate::error::{Error, Result};
@@ -259,14 +328,14 @@ pub const MAX_CERTIFICATE_LIFETIME: Duration = Duration::from_secs(365 * 24 * 60
 /// ```
 /// # use rtci::peer_connection::certificate::RTCCertificate;
 /// # use rtci::crypto::{self, SignatureScheme};
-/// # use rtci::peer_connection::certificate::CertificateParams;
+/// # use rtci::peer_connection::certificate::RTCCertificateParams;
 /// # fn example() -> Result<(), Box<dyn std::error::Error>> {
 ///     let provider = crypto::default_provider()?;
 /// // Generate ECDSA P-256 key pair and certificate
 /// let certificate = RTCCertificate::generate(
 ///     provider.crypto(),
 ///     SignatureScheme::EcdsaP256Sha256,
-///     CertificateParams::new(vec!["localhost".to_owned()])?,
+///     RTCCertificateParams::new(vec!["localhost".to_owned()]),
 /// )?;
 ///
 /// // Certificate is ready to use
@@ -281,14 +350,14 @@ pub const MAX_CERTIFICATE_LIFETIME: Duration = Duration::from_secs(365 * 24 * 60
 /// ```
 /// # use rtci::peer_connection::certificate::RTCCertificate;
 /// # use rtci::crypto::{self, SignatureScheme};
-/// # use rtci::peer_connection::certificate::CertificateParams;
+/// # use rtci::peer_connection::certificate::RTCCertificateParams;
 /// # fn example() -> Result<(), Box<dyn std::error::Error>> {
 ///     let provider = crypto::default_provider()?;
 /// // Generate Ed25519 key pair and certificate
 /// let certificate = RTCCertificate::generate(
 ///     provider.crypto(),
 ///     SignatureScheme::Ed25519,
-///     CertificateParams::new(vec!["localhost".to_owned()])?,
+///     RTCCertificateParams::new(vec!["localhost".to_owned()]),
 /// )?;
 ///
 /// // Get fingerprints for SDP signaling
@@ -306,8 +375,8 @@ pub const MAX_CERTIFICATE_LIFETIME: Duration = Duration::from_secs(365 * 24 * 60
 /// # fn example() -> Result<(), Box<dyn std::error::Error>> {
 /// # use rtci::peer_connection::certificate::RTCCertificate;
 /// # use rtci::crypto::{self, SignatureScheme};
-/// # use rtci::peer_connection::certificate::CertificateParams;
-/// # let params = CertificateParams::new(vec!["localhost".to_owned()])?;
+/// # use rtci::peer_connection::certificate::RTCCertificateParams;
+/// # let params = RTCCertificateParams::new(vec!["localhost".to_owned()]);
 /// # let provider = crypto::default_provider()?;
 /// # let certificate = RTCCertificate::generate(
 /// #     provider.crypto(),
@@ -335,14 +404,14 @@ pub const MAX_CERTIFICATE_LIFETIME: Duration = Duration::from_secs(365 * 24 * 60
 /// # use rtci::peer_connection::configuration::RTCConfigurationBuilder;
 /// # use rtci::peer_connection::certificate::RTCCertificate;
 /// # use rtci::crypto::{self, SignatureScheme};
-/// # use rtci::peer_connection::certificate::CertificateParams;
+/// # use rtci::peer_connection::certificate::RTCCertificateParams;
 /// # fn example() -> Result<(), Box<dyn std::error::Error>> {
 ///     let provider = crypto::default_provider()?;
 /// // Generate certificate
 /// let certificate = RTCCertificate::generate(
 ///     provider.crypto(),
 ///     SignatureScheme::EcdsaP256Sha256,
-///     CertificateParams::new(vec!["localhost".to_owned()])?,
+///     RTCCertificateParams::new(vec!["localhost".to_owned()]),
 /// )?;
 ///
 /// // Configure peer connection with custom certificate
@@ -431,7 +500,7 @@ impl RTCCertificate {
     pub fn generate(
         crypto: &dyn RTCCrypto,
         scheme: SignatureScheme,
-        params: CertificateParams,
+        params: RTCCertificateParams,
     ) -> Result<Self> {
         let signing_key = crypto.generate_signing_key(scheme).map_err(crypto_error)?;
         Self::generate_from_signing_key(params, scheme, signing_key)
@@ -461,16 +530,14 @@ impl RTCCertificate {
             .unwrap_or(DEFAULT_CERTIFICATE_LIFETIME)
             .min(MAX_CERTIFICATE_LIFETIME);
         let name = shared::util::math_rand_alpha(16);
-        let mut params = CertificateParams::new(vec![name.clone()])?;
-        let mut distinguished_name = rcgen::DistinguishedName::new();
-        distinguished_name.push(rcgen::DnType::CommonName, name);
-        params.distinguished_name = distinguished_name;
         // RFC 5280 section 4.1.2.2: a positive serial of at most 20 octets.
         let mut serial: [u8; 16] = shared::random::random();
         serial[0] &= 0x7f;
-        params.serial_number = Some(serial.to_vec().into());
-        params.not_before = now.into();
-        params.not_after = params.not_before + lifetime;
+        let params = RTCCertificateParams::new(vec![name.clone()])
+            .with_common_name(name)
+            .with_serial_number(serial.to_vec())
+            .with_not_before(now)
+            .with_not_after(now + lifetime);
         let mut certificate = Self::generate(crypto, scheme, params)?;
         certificate.expires = now + lifetime;
         Ok(certificate)
@@ -530,66 +597,20 @@ impl RTCCertificate {
     ///
     /// This is the provider-neutral replacement for the removed `from_key_pair`.
     pub fn generate_from_signing_key(
-        params: CertificateParams,
+        params: RTCCertificateParams,
         scheme: SignatureScheme,
         signing_key: Arc<dyn SigningKey>,
     ) -> Result<Self> {
-        let not_after = params.not_after;
+        let rcgen_params = params.into_rcgen()?;
+        let not_after = rcgen_params.not_after;
         let adapter = RcgenSigningKey::new(scheme, signing_key.clone())?;
-        let x509_cert = params.self_signed(&adapter)?;
+        let x509_cert = rcgen_params.self_signed(&adapter)?;
         let expires = certificate_expiration(not_after);
         Ok(Self::from_signing_key(
             vec![x509_cert.der().to_owned()],
             signing_key,
             expires,
         ))
-    }
-
-    /// Builds a self-signed certificate from an rcgen key pair, using the built-in crypto
-    /// provider.
-    ///
-    /// Kept by the Brainwires fork: upstream removed it in favour of the provider-neutral
-    /// [`generate_from_signing_key`](Self::generate_from_signing_key), which this now wraps.
-    /// Ed25519, ECDSA P-256/SHA-256, ECDSA P-384/SHA-384 and RSA/SHA-256 key pairs are accepted.
-    /// P-384 since 0.6.6: it is what rcgen 0.14.11's `KeyPair::generate()` returns; its
-    /// certificate is signed with ECDSA / SHA-384 and its DTLS handshakes with
-    /// `ecdsa_secp384r1_sha384` (RFC 8446 section 4.2.3; the ECDSA / SHA-384 pair in DTLS 1.2),
-    /// which a peer must accept. The fingerprint is the SHA-256 hash of the certificate, as for
-    /// any key (RFC 8122 section 5). The engine's own certificates stay on P-256 (RFC 8827
-    /// section 6.5).
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for any other key type, or if the provider cannot import the key.
-    ///
-    /// Only with a built-in provider (feature `crypto-ring` or `crypto-aws-lc-rs`): rcgen's
-    /// `KeyPair` exists only with an rcgen crypto backend, which those features turn on. Without
-    /// one, generate through the application's provider ([`generate`](Self::generate),
-    /// [`generate_certificate`](Self::generate_certificate)) or wrap a key it holds
-    /// ([`generate_from_signing_key`](Self::generate_from_signing_key),
-    /// [`from_signing_key`](Self::from_signing_key), [`from_pkcs8`](Self::from_pkcs8)).
-    #[cfg(any(feature = "crypto-ring", feature = "crypto-aws-lc-rs"))]
-    pub fn from_key_pair(key_pair: rcgen::KeyPair) -> Result<Self> {
-        let scheme = if key_pair.is_compatible(&rcgen::PKCS_ED25519) {
-            SignatureScheme::Ed25519
-        } else if key_pair.is_compatible(&rcgen::PKCS_ECDSA_P256_SHA256) {
-            SignatureScheme::EcdsaP256Sha256
-        } else if key_pair.is_compatible(&rcgen::PKCS_ECDSA_P384_SHA384) {
-            SignatureScheme::EcdsaP384Sha384
-        } else if key_pair.is_compatible(&rcgen::PKCS_RSA_SHA256) {
-            SignatureScheme::RsaPkcs1Sha256
-        } else {
-            return Err(Error::UnsupportedKeyPair);
-        };
-        let provider = crypto::default_provider().map_err(crypto_error)?;
-        // The PKCS#8 copy rcgen hands out is the private key: overwritten before it is freed.
-        let pkcs8 = zeroize::Zeroizing::new(key_pair.serialize_der());
-        let signing_key = provider
-            .crypto()
-            .import_signing_key(scheme, &pkcs8)
-            .map_err(crypto_error)?;
-        let params = CertificateParams::new(vec![shared::util::math_rand_alpha(16)])?;
-        Self::generate_from_signing_key(params, scheme, signing_key)
     }
 
     /// Parses a certificate from PEM format string.
@@ -620,8 +641,8 @@ impl RTCCertificate {
     /// # fn example() -> Result<(), Box<dyn std::error::Error>> {
     /// # use rtci::peer_connection::certificate::RTCCertificate;
     /// # use rtci::crypto::{self, SignatureScheme};
-    /// # use rtci::peer_connection::certificate::CertificateParams;
-    /// # let params = CertificateParams::new(vec!["localhost".to_owned()])?;
+    /// # use rtci::peer_connection::certificate::RTCCertificateParams;
+    /// # let params = RTCCertificateParams::new(vec!["localhost".to_owned()]);
     /// # let provider = crypto::default_provider()?;
     /// # let original = RTCCertificate::generate(
     /// #     provider.crypto(),
@@ -909,8 +930,8 @@ impl RTCCertificate {
     /// # fn example() -> Result<(), Box<dyn std::error::Error>> {
     /// # use rtci::peer_connection::certificate::RTCCertificate;
     /// # use rtci::crypto::{self, SignatureScheme};
-    /// # use rtci::peer_connection::certificate::CertificateParams;
-    /// # let params = CertificateParams::new(vec!["localhost".to_owned()])?;
+    /// # use rtci::peer_connection::certificate::RTCCertificateParams;
+    /// # let params = RTCCertificateParams::new(vec!["localhost".to_owned()]);
     /// # let provider = crypto::default_provider()?;
     /// # let certificate = RTCCertificate::generate(
     /// #     provider.crypto(),
@@ -977,13 +998,13 @@ impl RTCCertificate {
     /// ```
     /// # use rtci::peer_connection::certificate::RTCCertificate;
     /// # use rtci::crypto::{self, SignatureScheme};
-    /// # use rtci::peer_connection::certificate::CertificateParams;
+    /// # use rtci::peer_connection::certificate::RTCCertificateParams;
     /// # fn example() -> Result<(), Box<dyn std::error::Error>> {
     ///     let provider = crypto::default_provider()?;
     /// let certificate = RTCCertificate::generate(
     ///     provider.crypto(),
     ///     SignatureScheme::EcdsaP256Sha256,
-    ///     CertificateParams::new(vec!["localhost".to_owned()])?,
+    ///     RTCCertificateParams::new(vec!["localhost".to_owned()]),
     /// )?;
     ///
     /// // Get fingerprints for SDP
@@ -1201,7 +1222,7 @@ mod test {
         RTCCertificate::generate(
             crypto,
             SignatureScheme::EcdsaP256Sha256,
-            CertificateParams::new(vec!["webrtc.rs".to_owned()])?,
+            RTCCertificateParams::new(vec!["webrtc.rs".to_owned()]),
         )
     }
 
@@ -1214,7 +1235,7 @@ mod test {
         // with an imported key there).
         use x509_parser::prelude::FromDer;
         let provider = default_test_provider()?;
-        let params = || CertificateParams::new(vec!["webrtc.rs".to_owned()]);
+        let params = || RTCCertificateParams::new(vec!["webrtc.rs".to_owned()]);
         if !provider
             .crypto()
             .supports(crypto::CryptoAlgorithm::SigningKeyGeneration(
@@ -1225,7 +1246,7 @@ mod test {
                 RTCCertificate::generate(
                     provider.crypto(),
                     SignatureScheme::RsaPkcs1Sha256,
-                    params()?
+                    params()
                 )
                 .is_err(),
                 "a provider without RSA key generation says so"
@@ -1233,11 +1254,8 @@ mod test {
             return Ok(());
         }
 
-        let certificate = RTCCertificate::generate(
-            provider.crypto(),
-            SignatureScheme::RsaPkcs1Sha256,
-            params()?,
-        )?;
+        let certificate =
+            RTCCertificate::generate(provider.crypto(), SignatureScheme::RsaPkcs1Sha256, params())?;
         let der = certificate
             .dtls_certificate
             .certificate
@@ -1265,7 +1283,7 @@ mod test {
         let _cert = RTCCertificate::generate(
             default_test_provider()?.crypto(),
             SignatureScheme::EcdsaP256Sha256,
-            CertificateParams::new(vec!["webrtc.rs".to_owned()])?,
+            RTCCertificateParams::new(vec!["webrtc.rs".to_owned()]),
         )?;
 
         Ok(())
@@ -1276,7 +1294,7 @@ mod test {
         let _cert = RTCCertificate::generate(
             default_test_provider()?.crypto(),
             SignatureScheme::Ed25519,
-            CertificateParams::new(vec!["webrtc.rs".to_owned()])?,
+            RTCCertificateParams::new(vec!["webrtc.rs".to_owned()]),
         )?;
 
         Ok(())
@@ -1287,13 +1305,13 @@ mod test {
         let cert1 = RTCCertificate::generate(
             default_test_provider()?.crypto(),
             SignatureScheme::EcdsaP256Sha256,
-            CertificateParams::new(vec!["webrtc.rs".to_owned()])?,
+            RTCCertificateParams::new(vec!["webrtc.rs".to_owned()]),
         )?;
 
         let cert2 = RTCCertificate::generate(
             default_test_provider()?.crypto(),
             SignatureScheme::EcdsaP256Sha256,
-            CertificateParams::new(vec!["webrtc.rs".to_owned()])?,
+            RTCCertificateParams::new(vec!["webrtc.rs".to_owned()]),
         )?;
 
         assert_ne!(cert1, cert2);
@@ -1353,7 +1371,7 @@ mod test {
         let cert = RTCCertificate::generate(
             default_test_provider()?.crypto(),
             SignatureScheme::EcdsaP256Sha256,
-            CertificateParams::new(vec!["webrtc.rs".to_owned()])?,
+            RTCCertificateParams::new(vec!["webrtc.rs".to_owned()]),
         )?;
 
         let now = SystemTime::now(); // Exemption: usage in #test code
@@ -1367,7 +1385,7 @@ mod test {
         let cert = RTCCertificate::generate(
             default_test_provider()?.crypto(),
             SignatureScheme::EcdsaP256Sha256,
-            CertificateParams::new(vec!["webrtc.rs".to_owned()])?,
+            RTCCertificateParams::new(vec!["webrtc.rs".to_owned()]),
         )?;
 
         let pem = cert.serialize_pem()?;
@@ -1459,9 +1477,9 @@ mod test {
         let rsa_key = crypto
             .import_signing_key(SignatureScheme::RsaPkcs1Sha256, &rsa_der)
             .map_err(crypto_error)?;
-        let mut params = CertificateParams::new(vec!["webrtc.rs".to_owned()])?;
-        params.not_before = (now - Duration::from_secs(60)).into();
-        params.not_after = (now + Duration::from_secs(3600)).into();
+        let params = RTCCertificateParams::new(vec!["webrtc.rs".to_owned()])
+            .with_not_before(now - Duration::from_secs(60))
+            .with_not_after(now + Duration::from_secs(3600));
         let rsa = RTCCertificate::generate_from_signing_key(
             params,
             SignatureScheme::RsaPkcs1Sha256,
@@ -1635,24 +1653,30 @@ mod test {
         Ok(())
     }
 
-    /// `from_key_pair` (kept by the Brainwires fork) with Ed25519 produces a usable
-    /// certificate with a sha-256 fingerprint.
+    /// `generate` with Ed25519 produces a usable certificate with a sha-256 fingerprint.
     #[test]
-    fn test_from_key_pair_ed25519_produces_fingerprints() -> Result<()> {
-        let kp = rcgen::KeyPair::generate_for(&rcgen::PKCS_ED25519)?;
-        let cert = RTCCertificate::from_key_pair(kp)?;
-        let provider = crypto::default_provider().map_err(crypto_error)?;
+    fn test_generate_ed25519_produces_fingerprints() -> Result<()> {
+        let provider = default_test_provider()?;
+        let cert = RTCCertificate::generate(
+            provider.crypto(),
+            SignatureScheme::Ed25519,
+            RTCCertificateParams::new(vec!["webrtc.rs".to_owned()]),
+        )?;
         let fps = cert.get_fingerprints(provider.crypto())?;
         assert_eq!(fps.len(), 1);
         assert_eq!(fps[0].algorithm, "sha-256");
         Ok(())
     }
 
-    /// `from_key_pair` with ECDSA P-256, then `from_existing` with a custom expiry.
+    /// `generate` with ECDSA P-256, then `from_existing` with a custom expiry.
     #[test]
     fn test_from_existing_with_custom_expiry() -> Result<()> {
-        let kp = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
-        let cert = RTCCertificate::from_key_pair(kp)?;
+        let provider = default_test_provider()?;
+        let cert = RTCCertificate::generate(
+            provider.crypto(),
+            SignatureScheme::EcdsaP256Sha256,
+            RTCCertificateParams::new(vec!["webrtc.rs".to_owned()]),
+        )?;
         let custom_expires = SystemTime::now() + Duration::from_secs(3600);
         let cert2 = RTCCertificate::from_existing(cert.dtls_certificate.clone(), custom_expires);
         assert_eq!(cert2.expires, custom_expires);
@@ -1660,21 +1684,24 @@ mod test {
         Ok(())
     }
 
-    /// `from_key_pair` accepts an ECDSA P-384 key (rcgen 0.14.11 and later generate one by
-    /// default), as it does Ed25519, P-256 and RSA.
+    /// `generate_from_signing_key` accepts an imported ECDSA P-384 signing key.
     #[test]
-    fn test_from_key_pair_accepts_p384() {
-        let kp = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P384_SHA384).unwrap();
-        assert!(RTCCertificate::from_key_pair(kp).is_ok());
-    }
-
-    /// `from_key_pair` rejects key types outside its supported list: P-521, which rcgen can
-    /// generate only with its aws-lc-rs backend.
-    #[cfg(feature = "crypto-aws-lc-rs")]
-    #[test]
-    fn test_from_key_pair_unsupported_rejects() {
-        let kp = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P521_SHA512).unwrap();
-        assert!(RTCCertificate::from_key_pair(kp).is_err());
+    fn test_generate_from_signing_key_accepts_p384() -> Result<()> {
+        let provider = default_test_provider()?;
+        let kp = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P384_SHA384)?;
+        let signing_key = provider
+            .crypto()
+            .import_signing_key(SignatureScheme::EcdsaP384Sha384, &kp.serialize_der())
+            .map_err(crypto_error)?;
+        let cert = RTCCertificate::generate_from_signing_key(
+            RTCCertificateParams::new(vec!["webrtc.rs".to_owned()]),
+            SignatureScheme::EcdsaP384Sha384,
+            signing_key,
+        )?;
+        let fps = cert.get_fingerprints(provider.crypto())?;
+        assert!(!fps.is_empty());
+        assert_eq!(fps[0].algorithm, "sha-256");
+        Ok(())
     }
 
     // Certificates made with OpenSSL (`openssl req -x509 -newkey ec ... -sha384`), and their

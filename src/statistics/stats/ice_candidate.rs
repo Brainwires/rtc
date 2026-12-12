@@ -31,6 +31,7 @@ fn tcp_type_unknown(tcp_type: &RTCIceTcpCandidateType) -> bool {
 /// See [RTCIceCandidateStats](https://www.w3.org/TR/webrtc-stats/#icecandidate-dict*)
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct RTCIceCandidateStats {
     /// Base statistics fields (timestamp, type, id).
     #[serde(flatten)]

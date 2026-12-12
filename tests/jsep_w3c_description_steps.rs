@@ -119,11 +119,11 @@ fn legacy_offer_to_receive_options_set_directions_and_add_a_silent_transceiver()
         Some(rtci::rtp_transceiver::RTCRtpTransceiverInit::recvonly()),
     )?;
     negotiation_needed_events(&mut pc);
-    let offer = pc.create_offer(Some(RTCOfferOptions {
-        offer_to_receive_audio: Some(false),
-        offer_to_receive_video: Some(true),
-        ..Default::default()
-    }))?;
+    let offer = pc.create_offer(Some(
+        RTCOfferOptions::new()
+            .with_offer_to_receive_audio(false)
+            .with_offer_to_receive_video(true),
+    ))?;
     assert_eq!(
         pc.rtp_transceiver(sendrecv).expect("t").direction(),
         RTCRtpTransceiverDirection::Sendonly
@@ -144,10 +144,9 @@ fn legacy_offer_to_receive_options_set_directions_and_add_a_silent_transceiver()
     );
 
     // A kind that already receives gets no other transceiver.
-    pc.create_offer(Some(RTCOfferOptions {
-        offer_to_receive_video: Some(true),
-        ..Default::default()
-    }))?;
+    pc.create_offer(Some(
+        RTCOfferOptions::new().with_offer_to_receive_video(true),
+    ))?;
     assert_eq!(pc.get_transceivers().count(), 3);
     Ok(())
 }

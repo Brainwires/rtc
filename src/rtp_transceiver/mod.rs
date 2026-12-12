@@ -25,10 +25,7 @@
 //! let mut peer_connection = RTCPeerConnectionBuilder::new().build(Instant::now())?;
 //!
 //! // Add a transceiver for sending audio
-//! let init = RTCRtpTransceiverInit {
-//!     direction: RTCRtpTransceiverDirection::Sendrecv,
-//!     ..Default::default()
-//! };
+//! let init = RTCRtpTransceiverInit::sendrecv();
 //!
 //! let sender_id = peer_connection
 //!     .add_transceiver_from_track(audio_track, Some(init))?;
@@ -49,10 +46,7 @@
 //! let mut peer_connection = RTCPeerConnectionBuilder::new().build(Instant::now())?;
 //!
 //! // Add a video transceiver for receiving only
-//! let init = RTCRtpTransceiverInit {
-//!     direction: RTCRtpTransceiverDirection::Recvonly,
-//!     ..Default::default()
-//! };
+//! let init = RTCRtpTransceiverInit::recvonly();
 //!
 //! let receiver_id = peer_connection
 //!     .add_transceiver_from_kind(RtpCodecKind::Video, Some(init))?;
@@ -240,6 +234,7 @@ impl RTCFecGroupSemantics {
 ///
 /// See [RTCRtpTransceiverInit](https://www.w3.org/TR/webrtc/#dom-rtcrtptransceiverinit)
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct RTCRtpTransceiverInit {
     /// The initial direction of the transceiver; sendrecv by default.
     pub direction: RTCRtpTransceiverDirection,
@@ -257,6 +252,11 @@ impl Default for RTCRtpTransceiverInit {
 }
 
 impl RTCRtpTransceiverInit {
+    /// Creates an init with default direction (`sendrecv`), no streams, and no send encodings.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
     /// An init with `direction`, no streams and no send encodings.
     pub fn with_direction(direction: RTCRtpTransceiverDirection) -> Self {
         Self {
@@ -266,9 +266,36 @@ impl RTCRtpTransceiverInit {
         }
     }
 
+    /// The init of a transceiver that offers to send and receive.
+    pub fn sendrecv() -> Self {
+        Self::with_direction(RTCRtpTransceiverDirection::Sendrecv)
+    }
+
+    /// The init of a transceiver that offers to send only.
+    pub fn sendonly() -> Self {
+        Self::with_direction(RTCRtpTransceiverDirection::Sendonly)
+    }
+
     /// The init of a transceiver that offers to receive only.
     pub fn recvonly() -> Self {
         Self::with_direction(RTCRtpTransceiverDirection::Recvonly)
+    }
+
+    /// The init of an inactive transceiver.
+    pub fn inactive() -> Self {
+        Self::with_direction(RTCRtpTransceiverDirection::Inactive)
+    }
+
+    /// Sets [`Self::streams`].
+    pub fn with_streams(mut self, streams: Vec<MediaStreamId>) -> Self {
+        self.streams = streams;
+        self
+    }
+
+    /// Sets [`Self::send_encodings`].
+    pub fn with_send_encodings(mut self, send_encodings: Vec<RTCRtpEncodingParameters>) -> Self {
+        self.send_encodings = send_encodings;
+        self
     }
 
     /// Sends `encodings` as simulcast layers: each one an RTP stream of its own, named by

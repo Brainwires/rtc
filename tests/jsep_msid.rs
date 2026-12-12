@@ -441,10 +441,10 @@ fn two_sections_never_carry_the_same_msid_pair() -> TestResult {
     use rtci::peer_connection::configuration::media_engine::MediaEngine;
     use rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder;
     use rtci::rtp_transceiver::{RTCRtpTransceiverDirection, RTCRtpTransceiverInit};
-    let init = || RTCRtpTransceiverInit {
-        direction: RTCRtpTransceiverDirection::Sendonly,
-        streams: vec!["shared".to_owned()],
-        send_encodings: vec![],
+    let init = || {
+        RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+            .with_streams(vec!["shared".to_owned()])
+            .with_send_encodings(vec![])
     };
     let msid_lines = |sdp: &str| -> Vec<Vec<String>> {
         media_sections(sdp)
@@ -625,10 +625,10 @@ fn assert_one_appdata_per_section(what: &str, sdp: &str) {
 fn every_msid_line_of_a_section_carries_the_same_appdata() -> TestResult {
     use jsep_common::video_track;
     use rtci::rtp_transceiver::{RTCRtpTransceiverDirection, RTCRtpTransceiverInit};
-    let init = |streams: &[&str]| RTCRtpTransceiverInit {
-        direction: RTCRtpTransceiverDirection::Sendrecv,
-        streams: streams.iter().map(|s| (*s).to_owned()).collect(),
-        send_encodings: vec![],
+    let init = |streams: &[&str]| {
+        RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendrecv)
+            .with_streams(streams.iter().map(|s| (*s).to_owned()).collect())
+            .with_send_encodings(vec![])
     };
     let mut offerer = default_peer()?;
     offerer.add_transceiver_from_track(

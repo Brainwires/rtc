@@ -234,10 +234,7 @@ fn channels_of_different_priority_deliver_in_order_under_either_scheduler() -> R
                 .pc
                 .create_data_channel(
                     label,
-                    Some(RTCDataChannelInit {
-                        priority,
-                        ..Default::default()
-                    }),
+                    Some(RTCDataChannelInit::new().with_priority(priority)),
                 )?
                 .id();
             assert!(pair.run_until(

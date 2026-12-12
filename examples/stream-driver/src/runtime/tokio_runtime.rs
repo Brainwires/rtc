@@ -255,7 +255,7 @@ impl AsyncUdpSocket for TokioUdp {
     }
 
     fn traffic_class(&self) -> io::Result<u32> {
-        crate::sockets::traffic_class(SockRef::from(&self.socket), self.ipv6)
+        crate::sockets::traffic_class(&self.socket, self.ipv6)
     }
 
     fn unmarked(&self) -> bool {

@@ -110,6 +110,7 @@ impl LayerRates {
 
 /// What to do with a packet of the publisher's video for one subscriber.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Decision {
     /// Forward it (a packet of the current layer).
     Forward,

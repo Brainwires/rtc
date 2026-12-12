@@ -373,14 +373,14 @@ impl Pair {
             .pc
             .add_transceiver_from_kind(
                 RtpCodecKind::Video,
-                Some(RTCRtpTransceiverInit {
-                    direction: RTCRtpTransceiverDirection::Sendonly,
-                    streams: vec![],
-                    send_encodings: vec![RTCRtpEncodingParameters {
-                        active: true,
-                        ..Default::default()
-                    }],
-                }),
+                Some(
+                    RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                        .with_streams(vec![])
+                        .with_send_encodings(vec![RTCRtpEncodingParameters {
+                            active: true,
+                            ..Default::default()
+                        }]),
+                ),
             )
             .expect("a video transceiver");
         pair.negotiate();

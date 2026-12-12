@@ -204,14 +204,14 @@ fn exchange(a: &mut Side, b: &mut Side) -> Result<String> {
 }
 
 fn sendrecv() -> Option<RTCRtpTransceiverInit> {
-    Some(RTCRtpTransceiverInit {
-        direction: RTCRtpTransceiverDirection::Sendrecv,
-        streams: vec![],
-        send_encodings: vec![RTCRtpEncodingParameters {
-            active: true,
-            ..Default::default()
-        }],
-    })
+    Some(
+        RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendrecv)
+            .with_streams(vec![])
+            .with_send_encodings(vec![RTCRtpEncodingParameters {
+                active: true,
+                ..Default::default()
+            }]),
+    )
 }
 
 /// Writes one Opus packet on the transceiver's sender.

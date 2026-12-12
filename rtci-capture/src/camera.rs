@@ -50,6 +50,7 @@ const STALL: Duration = Duration::from_secs(3);
 
 /// The pixel formats a camera mode can have, cheapest to convert first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[non_exhaustive]
 pub enum PixelKind {
     /// Semi-planar 4:2:0 NV12.
     Nv12,

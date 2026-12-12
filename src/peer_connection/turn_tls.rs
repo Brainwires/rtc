@@ -18,6 +18,7 @@ pub const ALPN_STUN_TURN: &[u8] = b"stun.turn";
 /// How the engine's TURN-over-TLS connections verify the server
 /// (`TurnSettings::with_tls`).
 #[derive(Clone, Default)]
+#[non_exhaustive]
 pub struct TurnTlsConfig {
     /// Trusted roots.
     pub roots: Option<Arc<rustls::RootCertStore>>,
@@ -164,6 +165,79 @@ pub(crate) fn aws_lc_rs_rustls_provider_with(
 }
 
 impl TurnTlsConfig {
+    /// Creates an empty `TurnTlsConfig` (no trusted roots; TLS 1.2 + TLS 1.3 offered).
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds a single DER-encoded X.509 root certificate to the trusted root store.
+    ///
+    /// Prefer this or [`Self::with_root_certs_pem`] over [`Self::with_rustls_roots`] so your
+    /// crate does not need a direct dependency on `rustls`.
+    pub fn with_root_cert_der(mut self, der: Vec<u8>) -> Result<Self> {
+        let mut store = self
+            .roots
+            .map(Arc::unwrap_or_clone)
+            .unwrap_or_else(rustls::RootCertStore::empty);
+        store.add(rustls::pki_types::CertificateDer::from(der))?;
+        self.roots = Some(Arc::new(store));
+        Ok(self)
+    }
+
+    /// Parses one or more PEM-encoded `CERTIFICATE` blocks and adds them to the trusted root
+    /// store.
+    ///
+    /// Prefer this or [`Self::with_root_cert_der`] over [`Self::with_rustls_roots`] so your
+    /// crate does not need a direct dependency on `rustls`.
+    pub fn with_root_certs_pem(mut self, pem_bundle: &str) -> Result<Self> {
+        let blocks = pem::parse_many(pem_bundle)?;
+        let mut store = self
+            .roots
+            .map(Arc::unwrap_or_clone)
+            .unwrap_or_else(rustls::RootCertStore::empty);
+        for block in blocks {
+            if block.tag() == "CERTIFICATE" {
+                store.add(rustls::pki_types::CertificateDer::from(
+                    block.into_contents(),
+                ))?;
+            }
+        }
+        self.roots = Some(Arc::new(store));
+        Ok(self)
+    }
+
+    /// Enables or disables using the Mozilla roots from `webpki-roots` when neither explicit
+    /// roots nor a custom verifier are configured (requires the `turn-tls-webpki-roots`
+    /// Cargo feature).
+    pub fn with_webpki_roots(mut self, enabled: bool) -> Self {
+        self.webpki_roots = enabled;
+        self
+    }
+
+    /// When `true`, offers TLS 1.3 only (omitting TLS 1.2 fallback).
+    pub fn with_disable_tls12(mut self, disable: bool) -> Self {
+        self.disable_tls12 = disable;
+        self
+    }
+
+    /// Escape hatch: supplies a pre-built `rustls::RootCertStore` directly.
+    ///
+    /// Prefer [`Self::with_root_cert_der`] or [`Self::with_root_certs_pem`] to avoid coupling
+    /// to a specific `rustls` minor version.
+    pub fn with_rustls_roots(mut self, roots: Arc<rustls::RootCertStore>) -> Self {
+        self.roots = Some(roots);
+        self
+    }
+
+    /// Escape hatch: supplies a custom `rustls` `ServerCertVerifier` directly.
+    pub fn with_rustls_verifier(
+        mut self,
+        verifier: Arc<dyn rustls::client::danger::ServerCertVerifier>,
+    ) -> Self {
+        self.verifier = Some(verifier);
+        self
+    }
+
     /// The rustls client configuration, or `None` when nothing could verify a server.
     pub(crate) fn client_config(&self) -> Result<Option<Arc<rustls::ClientConfig>>> {
         self.client_config_with(false, false)

@@ -200,19 +200,17 @@ async fn test_save_to_disk_vpx_webrtc_to_rtc() -> Result<()> {
     // Add transceivers to receive video and audio
     rtc_pc.add_transceiver_from_kind(
         RtpCodecKind::Audio,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Recvonly,
-            ..Default::default()
-        }),
+        Some(RTCRtpTransceiverInit::with_direction(
+            RTCRtpTransceiverDirection::Recvonly,
+        )),
     )?;
     log::info!("Added audio transceiver");
 
     rtc_pc.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Recvonly,
-            ..Default::default()
-        }),
+        Some(RTCRtpTransceiverInit::with_direction(
+            RTCRtpTransceiverDirection::Recvonly,
+        )),
     )?;
     log::info!("Added video transceiver");
 

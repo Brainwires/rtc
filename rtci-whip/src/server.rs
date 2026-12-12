@@ -82,6 +82,7 @@ impl std::fmt::Debug for Endpoint {
 
 /// A request the application answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ServerRequest {
     /// `POST` to the endpoint with an SDP offer (RFC 9725 section 4.2, draft-ietf-wish-whep-05
     /// section 4.3). Answer with [`Endpoint::created`] (or, WHEP, [`Endpoint::counter_offer`],
@@ -121,6 +122,7 @@ pub enum ServerRequest {
 
 /// What a PATCH does to the ICE session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PatchKind {
     /// New candidates for the current ICE session: answer [`Endpoint::trickled`].
     Trickle,

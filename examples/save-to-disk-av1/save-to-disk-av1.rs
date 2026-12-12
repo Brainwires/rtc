@@ -194,10 +194,9 @@ async fn run(
     // Allow us to receive 1 video track
     peer_connection.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Recvonly,
-            ..Default::default()
-        }),
+        Some(RTCRtpTransceiverInit::with_direction(
+            RTCRtpTransceiverDirection::Recvonly,
+        )),
     )?;
 
     // Wait for the offer to be pasted

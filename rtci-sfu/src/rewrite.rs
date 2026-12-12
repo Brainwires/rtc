@@ -20,6 +20,7 @@ const MAX_LATE: u64 = 1 << 14;
 
 /// Codec-specific descriptor rewriting mode for [`StreamRewriter`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum CodecRewriter {
     /// Rewrite RTP sequence numbers and timestamps only (H.264, H.265, audio).
     #[default]

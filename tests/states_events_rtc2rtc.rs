@@ -950,24 +950,24 @@ fn ice_candidate_errors_follow_the_spec_rules() -> Result<()> {
     pc.add_local_candidate(host("10.0.0.1:5000".parse()?)?)?;
     while pc.poll_event().is_some() {}
 
-    let unreachable = |address: &str| RTCPeerConnectionIceErrorEvent {
-        address: address.to_owned(),
-        port: 5000,
-        url: "stun:stun.example.org".to_owned(),
-        error_code: ICE_SERVER_UNREACHABLE,
-        error_text: "unreachable".to_owned(),
-        ..Default::default()
+    let unreachable = |address: &str| {
+        RTCPeerConnectionIceErrorEvent::new()
+            .with_address(address)
+            .with_port(5000)
+            .with_url("stun:stun.example.org")
+            .with_error_code(ICE_SERVER_UNREACHABLE)
+            .with_error_text("unreachable")
     };
     pc.report_ice_candidate_error(unreachable("10.0.0.1"))?;
     pc.report_ice_candidate_error(unreachable("10.0.0.1"))?;
-    pc.report_ice_candidate_error(RTCPeerConnectionIceErrorEvent {
-        address: "192.0.2.9".to_owned(),
-        port: 6000,
-        url: "turn:turn.example.org".to_owned(),
-        error_code: 401,
-        error_text: "Unauthorized".to_owned(),
-        ..Default::default()
-    })?;
+    pc.report_ice_candidate_error(
+        RTCPeerConnectionIceErrorEvent::new()
+            .with_address("192.0.2.9")
+            .with_port(6000)
+            .with_url("turn:turn.example.org")
+            .with_error_code(401)
+            .with_error_text("Unauthorized"),
+    )?;
     let errors: Vec<RTCPeerConnectionIceErrorEvent> = std::iter::from_fn(|| pc.poll_event())
         .filter_map(|e| match e {
             RTCPeerConnectionEvent::OnIceCandidateErrorEvent(e) => Some(e),
@@ -986,10 +986,7 @@ fn ice_candidate_errors_follow_the_spec_rules() -> Result<()> {
         "an address no candidate exposed is withheld"
     );
     assert!(matches!(
-        pc.report_ice_candidate_error(RTCPeerConnectionIceErrorEvent {
-            error_code: 200,
-            ..unreachable("")
-        }),
+        pc.report_ice_candidate_error(unreachable("").with_error_code(200)),
         Err(Error::RangeError(_))
     ));
     Ok(())

@@ -17,13 +17,12 @@ use sctp::StreamId;
 /// ```
 /// use rtci::data_channel::RTCDataChannelInit;
 ///
-/// let init = RTCDataChannelInit {
-///     ordered: false,
-///     max_retransmits: Some(3),
-///     ..Default::default()
-/// };
+/// let init = RTCDataChannelInit::new()
+///     .with_ordered(false)
+///     .with_max_retransmits(3);
 /// ```
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct RTCDataChannelInit {
     /// If set to `false`, data is allowed to be delivered out of order.
     ///
@@ -109,5 +108,48 @@ impl Default for RTCDataChannelInit {
             negotiated: None,
             priority: ::datachannel::message::message_channel_open::CHANNEL_PRIORITY_NORMAL,
         }
+    }
+}
+
+impl RTCDataChannelInit {
+    /// Creates an `RTCDataChannelInit` with the W3C defaults (ordered, reliable, normal priority).
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sets [`Self::ordered`].
+    pub fn with_ordered(mut self, ordered: bool) -> Self {
+        self.ordered = ordered;
+        self
+    }
+
+    /// Sets [`Self::max_packet_life_time`].
+    pub fn with_max_packet_life_time(mut self, ms: u16) -> Self {
+        self.max_packet_life_time = Some(ms);
+        self
+    }
+
+    /// Sets [`Self::max_retransmits`].
+    pub fn with_max_retransmits(mut self, count: u16) -> Self {
+        self.max_retransmits = Some(count);
+        self
+    }
+
+    /// Sets [`Self::protocol`].
+    pub fn with_protocol(mut self, protocol: impl Into<String>) -> Self {
+        self.protocol = protocol.into();
+        self
+    }
+
+    /// Sets [`Self::negotiated`].
+    pub fn with_negotiated(mut self, id: StreamId) -> Self {
+        self.negotiated = Some(id);
+        self
+    }
+
+    /// Sets [`Self::priority`].
+    pub fn with_priority(mut self, priority: u16) -> Self {
+        self.priority = priority;
+        self
     }
 }

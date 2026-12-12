@@ -89,10 +89,7 @@ async fn test_simulcast_rtc_to_webrtc() -> Result<()> {
     /*webrtc_pc
         .add_transceiver_from_kind(
             RTPCodecType::Video,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Recvonly,
-                send_encodings: vec![],
-            }),
+            Some(RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Recvonly).with_send_encodings(vec![])),
         )
         .await?;
     log::info!("Added video transceiver to webrtc");*/
@@ -241,11 +238,11 @@ async fn test_simulcast_rtc_to_webrtc() -> Result<()> {
     let sender_id = rtc_pc.add_track(output_track)?;
     let _ = rtc_pc.add_transceiver_from_kind(
         RtpCodecKind::Audio,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Recvonly,
-            streams: vec![],
-            send_encodings: vec![],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Recvonly)
+                .with_streams(vec![])
+                .with_send_encodings(vec![]),
+        ),
     );
 
     // Add local candidate for rtc

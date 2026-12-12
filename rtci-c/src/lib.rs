@@ -162,12 +162,17 @@ unsafe fn write_cstr_buf(
     RtciStatus::RtciOk
 }
 
+/// Monotonic C ABI version returned by [`rtci_abi_version`].
+///
+/// Bumped only when a binary-incompatible C ABI change is introduced.
+pub const RTCI_ABI_VERSION: u32 = 1;
+
 fn run_ffi(f: impl FnOnce() -> RtciStatus) -> RtciStatus {
     match catch_unwind(AssertUnwindSafe(f)) {
         Ok(status) => status,
         Err(_) => {
             set_last_error("internal panic caught at FFI boundary");
-            RtciStatus::RtciErrProtocol
+            RtciStatus::RtciErrPanic
         }
     }
 }
@@ -193,6 +198,8 @@ pub enum RtciStatus {
     RtciErrNoTransmit = 6,
     /// The requested operation is not supported in this build or configuration.
     RtciErrUnsupported = 7,
+    /// An internal Rust panic was caught at the FFI boundary (never unwound into C/C++).
+    RtciErrPanic = 8,
 }
 
 /// SDP session description type.
@@ -268,6 +275,9 @@ pub enum RtciEventKind {
 #[repr(C)]
 #[derive(Debug)]
 pub struct RtciEvent {
+    /// Size of `RtciEvent` in bytes (`sizeof(RtciEvent)`), populated by the library for ABI
+    /// forward-compatibility checks.
+    pub struct_size: usize,
     /// Identifies which fields of this event are populated.
     pub kind: RtciEventKind,
     /// Valid when `kind == RTCI_EVENT_CONNECTION_STATE`.
@@ -283,17 +293,21 @@ pub struct RtciEvent {
     pub data: *mut u8,
     /// Length of `data` in bytes (excluding the convenience trailing NUL byte).
     pub len: usize,
+    /// Reserved for future ABI-compatible fields; always zeroed by the library.
+    pub reserved: [u64; 4],
 }
 
 impl Default for RtciEvent {
     fn default() -> Self {
         Self {
+            struct_size: std::mem::size_of::<Self>(),
             kind: RtciEventKind::RtciEventConnectionState,
             connection_state: RtciConnectionState::RtciConnStateNew,
             channel_id: 0,
             is_string: false,
             data: ptr::null_mut(),
             len: 0,
+            reserved: [0; 4],
         }
     }
 }
@@ -339,6 +353,16 @@ impl RtciPeerConnection {
 #[unsafe(no_mangle)]
 pub extern "C" fn rtci_version() -> *const c_char {
     VERSION_CSTR.as_ptr().cast::<c_char>()
+}
+
+/// Returns the monotonic C ABI version of this `rtci-c` binary ([`RTCI_ABI_VERSION`]).
+///
+/// C/C++ callers can compare this value against the compile-time `RTCI_ABI_VERSION` constant from
+/// `rtci.h` to verify binary compatibility when dynamically linking.
+// SAFETY: Exported C ABI symbol with a unique `rtci_` prefix.
+#[unsafe(no_mangle)]
+pub extern "C" fn rtci_abi_version() -> u32 {
+    RTCI_ABI_VERSION
 }
 
 /// Returns the last error message recorded on the calling thread as a NUL-terminated UTF-8 string.
@@ -632,11 +656,8 @@ pub unsafe extern "C" fn rtci_pc_create_data_channel(
             return RtciStatus::RtciErrInvalidArg;
         };
 
-        let init = RTCDataChannelInit {
-            ordered,
-            max_retransmits: max_retx,
-            ..Default::default()
-        };
+        let mut init = RTCDataChannelInit::new().with_ordered(ordered);
+        init.max_retransmits = max_retx;
 
         // SAFETY: `pc` was checked non-null and caller guarantees exclusive access.
         let conn = unsafe { &mut *pc };
@@ -1492,6 +1513,16 @@ mod tests {
         // SAFETY: `rtci_version` returns a static NUL-terminated string.
         let ver = unsafe { CStr::from_ptr(ver_ptr).to_str().unwrap() };
         assert_eq!(ver, env!("CARGO_PKG_VERSION"));
+        assert_eq!(rtci_abi_version(), RTCI_ABI_VERSION);
+        assert_eq!(
+            RtciEvent::default().struct_size,
+            std::mem::size_of::<RtciEvent>()
+        );
+        assert_eq!(RtciEvent::default().reserved, [0; 4]);
+
+        // Panic safety at FFI boundary.
+        let panic_status = run_ffi(|| panic!("simulated FFI panic"));
+        assert_eq!(panic_status, RtciStatus::RtciErrPanic);
 
         // Null-safety checks.
         // SAFETY: Testing defined NULL handling of the C API.

@@ -231,17 +231,11 @@ fn datagrams_are_marked_by_their_flows_priority() -> Result<()> {
     }
     caller.pc.create_data_channel(
         "bulk",
-        Some(RTCDataChannelInit {
-            priority: RTCPriorityType::VeryLow.dcep_priority(),
-            ..Default::default()
-        }),
+        Some(RTCDataChannelInit::new().with_priority(RTCPriorityType::VeryLow.dcep_priority())),
     )?;
     let urgent = caller.pc.create_data_channel(
         "urgent",
-        Some(RTCDataChannelInit {
-            priority: RTCPriorityType::High.dcep_priority(),
-            ..Default::default()
-        }),
+        Some(RTCDataChannelInit::new().with_priority(RTCPriorityType::High.dcep_priority())),
     )?;
     assert_eq!(urgent.priority_type(), RTCPriorityType::High);
 

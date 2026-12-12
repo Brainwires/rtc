@@ -119,11 +119,11 @@ fn peer(
                 .build()
         };
         let mut settings = SettingEngineBuilder::new().turn(|s| {
-            s.with_tls(TurnTlsConfig {
-                roots: Some(roots(&env)),
-                disable_tls12: kind == PeerKind::RelayTls13Only,
-                ..Default::default()
-            })
+            s.with_tls(
+                TurnTlsConfig::new()
+                    .with_rustls_roots(roots(&env))
+                    .with_disable_tls12(kind == PeerKind::RelayTls13Only),
+            )
         });
         if kind == PeerKind::RelayTcpOnly {
             settings = settings
@@ -289,6 +289,7 @@ fn peer(
                                 driver.adopt(id, accepted);
                             }
                         }
+                        _ => {}
                     }
                 }
             }

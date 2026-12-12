@@ -603,10 +603,9 @@ async fn test_rtcp_processing_rtc_offerer_webrtc_answerer() -> Result<()> {
     // Add recv-only transceiver to receive video
     rtc_pc.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            direction: rtci::rtp_transceiver::RTCRtpTransceiverDirection::Recvonly,
-            ..Default::default()
-        }),
+        Some(RTCRtpTransceiverInit::with_direction(
+            rtci::rtp_transceiver::RTCRtpTransceiverDirection::Recvonly,
+        )),
     )?;
 
     // Create offer

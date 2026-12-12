@@ -6,7 +6,7 @@
 use bytes::BytesMut;
 use rtci::crypto::SignatureScheme;
 use rtci::interceptor::Registry;
-use rtci::peer_connection::certificate::{CertificateParams, RTCCertificate};
+use rtci::peer_connection::certificate::{RTCCertificateParams, RTCCertificate};
 use rtci::peer_connection::configuration::RTCConfigurationBuilder;
 use rtci::peer_connection::configuration::interceptor_registry::register_default_interceptors;
 use rtci::peer_connection::configuration::media_engine::MediaEngine;
@@ -38,7 +38,7 @@ pub fn certificate(which: usize) -> Option<RTCCertificate> {
             RTCCertificate::generate(
                 provider.crypto(),
                 SignatureScheme::EcdsaP256Sha256,
-                CertificateParams::new(vec!["localhost".to_owned()]).ok()?,
+                RTCCertificateParams::new(vec!["localhost".to_owned()]),
             )
             .ok()
         };

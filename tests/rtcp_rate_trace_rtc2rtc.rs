@@ -527,14 +527,14 @@ fn measure_seeded(
     for (kind, _) in &kinds {
         world.peers[0].pc.add_transceiver_from_kind(
             *kind,
-            Some(RTCRtpTransceiverInit {
-                direction,
-                streams: vec![],
-                send_encodings: vec![RTCRtpEncodingParameters {
-                    active: true,
-                    ..Default::default()
-                }],
-            }),
+            Some(
+                RTCRtpTransceiverInit::with_direction(direction)
+                    .with_streams(vec![])
+                    .with_send_encodings(vec![RTCRtpEncodingParameters {
+                        active: true,
+                        ..Default::default()
+                    }]),
+            ),
         )?;
     }
     let now = world.now;

@@ -1737,7 +1737,7 @@ mod tests {
 
     #[test]
     fn failing_random_provider_aborts_client_hello_cleanly() -> Result<()> {
-        let base = crypto::default_provider().map_err(|error| Error::Crypto(error))?;
+        let base = crypto::default_provider().map_err(Error::Crypto)?;
         let provider: Arc<dyn RTCCryptoProvider> =
             Arc::new(FailingRandomProvider { provider: base });
         let config = config(

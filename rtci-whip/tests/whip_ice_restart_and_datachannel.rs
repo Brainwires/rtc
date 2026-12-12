@@ -312,10 +312,7 @@ fn whip_datachannel_and_ice_restart_patch_etag_rotation() {
     // 3. RFC 9725 §4.3.3 ICE restart PATCH -> 200 OK with rotated ETag; old ETag gets 412.
     let stale_trickle = session.trickle_request(&trickle_frag).unwrap();
     let restart_offer = client_pc
-        .create_offer(Some(RTCOfferOptions {
-            ice_restart: true,
-            ..Default::default()
-        }))
+        .create_offer(Some(RTCOfferOptions::new().with_ice_restart(true)))
         .unwrap();
     client_pc
         .set_local_description(now, restart_offer.clone())

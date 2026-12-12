@@ -62,6 +62,7 @@ const IP_PROTOCOL_SCTP: u8 = 132;
 
 /// What a packet is carried in, in the file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PcapngPayload {
     /// RTP or RTCP: in UDP between the two addresses' ports.
     Udp,

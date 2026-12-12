@@ -54,6 +54,7 @@ const ACTIVE_PORT: u16 = 9;
 /// `with_tcp_candidate_gathering`, `with_tcp_simultaneous_open`,
 /// `with_tcp_close_unused_connections` and `with_stream_limits`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct StreamSettings {
     /// Gather TCP host candidates for each address of a UDP host candidate (RFC 6544 section
     /// 4.1, browsers' default). On by default.

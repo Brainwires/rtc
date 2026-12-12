@@ -41,6 +41,7 @@ use std::fmt;
 
 /// What a response to a request of this client is, once checked.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum LongTermResponse {
     /// A success or error response authenticated with the client's key: act on it.
     Authenticated(ValidatedMessage),

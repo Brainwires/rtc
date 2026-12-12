@@ -51,12 +51,9 @@ fn section_silence_suppression(section: &[String]) -> (bool, Option<String>) {
 
 fn offer_with(vad: Option<bool>) -> Result<String, Box<dyn std::error::Error>> {
     let mut pc = audio_peer()?;
-    Ok(pc
-        .create_offer(Some(RTCOfferOptions {
-            voice_activity_detection: vad,
-            ..Default::default()
-        }))?
-        .sdp)
+    let mut opts = RTCOfferOptions::new();
+    opts.voice_activity_detection = vad;
+    Ok(pc.create_offer(Some(opts))?.sdp)
 }
 
 #[test]
@@ -87,16 +84,15 @@ fn an_answer_has_silence_suppression_only_where_the_offer_had_it() -> TestResult
     let answer_to =
         |offer_vad: bool, answer_vad: bool| -> Result<String, Box<dyn std::error::Error>> {
             let mut offerer = audio_peer()?;
-            let offer = offerer.create_offer(Some(RTCOfferOptions {
-                voice_activity_detection: Some(offer_vad),
-                ..Default::default()
-            }))?;
+            let offer = offerer.create_offer(Some(
+                RTCOfferOptions::new().with_voice_activity_detection(offer_vad),
+            ))?;
             let mut answerer = default_peer()?;
             answerer.set_remote_description(Instant::now(), offer)?;
             Ok(answerer
-                .create_answer(Some(RTCAnswerOptions {
-                    voice_activity_detection: Some(answer_vad),
-                }))?
+                .create_answer(Some(
+                    RTCAnswerOptions::new().with_voice_activity_detection(answer_vad),
+                ))?
                 .sdp)
         };
     let both = answer_to(true, true)?;
@@ -134,10 +130,9 @@ fn a_bundle_only_audio_section_follows_the_option_too() -> TestResult {
         let mut pc = audio_peer()?;
         pc.add_transceiver_from_kind(RtpCodecKind::Audio, Some(RTCRtpTransceiverInit::recvonly()))?;
         let offer = pc
-            .create_offer(Some(RTCOfferOptions {
-                voice_activity_detection: Some(vad),
-                ..Default::default()
-            }))?
+            .create_offer(Some(
+                RTCOfferOptions::new().with_voice_activity_detection(vad),
+            ))?
             .sdp;
         let audio: Vec<Vec<String>> = media_sections(&offer)
             .into_iter()
@@ -191,12 +186,9 @@ fn an_offer_has_comfort_noise_at_the_clock_rate_of_each_codec() -> TestResult {
             .with_media_engine(media_engine)
             .build(Instant::now())?;
         pc.add_transceiver_from_kind(RtpCodecKind::Audio, Some(RTCRtpTransceiverInit::recvonly()))?;
-        Ok(pc
-            .create_offer(Some(RTCOfferOptions {
-                voice_activity_detection: vad,
-                ..Default::default()
-            }))?
-            .sdp)
+        let mut opts = RTCOfferOptions::new();
+        opts.voice_activity_detection = vad;
+        Ok(pc.create_offer(Some(opts))?.sdp)
     };
     let cn_rates = |sdp: &str| -> Vec<(String, String)> {
         let section = media_sections(sdp)

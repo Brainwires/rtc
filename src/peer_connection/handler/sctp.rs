@@ -694,6 +694,7 @@ impl<'a> SctpHandler<'a> {
             let is_first = match &part {
                 ReadyMessagePart::Whole { .. } => true,
                 ReadyMessagePart::Part(p) => p.first,
+                _ => false,
             };
             // The peer has answered on this stream (its DATA_CHANNEL_ACK, or anything else):
             // it knows the channel, and an unordered channel sends unordered from here on
@@ -724,6 +725,7 @@ impl<'a> SctpHandler<'a> {
                     .get_or_insert_with(Box::default)
                     .reassembly
                     .add(ch, id, part, limits),
+                _ => continue,
             };
             let (ppi, payload) = match outcome {
                 PartOutcome::Complete(ppi, payload) => (ppi, payload),

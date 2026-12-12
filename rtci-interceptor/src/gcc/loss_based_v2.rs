@@ -86,6 +86,7 @@ const INITIAL_MIN_BITRATE: f64 = 1_000.0;
 
 /// Which loss-based estimator [`Gcc`](crate::Gcc) bounds its delay-based estimate with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum LossBasedEstimator {
     /// draft-ietf-rmcat-gcc-02 section 6 ([`LossController`](crate::LossController)): no change
     /// under 2 % loss or between 2 % and 10 %, `As_hat(i) = As_hat(i-1)(1 - 0.5p)` above 10 %,
@@ -102,6 +103,7 @@ pub enum LossBasedEstimator {
 
 /// Where the loss-based estimate stands (libwebrtc's `LossBasedState`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum LossBasedState {
     /// Loss-limited and climbing.
     Increasing,

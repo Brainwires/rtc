@@ -128,6 +128,7 @@ const MIN_INTERVAL: f64 = 0.005;
 
 /// The RTP profile whose RTCP timing rules apply.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum RtcpProfile {
     /// RTP/AVP and RTP/SAVP (RFC 3551): a five second minimum interval, no early feedback.
     Avp,

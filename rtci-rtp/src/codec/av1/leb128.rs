@@ -32,7 +32,7 @@ pub fn leb128_size(value: u32) -> usize {
     size + 1
 }
 
-pub trait BytesMutExt {
+pub(crate) trait BytesMutExt {
     fn put_leb128(&mut self, n: u32);
 }
 

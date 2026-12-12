@@ -248,8 +248,8 @@ fn a_udp_socket_reports_the_traffic_class_it_was_given() {
             println!("{address}: no socket of this family here");
             continue;
         };
-        let set = sockets::set_traffic_class(socket2::SockRef::from(&socket), ipv6, tos);
-        let read = sockets::traffic_class(socket2::SockRef::from(&socket), ipv6);
+        let set = sockets::set_traffic_class(&socket, ipv6, tos);
+        let read = sockets::traffic_class(&socket, ipv6);
         println!("{address}: set {set:?}, read back {read:?}");
         #[cfg(not(windows))]
         {

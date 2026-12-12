@@ -206,32 +206,34 @@ fn a_generated_description_gives_each_ssrc_one_cname_line() -> TestResult {
     let mut offerer = peer()?;
     offerer.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendrecv,
-            streams: vec!["first".to_owned(), "second".to_owned()],
-            send_encodings: vec![RTCRtpEncodingParameters {
-                active: true,
-                ..Default::default()
-            }],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendrecv)
+                .with_streams(vec!["first".to_owned(), "second".to_owned()])
+                .with_send_encodings(vec![RTCRtpEncodingParameters {
+                    active: true,
+                    ..Default::default()
+                }]),
+        ),
     )?;
     offerer.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendonly,
-            streams: vec!["layers".to_owned()],
-            send_encodings: ["q", "h", "f"]
-                .into_iter()
-                .map(|rid| RTCRtpEncodingParameters {
-                    rtp_coding_parameters: RTCRtpCodingParameters {
-                        rid: rid.to_owned(),
-                        ..Default::default()
-                    },
-                    active: true,
-                    ..Default::default()
-                })
-                .collect(),
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                .with_streams(vec!["layers".to_owned()])
+                .with_send_encodings(
+                    ["q", "h", "f"]
+                        .into_iter()
+                        .map(|rid| RTCRtpEncodingParameters {
+                            rtp_coding_parameters: RTCRtpCodingParameters {
+                                rid: rid.to_owned(),
+                                ..Default::default()
+                            },
+                            active: true,
+                            ..Default::default()
+                        })
+                        .collect(),
+                ),
+        ),
     )?;
     let now = Instant::now();
     let offer = offerer.create_offer(None)?;

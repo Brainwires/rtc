@@ -194,7 +194,7 @@ impl CookieSecrets {
             provider
                 .random()
                 .fill_secret(&mut secret)
-                .map_err(|err| Error::Crypto(err))?;
+                .map_err(Error::Crypto)?;
             // The secret before stays good for one more lifetime; one that has been idle for
             // two is too old to vouch for anything.
             let recent = age.is_some_and(|age| age < 2 * COOKIE_SECRET_LIFETIME);
@@ -237,7 +237,7 @@ impl CookieSecrets {
         let mut mac = provider
             .crypto()
             .new_hmac(HmacAlgorithm::Sha256, secret)
-            .map_err(|err| Error::Crypto(err))?;
+            .map_err(Error::Crypto)?;
         let mut tag = vec![0u8; mac.output_len()];
         mac.sign(
             &[
@@ -251,7 +251,7 @@ impl CookieSecrets {
             ],
             &mut tag,
         )
-        .map_err(|err| Error::Crypto(err))?;
+        .map_err(Error::Crypto)?;
         let mut cookie = [0u8; STATELESS_COOKIE_LENGTH];
         cookie.copy_from_slice(&tag[..STATELESS_COOKIE_LENGTH]);
         Ok(cookie)

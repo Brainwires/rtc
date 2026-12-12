@@ -179,14 +179,14 @@ impl Peer {
         let mut transceiver = |kind| {
             pc.add_transceiver_from_kind(
                 kind,
-                Some(RTCRtpTransceiverInit {
-                    direction: RTCRtpTransceiverDirection::Sendrecv,
-                    streams: vec![],
-                    send_encodings: vec![RTCRtpEncodingParameters {
-                        active: true,
-                        ..Default::default()
-                    }],
-                }),
+                Some(
+                    RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendrecv)
+                        .with_streams(vec![])
+                        .with_send_encodings(vec![RTCRtpEncodingParameters {
+                            active: true,
+                            ..Default::default()
+                        }]),
+                ),
             )
         };
         let audio = transceiver(RtpCodecKind::Audio)?;

@@ -91,6 +91,7 @@ impl SfuHttp {
                     Ok(PatchKind::Restart) => {
                         endpoint.unprocessable("this SFU takes trickle ICE, not ICE restarts")
                     }
+                    Ok(_) => endpoint.unprocessable("unsupported PATCH kind"),
                 }
             }
             Ok(ServerRequest::Answer { .. }) => {
@@ -103,6 +104,7 @@ impl SfuHttp {
                     endpoint.not_found()
                 }
             }
+            Ok(_) => endpoint.unprocessable("unsupported request"),
         }
     }
 }

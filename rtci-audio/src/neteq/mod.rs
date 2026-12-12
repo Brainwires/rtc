@@ -62,6 +62,7 @@ impl Default for NetEqConfig {
 
 /// Playout mode selected by [`NetEq::get_audio`] for a 10 ms output frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PlayoutDecision {
     /// Normal decoded speech playout at nominal speed.
     Normal,

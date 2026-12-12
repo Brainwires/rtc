@@ -174,14 +174,14 @@ impl Peer {
 }
 
 fn sendrecv() -> Option<RTCRtpTransceiverInit> {
-    Some(RTCRtpTransceiverInit {
-        direction: RTCRtpTransceiverDirection::Sendrecv,
-        streams: vec![],
-        send_encodings: vec![RTCRtpEncodingParameters {
-            active: true,
-            ..Default::default()
-        }],
-    })
+    Some(
+        RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendrecv)
+            .with_streams(vec![])
+            .with_send_encodings(vec![RTCRtpEncodingParameters {
+                active: true,
+                ..Default::default()
+            }]),
+    )
 }
 
 /// Both peers for `duration` of virtual time.
@@ -293,10 +293,7 @@ fn channels_without_an_id_fail_after_the_signaling_state_change_and_before_the_t
     for id in 0..u16::MAX {
         a.pc.create_data_channel(
             "pinned",
-            Some(RTCDataChannelInit {
-                negotiated: Some(id),
-                ..Default::default()
-            }),
+            Some(RTCDataChannelInit::new().with_negotiated(id)),
         )?;
     }
     a.channel("late one", None)?;

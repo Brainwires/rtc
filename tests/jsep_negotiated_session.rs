@@ -241,11 +241,13 @@ fn negotiate(
 fn add_media(pc: &mut RTCPeerConnection) -> TestResult {
     pc.add_transceiver_from_kind(
         RtpCodecKind::Audio,
-        Some(rtci::rtp_transceiver::RTCRtpTransceiverInit {
-            direction: rtci::rtp_transceiver::RTCRtpTransceiverDirection::Recvonly,
-            streams: vec![],
-            send_encodings: vec![],
-        }),
+        Some(
+            rtci::rtp_transceiver::RTCRtpTransceiverInit::with_direction(
+                rtci::rtp_transceiver::RTCRtpTransceiverDirection::Recvonly,
+            )
+            .with_streams(vec![])
+            .with_send_encodings(vec![]),
+        ),
     )?;
     pc.add_track(video_track("camera", 0x0a0a_0a0a))?;
     Ok(())

@@ -88,6 +88,7 @@ pub const LIBRARY_NAMES: &[&str] = &[
 
 /// The codec of a libvpx context.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum VpxCodec {
     /// VP8 (RFC 6386).
     Vp8,

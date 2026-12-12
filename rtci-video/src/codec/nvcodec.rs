@@ -10,6 +10,7 @@
 
 /// Codec selected for [`NvEncEncoder`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum NvEncCodec {
     /// H.264 / AVC (Annex-B output).
     H264,

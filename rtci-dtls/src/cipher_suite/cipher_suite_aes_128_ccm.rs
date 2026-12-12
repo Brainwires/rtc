@@ -34,6 +34,8 @@ impl CipherSuiteAes128Ccm {
     }
 }
 
+impl crate::cipher_suite::sealed::Sealed for CipherSuiteAes128Ccm {}
+
 impl CipherSuite for CipherSuiteAes128Ccm {
     fn to_string(&self) -> String {
         format!("{}", self.id)

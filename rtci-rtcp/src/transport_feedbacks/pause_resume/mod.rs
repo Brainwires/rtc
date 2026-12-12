@@ -15,6 +15,7 @@ pub const PAUSE_RESUME_ENTRY_HEADER_LENGTH: usize = 8;
 
 /// The pause feedback type of an FCI entry (RFC 7728 section 7, "Type (4 bits)").
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
+#[non_exhaustive]
 pub enum PauseResumeType {
     /// 0: PAUSE request.
     Pause,

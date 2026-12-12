@@ -26,6 +26,7 @@ pub(crate) const CREDENTIALS_SEP: &str = ":";
 
 /// Which of the two integrity attributes protects a message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum IntegrityAlgorithm {
     /// `MESSAGE-INTEGRITY`: HMAC-SHA1, 20 bytes.
     Sha1,

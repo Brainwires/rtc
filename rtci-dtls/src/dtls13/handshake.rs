@@ -1796,7 +1796,7 @@ impl Conn13 {
         self.provider
             .random()
             .fill(&mut context)
-            .map_err(|err| Error::Crypto(err))?;
+            .map_err(Error::Crypto)?;
         let body = certificate_request(&context, &self.local_scheme_codes());
         // RFC 8446 section 4.4: the context of the answer is the handshake through the
         // client's Finished, and this CertificateRequest.
@@ -2077,7 +2077,7 @@ pub(crate) fn hello_retry_request(
     let client_hello_hash = provider
         .crypto()
         .hash(negotiated.suite.hash(), &message)
-        .map_err(|err| Error::Crypto(err))?;
+        .map_err(Error::Crypto)?;
     let retry = RetryCookie {
         suite: negotiated.suite.id as u16,
         group: if negotiated.client_share.is_none() {

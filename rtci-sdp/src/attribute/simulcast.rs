@@ -198,6 +198,8 @@ fn is_param_val(value: &str) -> bool {
         .all(|b| (0x20..=0x7e).contains(&b) && b != b';')
 }
 
+impl crate::attribute::sealed::Sealed for Rid {}
+
 impl TypedAttribute for Rid {
     const NAME: &'static str = "rid";
 
@@ -374,6 +376,8 @@ fn parse_stream_list(
         })
         .collect()
 }
+
+impl crate::attribute::sealed::Sealed for Simulcast {}
 
 impl TypedAttribute for Simulcast {
     const NAME: &'static str = "simulcast";

@@ -126,11 +126,11 @@ fn per_codec_limits_and_limits_that_permit_nothing() -> TestResult {
     )?;
     nothing.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendrecv,
-            streams: vec![],
-            send_encodings: vec![],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendrecv)
+                .with_streams(vec![])
+                .with_send_encodings(vec![]),
+        ),
     )?;
     let offer = nothing.create_offer(None)?;
     assert_eq!(

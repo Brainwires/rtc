@@ -127,6 +127,7 @@ impl RedundantEncoding {
 /// When a local audio stream whose section negotiated RED (RFC 2198) is sent in RED. Received
 /// RED is taken apart in every case.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum AudioRedundancy {
     /// In RED when the remote description lists the RED format ahead of the stream's primary
     /// encoding, the remote side's preference (RFC 3264 sections 5.1 and 6.1; libwebrtc's

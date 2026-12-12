@@ -129,10 +129,7 @@ fn test_data_channel_parameters_protocol_exchange() -> Result<()> {
         .pc
         .create_data_channel(
             EXPECTED_LABEL,
-            Some(RTCDataChannelInit {
-                protocol: PROTOCOL.to_owned(),
-                ..Default::default()
-            }),
+            Some(RTCDataChannelInit::new().with_protocol(PROTOCOL.to_owned())),
         )?
         .id();
     let plain = offerer.pc.create_data_channel(PLAIN_LABEL, None)?.id();

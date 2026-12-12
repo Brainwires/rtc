@@ -327,6 +327,8 @@ struct CountingSuite {
     decrypts: Arc<AtomicUsize>,
 }
 
+impl crate::cipher_suite::sealed::Sealed for CountingSuite {}
+
 impl CipherSuite for CountingSuite {
     fn to_string(&self) -> String {
         self.inner.to_string()

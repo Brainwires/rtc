@@ -232,10 +232,7 @@ impl RecordKeys {
             .get(header_len..header_len + HEADER_MASK_SAMPLE_LEN)
             .and_then(|sample| sample.try_into().ok())
             .ok_or(Error::ErrInvalidPacketLength)?;
-        let mask = self
-            .mask
-            .mask(&sample)
-            .map_err(|error| Error::Crypto(error))?;
+        let mask = self.mask.mask(&sample).map_err(Error::Crypto)?;
         for (byte, mask_byte) in record[sequence].iter_mut().zip(mask) {
             *byte ^= mask_byte;
         }
@@ -417,7 +414,7 @@ impl RecordKeys {
             let (additional_data, plaintext) = out[start..].split_at_mut(header_len);
             self.aead
                 .seal_in_place(&nonce, additional_data, plaintext, &mut tag[..self.tag_len])
-                .map_err(|error| Error::Crypto(error))?;
+                .map_err(Error::Crypto)?;
         }
         out.extend_from_slice(&tag[..self.tag_len]);
 

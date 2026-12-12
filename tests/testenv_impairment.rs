@@ -239,10 +239,7 @@ fn reliable_ordered_channel_survives_loss_and_reordering() {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let _netem = Netem::set("delay 40ms 10ms distribution normal loss 5% reorder 10% 50%");
     let got = send_numbered(
-        RTCDataChannelInit {
-            ordered: true,
-            ..Default::default()
-        },
+        RTCDataChannelInit::new().with_ordered(true),
         500,
         Duration::from_secs(90),
         true,
@@ -261,10 +258,7 @@ fn reliable_unordered_channel_delivers_everything() {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let _netem = Netem::set("delay 30ms 15ms loss 5% reorder 25% 50%");
     let got = send_numbered(
-        RTCDataChannelInit {
-            ordered: false,
-            ..Default::default()
-        },
+        RTCDataChannelInit::new().with_ordered(false),
         500,
         Duration::from_secs(90),
         true,
@@ -287,11 +281,9 @@ fn unreliable_channel_loses_without_retransmitting() {
         sender_at_drain,
         sender_at_end,
     } = send_numbered(
-        RTCDataChannelInit {
-            ordered: false,
-            max_retransmits: Some(0),
-            ..Default::default()
-        },
+        RTCDataChannelInit::new()
+            .with_ordered(false)
+            .with_max_retransmits(0),
         1000,
         Duration::from_secs(150),
         false,

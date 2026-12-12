@@ -51,11 +51,11 @@ fn data_sent_before_the_ack_arrives_on_an_unordered_channel() -> Result<()> {
             .pc
             .create_data_channel(
                 "early",
-                Some(RTCDataChannelInit {
-                    ordered: false,
-                    max_retransmits: Some(0),
-                    ..Default::default()
-                }),
+                Some(
+                    RTCDataChannelInit::new()
+                        .with_ordered(false)
+                        .with_max_retransmits(0),
+                ),
             )?
             .id();
         assert_eq!(

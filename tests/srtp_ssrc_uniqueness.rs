@@ -56,10 +56,7 @@ fn a_second_local_stream_cannot_take_an_ssrc_in_use() -> TestResult {
             .err(),
         Some(Error::ErrRTPSenderSsrcTaken(SSRC))
     ));
-    let init = RTCRtpTransceiverInit {
-        send_encodings: vec![encoding(SSRC, None, "")],
-        ..Default::default()
-    };
+    let init = RTCRtpTransceiverInit::new().with_send_encodings(vec![encoding(SSRC, None, "")]);
     assert!(matches!(
         pc.add_transceiver_from_kind(RtpCodecKind::Video, Some(init))
             .err(),

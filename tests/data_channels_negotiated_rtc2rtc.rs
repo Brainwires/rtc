@@ -137,11 +137,9 @@ async fn test_negotiated_data_channel_bidirectional_messaging() -> Result<()> {
     let mut runner = PeerRunner::new().await?;
 
     // Both sides create the SAME out-of-band negotiated channel.
-    let init = RTCDataChannelInit {
-        ordered: true,
-        negotiated: Some(NEGOTIATED_ID),
-        ..Default::default()
-    };
+    let init = RTCDataChannelInit::new()
+        .with_ordered(true)
+        .with_negotiated(NEGOTIATED_ID);
     // `NEGOTIATED_ID` is the SCTP stream id both sides agreed on out-of-band. The handles
     // below are separate, connection-local identifiers: they are what `data_channel()` takes
     // and what events carry, and the two peers' handles need not match each other.
@@ -377,11 +375,9 @@ async fn test_data_channel_outstanding_bytes_tracks_send_and_drains() -> Result<
 
     let mut runner = PeerRunner::new().await?;
 
-    let init = RTCDataChannelInit {
-        ordered: true,
-        negotiated: Some(NEGOTIATED_ID),
-        ..Default::default()
-    };
+    let init = RTCDataChannelInit::new()
+        .with_ordered(true)
+        .with_negotiated(NEGOTIATED_ID);
     // `NEGOTIATED_ID` is the SCTP stream id both sides agreed on out-of-band. The handles
     // below are separate, connection-local identifiers: they are what `data_channel()` takes
     // and what events carry, and the two peers' handles need not match each other.

@@ -24,6 +24,7 @@ use crate::peer_connection::transport::ice::state::RTCIceTransportState;
 ///
 /// [`RTCPeerConnection::dtls_transport_by_id`]: crate::peer_connection::RTCPeerConnection::dtls_transport_by_id
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct RTCTransportEvent {
     /// The id of the transport's ICE transport.
     pub ice_transport: RTCTransportId,
@@ -120,6 +121,7 @@ impl RTCLocalCandidatesNeededReason {
 ///
 /// [`RTCPeerConnection::add_local_candidate`]: crate::peer_connection::RTCPeerConnection::add_local_candidate
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct RTCLocalCandidatesNeededEvent {
     /// The id of the transport's ICE transport.
     pub ice_transport: RTCTransportId,

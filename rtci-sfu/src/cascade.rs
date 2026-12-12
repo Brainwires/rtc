@@ -69,6 +69,7 @@ impl CascadeEndpointInfo {
 
 /// Control messages exchanged over the encrypted SCTP control channel between SFU nodes.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CascadeControl {
     /// Announces a cascaded track published on the remote node.
     TrackAnnounce {
@@ -135,6 +136,7 @@ impl CascadeControl {
 
 /// Events surfaced by [`CascadeLink::poll_event`].
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum CascadeEvent {
     /// Cascade DTLS/ICE/SCTP trunk is connected and ready to forward media.
     Connected,

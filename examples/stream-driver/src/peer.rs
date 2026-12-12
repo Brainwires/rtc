@@ -365,6 +365,7 @@ impl MdnsFailure {
 
 /// What failed in a [`MdnsFailure`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum MdnsStage {
     /// The mDNS socket could not be bound or joined to the group.
     Bind,

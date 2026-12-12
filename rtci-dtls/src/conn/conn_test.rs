@@ -80,7 +80,7 @@ fn test_renegotation_info() -> Result<()> {
     use crate::crypto::Certificate;
     use crate::extension::Extension;
 
-    let provider = crypto::default_provider().map_err(|err| Error::Crypto(err))?;
+    let provider = crypto::default_provider().map_err(Error::Crypto)?;
     let config = Arc::new(
         ConfigBuilder::default()
             .with_crypto_provider(provider.clone())
@@ -800,7 +800,7 @@ fn a_client_hello_offering_only_the_null_cipher_suite_is_refused() -> Result<()>
     use crate::config::ConfigBuilder;
     use crate::crypto::Certificate;
 
-    let provider = crypto::default_provider().map_err(|err| Error::Crypto(err))?;
+    let provider = crypto::default_provider().map_err(Error::Crypto)?;
     let config = Arc::new(
         ConfigBuilder::default()
             .with_crypto_provider(provider.clone())

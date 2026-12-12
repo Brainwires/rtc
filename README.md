@@ -1147,11 +1147,7 @@ use rtci::sansio::Protocol;
 use std::time::Instant;
 
 fn open(pc: &mut RTCPeerConnection) -> Result<RTCDataChannelId, Box<dyn std::error::Error>> {
-    let init = RTCDataChannelInit {
-        ordered: true,
-        max_retransmits: None,
-        ..Default::default()
-    };
+    let init = RTCDataChannelInit::new().with_ordered(true);
     // The handle borrows `pc`, so keep the id to reach the channel again later.
     let id = pc.create_data_channel("my-channel", Some(init))?.id();
     Ok(id)

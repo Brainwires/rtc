@@ -127,10 +127,7 @@ fn other_kind_senders_in_no_stream_settle_too() -> TestResult {
     };
     let inits = [
         RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly),
-        RTCRtpTransceiverInit {
-            send_encodings: vec![encoding("h"), encoding("l")],
-            ..Default::default()
-        },
+        RTCRtpTransceiverInit::new().with_send_encodings(vec![encoding("h"), encoding("l")]),
     ];
     for (i, init) in inits.into_iter().enumerate() {
         let mut offerer = peer()?;
@@ -177,10 +174,7 @@ fn set_streams_to_none_settles_after_one_exchange() -> TestResult {
     let mut answerer = peer()?;
     let transceiver = offerer.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            streams: vec!["s".to_owned()],
-            ..Default::default()
-        }),
+        Some(RTCRtpTransceiverInit::new().with_streams(vec!["s".to_owned()])),
     )?;
     negotiate(&mut offerer, &mut answerer)?;
     let _ = negotiation_needed(&mut offerer);

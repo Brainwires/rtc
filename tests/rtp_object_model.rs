@@ -94,11 +94,11 @@ fn init(
     direction: RTCRtpTransceiverDirection,
     send_encodings: Vec<RTCRtpEncodingParameters>,
 ) -> Option<RTCRtpTransceiverInit> {
-    Some(RTCRtpTransceiverInit {
-        direction,
-        streams: vec![],
-        send_encodings,
-    })
+    Some(
+        RTCRtpTransceiverInit::with_direction(direction)
+            .with_streams(vec![])
+            .with_send_encodings(send_encodings),
+    )
 }
 
 fn sender_track_id(pc: &mut RTCPeerConnection, id: RTCRtpTransceiverId) -> Option<String> {

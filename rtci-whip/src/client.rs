@@ -46,6 +46,7 @@ pub enum ClientError {
 
 /// The outcome of the offer POST.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum OfferOutcome {
     /// `201 Created`: the session exists, its answer is in [`Session::answer`].
     Created(Session),

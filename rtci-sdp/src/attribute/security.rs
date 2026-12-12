@@ -47,6 +47,8 @@ impl Fingerprint {
     }
 }
 
+impl crate::attribute::sealed::Sealed for Fingerprint {}
+
 impl TypedAttribute for Fingerprint {
     const NAME: &'static str = "fingerprint";
 
@@ -94,6 +96,8 @@ impl fmt::Display for Fingerprint {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Setup(pub ConnectionRole);
 
+impl crate::attribute::sealed::Sealed for Setup {}
+
 impl TypedAttribute for Setup {
     const NAME: &'static str = "setup";
 
@@ -140,6 +144,8 @@ pub struct Identity {
     /// The extensions, as `(name, value)`, in order.
     pub extensions: Vec<(String, Option<String>)>,
 }
+
+impl crate::attribute::sealed::Sealed for Identity {}
 
 impl TypedAttribute for Identity {
     const NAME: &'static str = "identity";

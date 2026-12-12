@@ -260,6 +260,7 @@ fn admitted_by_imageattr(
             ImageAttrRange::Value(v) => *v,
             ImageAttrRange::Range { min, .. } => *min,
             ImageAttrRange::List(values) => values.iter().copied().min().unwrap_or(0),
+            _ => 0,
         })
     };
     let formats: Vec<u8> = if rid.formats.is_empty() {
@@ -277,7 +278,7 @@ fn admitted_by_imageattr(
             })
             .find_map(|list| match list {
                 ImageAttrList::Sets(sets) => Some(sets),
-                ImageAttrList::Any => None,
+                ImageAttrList::Any | _ => None,
             });
         let Some(sets) = sets else {
             return true;

@@ -389,6 +389,7 @@ impl AddressFamily {
 
 /// Transport protocol relayed by an allocation (RFC 8656 UDP or RFC 6062 TCP).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum RelayTransport {
     /// UDP datagram relaying (RFC 8656).
     Udp,
@@ -2593,6 +2594,7 @@ fn integrity_setter<'a>(
         IntegrityAlgorithm::Sha256 => {
             Box::new(MessageIntegritySha256::new_raw(key.to_vec(), crypto))
         }
+        other => unreachable!("unsupported STUN integrity algorithm: {other:?}"),
     }
 }
 

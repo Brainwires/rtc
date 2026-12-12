@@ -124,6 +124,7 @@ impl Peer {
                         None => drop(accepted),
                     }
                 }
+                _ => {}
             }
         }
         let now = Instant::now();

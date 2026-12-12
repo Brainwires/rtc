@@ -210,7 +210,7 @@ impl CryptoCbc {
         let mut discard = vec![0; self.read_mac.output_len()];
         self.read_mac
             .sign(&[&zeros[..equalizer]], &mut discard)
-            .map_err(|error| Error::Crypto(error))?;
+            .map_err(Error::Crypto)?;
 
         if !(padding_valid & constant_time_eq(&recv_mac, &mac)) {
             return Err(Error::ErrInvalidMac);

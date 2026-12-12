@@ -225,26 +225,19 @@ fn a_negotiated_id_at_or_above_max_channels_is_refused() -> Result<()> {
     assert_eq!(sctp.state(), RTCSctpTransportState::Connected);
     assert_eq!(sctp.max_channels(), Some(16), "the smaller stream count");
     for id in [16, 20] {
-        let refused = pair.offerer.pc.create_data_channel(
-            "above",
-            Some(RTCDataChannelInit {
-                negotiated: Some(id),
-                ..Default::default()
-            }),
-        );
+        let refused = pair
+            .offerer
+            .pc
+            .create_data_channel("above", Some(RTCDataChannelInit::new().with_negotiated(id)));
         assert!(
             matches!(refused, Err(Error::ErrDataChannelIdAboveMaxChannels)),
             "id {id}: {:?}",
             refused.err()
         );
     }
-    pair.offerer.pc.create_data_channel(
-        "below",
-        Some(RTCDataChannelInit {
-            negotiated: Some(15),
-            ..Default::default()
-        }),
-    )?;
+    pair.offerer
+        .pc
+        .create_data_channel("below", Some(RTCDataChannelInit::new().with_negotiated(15)))?;
     Ok(())
 }
 
@@ -530,13 +523,9 @@ fn a_new_codepoint_restarts_the_associations_congestion_control() -> Result<()> 
         transport: Default::default(),
         message: BytesMut::from(&[23u8, 0xfe, 0xfd][..]),
     });
-    pair.offerer.pc.create_data_channel(
-        "high",
-        Some(RTCDataChannelInit {
-            priority: 1024,
-            ..Default::default()
-        }),
-    )?;
+    pair.offerer
+        .pc
+        .create_data_channel("high", Some(RTCDataChannelInit::new().with_priority(1024)))?;
     let now = pair.now + Duration::from_millis(1);
     pair.now = now;
     pair.offerer.pc.handle_timeout(now)?;
@@ -588,13 +577,7 @@ fn a_data_channels_priority_defaults_to_low_and_reaches_the_peer() -> Result<()>
     let medium = pair
         .offerer
         .pc
-        .create_data_channel(
-            "medium",
-            Some(RTCDataChannelInit {
-                priority: 512,
-                ..Default::default()
-            }),
-        )?
+        .create_data_channel("medium", Some(RTCDataChannelInit::new().with_priority(512)))?
         .id();
     assert!(pair.run_until(|p| p.answerer.opened().len() > before)?);
     assert_eq!(

@@ -920,6 +920,7 @@ pub struct MessagePart {
 /// Either a complete single-chunk message (returned directly without wrapping in a `Vec` of
 /// fragments) or a multi-chunk / partial [`MessagePart`].
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum ReadyMessagePart {
     /// Complete single-chunk message, ready to deliver whole (`first == true`,
     /// `end_of_record == true`).

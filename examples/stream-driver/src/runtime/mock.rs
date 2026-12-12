@@ -732,6 +732,7 @@ pub struct MockDatagram<'a> {
 
 /// What became of a datagram.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Fate {
     /// Delivered (or on its way) to this many sockets.
     Delivered(usize),

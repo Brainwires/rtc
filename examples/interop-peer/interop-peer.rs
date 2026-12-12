@@ -1156,6 +1156,7 @@ impl Session {
                     driver.adopt(id, accepted);
                 }
             }
+            _ => {}
         }
     }
 
@@ -1833,11 +1834,9 @@ impl Session {
             }
         }
         for n in sc["negotiated"].as_array().cloned().unwrap_or_default() {
-            let init = RTCDataChannelInit {
-                ordered: n["ordered"].as_bool().unwrap_or(true),
-                negotiated: n["id"].as_u64().map(|id| id as u16),
-                ..Default::default()
-            };
+            let mut init =
+                RTCDataChannelInit::new().with_ordered(n["ordered"].as_bool().unwrap_or(true));
+            init.negotiated = n["id"].as_u64().map(|id| id as u16);
             self.pc
                 .create_data_channel(n["label"].as_str().unwrap_or("negotiated"), Some(init))?;
         }

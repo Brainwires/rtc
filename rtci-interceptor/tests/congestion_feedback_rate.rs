@@ -420,6 +420,7 @@ fn table(title: &str, generators: Generators, reduced_size: bool) -> Vec<(f64, M
                 match format {
                     CongestionFeedbackFormat::TransportCc => "twcc",
                     CongestionFeedbackFormat::Rfc8888 => "rfc8888",
+                    _ => "other",
                 },
                 measured.feedback_datagrams_per_second,
                 measured.feedback_packets_per_second,
@@ -568,6 +569,7 @@ fn a_low_starting_sender_gets_feedback_every_100_ms() {
                     match format {
                         CongestionFeedbackFormat::TransportCc => "twcc",
                         CongestionFeedbackFormat::Rfc8888 => "rfc8888",
+                        _ => "other",
                     },
                     measured.feedback_datagrams_per_second,
                     measured.longest_gap.as_millis(),

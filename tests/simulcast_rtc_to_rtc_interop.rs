@@ -231,11 +231,11 @@ async fn test_simulcast_rtc_to_rtc() -> Result<()> {
     let sender_id = offerer_pc.add_track(output_track)?;
     let _ = offerer_pc.add_transceiver_from_kind(
         RtpCodecKind::Audio,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Recvonly,
-            streams: vec![],
-            send_encodings: vec![],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Recvonly)
+                .with_streams(vec![])
+                .with_send_encodings(vec![]),
+        ),
     );
 
     // Add local candidate for offerer

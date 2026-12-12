@@ -691,7 +691,7 @@ fn test_handshake_cache_session_hash() -> Result<()> {
             h.push(i.data, i.epoch, i.message_sequence, i.typ, i.is_client);
         }
 
-        let provider = crypto::default_provider().map_err(|e| Error::Crypto(e))?;
+        let provider = crypto::default_provider().map_err(Error::Crypto)?;
         let verify_data = h.session_hash(provider.crypto(), CipherSuiteHash::Sha256, 0, &[])?;
 
         assert_eq!(

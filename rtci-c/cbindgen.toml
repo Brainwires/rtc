@@ -18,6 +18,7 @@ parse_deps = false
 
 [export]
 include = [
+  "RTCI_ABI_VERSION",
   "RtciStatus",
   "RtciSdpType",
   "RtciConnectionState",

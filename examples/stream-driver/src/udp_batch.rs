@@ -170,6 +170,7 @@ pub struct QueuedDatagram {
 
 /// Outcome of a single datagram inside [`send_batch`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SendBatchStop {
     /// Every queued datagram was sent (or dropped on non-blocking error other than `WouldBlock`).
     Drained,

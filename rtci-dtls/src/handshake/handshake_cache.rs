@@ -288,7 +288,7 @@ impl HandshakeCache {
 
         crypto
             .hash(hf.hash_algorithm(), &merged)
-            .map_err(|error| Error::Crypto(error))
+            .map_err(Error::Crypto)
     }
 
     /// Whether `data`, one complete handshake message with its header, is byte for byte the

@@ -12,6 +12,13 @@
 #include <stdlib.h>
 
 /*
+ Monotonic C ABI version returned by [`rtci_abi_version`].
+
+ Bumped only when a binary-incompatible C ABI change is introduced.
+ */
+#define RTCI_ABI_VERSION 1
+
+/*
  Discriminator tag for [`RtciEvent`].
  */
 typedef enum RtciEventKind {
@@ -104,6 +111,10 @@ typedef enum RtciStatus {
    The requested operation is not supported in this build or configuration.
    */
   RTCI_ERR_UNSUPPORTED = 7,
+  /*
+   An internal Rust panic was caught at the FFI boundary (never unwound into C/C++).
+   */
+  RTCI_ERR_PANIC = 8,
 } RtciStatus;
 
 /*
@@ -149,6 +160,11 @@ typedef struct RtciPeerConnection RtciPeerConnection;
  */
 typedef struct RtciEvent {
   /*
+   Size of `RtciEvent` in bytes (`sizeof(RtciEvent)`), populated by the library for ABI
+   forward-compatibility checks.
+   */
+  size_t struct_size;
+  /*
    Identifies which fields of this event are populated.
    */
   enum RtciEventKind kind;
@@ -175,6 +191,10 @@ typedef struct RtciEvent {
    Length of `data` in bytes (excluding the convenience trailing NUL byte).
    */
   size_t len;
+  /*
+   Reserved for future ABI-compatible fields; always zeroed by the library.
+   */
+  uint64_t reserved[4];
 } RtciEvent;
 
 #ifdef __cplusplus
@@ -187,6 +207,14 @@ extern "C" {
  The returned pointer has static lifetime and must not be freed.
  */
 const char *rtci_version(void);
+
+/*
+ Returns the monotonic C ABI version of this `rtci-c` binary ([`RTCI_ABI_VERSION`]).
+
+ C/C++ callers can compare this value against the compile-time `RTCI_ABI_VERSION` constant from
+ `rtci.h` to verify binary compatibility when dynamically linking.
+ */
+uint32_t rtci_abi_version(void);
 
 /*
  Returns the last error message recorded on the calling thread as a NUL-terminated UTF-8 string.

@@ -83,6 +83,7 @@ impl Side {
                     self.driver.adopt(id, accepted);
                 }
             }
+            _ => {}
         }
     }
 }

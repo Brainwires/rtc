@@ -970,6 +970,7 @@ pub const ATTR_KEY_CHARSET: &str = "charset";
 /// The character set of a description's charset-dependent fields (`s=`, `i=`), from its
 /// `a=charset` (RFC 8866 section 6.10).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Charset {
     /// ISO-10646 in UTF-8, the default.
     Utf8,

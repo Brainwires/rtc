@@ -19,6 +19,8 @@ impl CipherSuiteChaCha20Poly1305Sha256 {
     }
 }
 
+impl crate::cipher_suite::sealed::Sealed for CipherSuiteChaCha20Poly1305Sha256 {}
+
 impl CipherSuite for CipherSuiteChaCha20Poly1305Sha256 {
     fn to_string(&self) -> String {
         if self.rsa {

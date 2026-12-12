@@ -33,12 +33,7 @@ fn a_label_over_65535_bytes_is_refused() -> Result<()> {
 #[test]
 fn a_protocol_over_65535_bytes_is_refused() -> Result<()> {
     let mut pc = RTCPeerConnectionBuilder::new().build(Instant::now())?;
-    let with_protocol = |protocol: String| {
-        Some(RTCDataChannelInit {
-            protocol,
-            ..Default::default()
-        })
-    };
+    let with_protocol = |protocol: String| Some(RTCDataChannelInit::new().with_protocol(protocol));
     assert!(
         pc.create_data_channel("a", with_protocol("p".repeat(65535)))
             .is_ok()
@@ -56,12 +51,7 @@ fn a_protocol_over_65535_bytes_is_refused() -> Result<()> {
 #[test]
 fn a_second_negotiated_channel_on_a_stream_in_use_is_refused() -> Result<()> {
     let mut pc = RTCPeerConnectionBuilder::new().build(Instant::now())?;
-    let negotiated = |id| {
-        Some(RTCDataChannelInit {
-            negotiated: Some(id),
-            ..Default::default()
-        })
-    };
+    let negotiated = |id| Some(RTCDataChannelInit::new().with_negotiated(id));
     let first = pc.create_data_channel("first", negotiated(4))?.id();
     assert!(matches!(
         pc.create_data_channel("second", negotiated(4)).err(),
@@ -81,12 +71,7 @@ fn a_second_negotiated_channel_on_a_stream_in_use_is_refused() -> Result<()> {
 #[test]
 fn negotiated_id_65535_is_refused() -> Result<()> {
     let mut pc = RTCPeerConnectionBuilder::new().build(Instant::now())?;
-    let negotiated = |id| {
-        Some(RTCDataChannelInit {
-            negotiated: Some(id),
-            ..Default::default()
-        })
-    };
+    let negotiated = |id| Some(RTCDataChannelInit::new().with_negotiated(id));
     assert!(matches!(
         pc.create_data_channel("out of range", negotiated(65535))
             .err(),

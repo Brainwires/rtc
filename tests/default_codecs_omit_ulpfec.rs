@@ -21,10 +21,9 @@ fn default_offer_sdp_has_no_ulpfec() {
         .expect("build peer connection");
     pc.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Recvonly,
-            ..Default::default()
-        }),
+        Some(RTCRtpTransceiverInit::with_direction(
+            RTCRtpTransceiverDirection::Recvonly,
+        )),
     )
     .expect("add video transceiver");
 

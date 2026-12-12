@@ -118,6 +118,7 @@ impl PlayoutBuffer {
 
 /// Counters of an [`AudioDuplex`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct DuplexStats {
     /// 10 ms frames through `process_capture`.
     pub capture_frames: u64,

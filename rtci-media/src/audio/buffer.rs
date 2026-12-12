@@ -20,10 +20,16 @@ pub use info::BufferInfo;
 pub use layout::BufferLayout;
 use layout::{Deinterleaved, Interleaved};
 
+mod sealed {
+    pub trait Sealed {}
+    impl<S, L> Sealed for super::Buffer<S, L> {}
+}
+
 /// Decodes a buffer from raw little- or big-endian bytes.
 ///
 /// `L` is the [`BufferLayout`] the decoded samples are arranged in.
-pub trait FromBytes<L>: Sized {
+/// This trait is sealed and cannot be implemented outside `rtci-media`.
+pub trait FromBytes<L>: sealed::Sealed + Sized {
     /// The error type produced by a failed conversion.
     type Error;
 
@@ -36,7 +42,9 @@ pub trait FromBytes<L>: Sized {
 }
 
 /// Encodes a buffer into raw bytes in a caller-chosen endianness.
-pub trait ToByteBufferRef<L>: Sized {
+///
+/// This trait is sealed and cannot be implemented outside `rtci-media`.
+pub trait ToByteBufferRef<L>: sealed::Sealed + Sized {
     /// The error type produced by a failed conversion.
     type Error;
 

@@ -263,10 +263,10 @@ fn a_turns_server_found_by_srv_is_checked_against_the_uris_host() -> Result<()> 
     use rtci::peer_connection::turn_tls::TurnTlsConfig;
     let settings = SettingEngineBuilder::new()
         .turn(|s| {
-            s.with_tls(TurnTlsConfig {
-                roots: Some(std::sync::Arc::new(rustls::RootCertStore::empty())),
-                ..Default::default()
-            })
+            s.with_tls(
+                TurnTlsConfig::new()
+                    .with_rustls_roots(std::sync::Arc::new(rustls::RootCertStore::empty())),
+            )
         })
         .build();
     let mut d = Driver::with_settings("turns:example.net?transport=tcp", settings)?;
@@ -329,10 +329,7 @@ fn a_turns_dtls_server_without_a_port_is_found_by_naptr_turn_dtls_then_srv_turns
         "turns:example.net?transport=udp",
         SettingEngineBuilder::new()
             .turn(|s| {
-                s.with_tls(TurnTlsConfig {
-                    roots: Some(std::sync::Arc::new(roots)),
-                    ..Default::default()
-                })
+                s.with_tls(TurnTlsConfig::new().with_rustls_roots(std::sync::Arc::new(roots)))
             })
             .build(),
     )?;

@@ -14,7 +14,7 @@ mod dtls_sdp_common;
 use anyhow::Result;
 use dtls_sdp_common::{Peer, World, keep, replace_lines};
 use rtci::crypto::HashAlgorithm;
-use rtci::peer_connection::certificate::{CertificateParams, RTCCertificate};
+use rtci::peer_connection::certificate::{RTCCertificate, RTCCertificateParams};
 use rtci::peer_connection::configuration::RTCConfigurationBuilder;
 use rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder;
 use rtci::peer_connection::sdp::RTCSessionDescription;
@@ -26,7 +26,7 @@ fn certificate() -> Result<RTCCertificate> {
     Ok(RTCCertificate::generate(
         provider.crypto(),
         rtci::crypto::SignatureScheme::EcdsaP256Sha256,
-        CertificateParams::new(vec!["fingerprint-hashes".to_owned()])?,
+        RTCCertificateParams::new(vec!["fingerprint-hashes".to_owned()]),
     )?)
 }
 

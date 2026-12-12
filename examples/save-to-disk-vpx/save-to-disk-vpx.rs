@@ -232,19 +232,17 @@ async fn run(
     if audio_file.is_some() {
         peer_connection.add_transceiver_from_kind(
             RtpCodecKind::Audio,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Recvonly,
-                ..Default::default()
-            }),
+            Some(RTCRtpTransceiverInit::with_direction(
+                RTCRtpTransceiverDirection::Recvonly,
+            )),
         )?;
     }
     if video_file.is_some() {
         peer_connection.add_transceiver_from_kind(
             RtpCodecKind::Video,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Recvonly,
-                ..Default::default()
-            }),
+            Some(RTCRtpTransceiverInit::with_direction(
+                RTCRtpTransceiverDirection::Recvonly,
+            )),
         )?;
     }
 

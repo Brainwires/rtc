@@ -160,6 +160,7 @@ impl<T> LatestSlot<T> {
 /// Output pixel format for [`PatternSource`].
 #[cfg(feature = "synthetic")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PatternPixel {
     /// Planar 4:2:0 I420.
     I420,

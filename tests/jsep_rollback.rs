@@ -127,11 +127,11 @@ fn a_rollback_restores_the_codecs_and_repair_flows_a_remote_offer_took() -> Test
     // A sending transceiver with no codec preferences: it offers every video codec.
     let id = pc.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendrecv,
-            streams: vec![],
-            send_encodings: vec![],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendrecv)
+                .with_streams(vec![])
+                .with_send_encodings(vec![]),
+        ),
     )?;
     let rtx_before = rtx_ssrc(&mut pc, id).expect("the default video codecs carry RTX");
     let formats_before = video_formats(&pc.create_offer(None)?.sdp);

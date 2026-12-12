@@ -13,6 +13,8 @@ use crate::grammar::{self, syntax};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SctpPort(pub u16);
 
+impl crate::attribute::sealed::Sealed for SctpPort {}
+
 impl TypedAttribute for SctpPort {
     const NAME: &'static str = "sctp-port";
 
@@ -32,6 +34,8 @@ impl fmt::Display for SctpPort {
 /// kilobytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MaxMessageSize(pub u64);
+
+impl crate::attribute::sealed::Sealed for MaxMessageSize {}
 
 impl TypedAttribute for MaxMessageSize {
     const NAME: &'static str = "max-message-size";
@@ -59,6 +63,8 @@ pub struct SctpMap {
     /// The number of streams, when given.
     pub streams: Option<u32>,
 }
+
+impl crate::attribute::sealed::Sealed for SctpMap {}
 
 impl TypedAttribute for SctpMap {
     const NAME: &'static str = "sctpmap";

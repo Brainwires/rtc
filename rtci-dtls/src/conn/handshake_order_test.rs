@@ -328,7 +328,7 @@ impl Run {
             self.err(side)
         );
         if let Some(error) = error {
-            let actual = self.err(side).expect(&format!("{side:?}'s error"));
+            let actual = self.err(side).unwrap_or_else(|| panic!("{side:?}'s error"));
             assert_eq!(
                 std::mem::discriminant(actual),
                 std::mem::discriminant(&error),

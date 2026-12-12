@@ -27,7 +27,7 @@ mod dtls_sdp_common;
 
 use anyhow::Result;
 use dtls_sdp_common::{Peer, World, attribute_values, keep, replace_lines};
-use rtci::peer_connection::certificate::{CertificateParams, RTCCertificate};
+use rtci::peer_connection::certificate::{RTCCertificate, RTCCertificateParams};
 use rtci::peer_connection::configuration::RTCConfigurationBuilder;
 use rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder;
 use rtci::peer_connection::transport::{RTCDtlsRole, RTCDtlsTransportState, RTCIceRole};
@@ -40,7 +40,7 @@ fn certificate() -> Result<RTCCertificate> {
     Ok(RTCCertificate::generate(
         provider.crypto(),
         rtci::crypto::SignatureScheme::EcdsaP256Sha256,
-        CertificateParams::new(vec!["dtls-association".to_owned()])?,
+        RTCCertificateParams::new(vec!["dtls-association".to_owned()]),
     )?)
 }
 

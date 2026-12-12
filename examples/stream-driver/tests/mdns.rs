@@ -261,14 +261,14 @@ async fn round(a: &mut Side, b: &mut Side) -> Result<()> {
 async fn connect(a: &mut Side, b: &mut Side, limit: Duration) -> Result<bool> {
     a.driver.pc_mut().add_transceiver_from_kind(
         RtpCodecKind::Audio,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendrecv,
-            streams: vec![],
-            send_encodings: vec![RTCRtpEncodingParameters {
-                active: true,
-                ..Default::default()
-            }],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendrecv)
+                .with_streams(vec![])
+                .with_send_encodings(vec![RTCRtpEncodingParameters {
+                    active: true,
+                    ..Default::default()
+                }]),
+        ),
     )?;
     let now = Instant::now();
     let offer = a.driver.pc_mut().create_offer(None)?;

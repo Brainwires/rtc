@@ -113,6 +113,8 @@ impl fmt::Display for ExtMap {
     }
 }
 
+impl crate::attribute::sealed::Sealed for ExtMap {}
+
 impl TypedAttribute for ExtMap {
     const NAME: &'static str = "extmap";
 

@@ -1663,7 +1663,9 @@ mod tests {
         let certificate = RTCCertificate::generate(
             default_provider.crypto(),
             crypto::SignatureScheme::EcdsaP256Sha256,
-            rcgen::CertificateParams::new(vec!["webrtc.rs".to_owned()])?,
+            crate::peer_connection::certificate::RTCCertificateParams::new(vec![
+                "webrtc.rs".to_owned(),
+            ]),
         )?;
         let provider: Arc<dyn RTCCryptoProvider> = Arc::new(ProfileFilteringProvider {
             random_provider: default_provider,

@@ -509,6 +509,7 @@ fn engine_tcp_peer(
                                 driver.adopt(id, accepted);
                             }
                         }
+                        _ => {}
                     }
                 }
             }

@@ -275,11 +275,11 @@ fn the_default_audio_offer_has_both_audio_levels_clear_and_encrypted() -> TestRe
     let mut pc = default_interceptor_peer()?;
     pc.add_transceiver_from_kind(
         RtpCodecKind::Audio,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendonly,
-            streams: vec![],
-            send_encodings: vec![],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                .with_streams(vec![])
+                .with_send_encodings(vec![]),
+        ),
     )?;
     let offer = pc.create_offer(None)?;
     assert!(

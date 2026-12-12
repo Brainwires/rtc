@@ -14,6 +14,8 @@ impl CipherSuiteTlsPskWithAes128GcmSha256 {
     const PRF_IV_LEN: usize = 4;
 }
 
+impl crate::cipher_suite::sealed::Sealed for CipherSuiteTlsPskWithAes128GcmSha256 {}
+
 impl CipherSuite for CipherSuiteTlsPskWithAes128GcmSha256 {
     fn to_string(&self) -> String {
         "TLS_PSK_WITH_AES_128_GCM_SHA256".to_owned()

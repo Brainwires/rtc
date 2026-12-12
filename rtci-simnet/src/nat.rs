@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 /// RFC 4787 NAT mapping & filtering behavior.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum NatType {
     /// No address translation; host is directly routable.
     #[default]
@@ -25,6 +26,7 @@ pub enum NatType {
 
 /// Firewall policy applied to a simulated host's traffic.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum FirewallRule {
     /// Allow all UDP and TCP traffic.
     #[default]

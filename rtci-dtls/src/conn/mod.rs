@@ -891,7 +891,7 @@ impl DTLSConnInner {
             v13.provider
                 .random()
                 .fill(&mut connection_id)
-                .map_err(|err| Error::Crypto(err))?;
+                .map_err(Error::Crypto)?;
             connection_ids.push(connection_id);
         }
         v13.send_new_connection_id(connection_ids, immediate)

@@ -142,11 +142,9 @@ async fn a_message_within_the_advertised_limit_is_received() -> Result<()> {
     let mut offer = Peer::new(RTCDtlsRole::Server).await?;
     let mut answer = Peer::new(RTCDtlsRole::Client).await?;
 
-    let init = RTCDataChannelInit {
-        ordered: true,
-        negotiated: Some(NEGOTIATED_ID),
-        ..Default::default()
-    };
+    let init = RTCDataChannelInit::new()
+        .with_ordered(true)
+        .with_negotiated(NEGOTIATED_ID);
     let offer_dc = offer
         .pc
         .create_data_channel("limit", Some(init.clone()))?

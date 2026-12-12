@@ -41,7 +41,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-/// Errors returned by [`Shard`], [`ShardHandle`], and [`ShardPool`] operations.
+/// Errors returned by [`ShardHandle`] and [`ShardPool`] operations.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum ShardError {

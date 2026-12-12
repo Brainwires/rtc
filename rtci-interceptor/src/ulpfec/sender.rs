@@ -35,6 +35,7 @@ pub const ULPFEC_MAX_HELD_FEC_PACKETS: usize = 128;
 
 /// Where FEC data goes in a RED stream.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum RedPlacement {
     /// A RED packet of its own, whose only block has the FEC payload type. It takes the next
     /// sequence number of the media stream. What libwebrtc sends and the only form it reads

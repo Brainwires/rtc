@@ -77,10 +77,7 @@ async fn test_negotiated_data_channel_rtc_to_rtc() -> Result<()> {
     let offerer_dc_id = offerer_pc
         .create_data_channel(
             dc_label,
-            Some(RTCDataChannelInit {
-                negotiated: Some(NEGOTIATED_CHANNEL_ID),
-                ..Default::default()
-            }),
+            Some(RTCDataChannelInit::new().with_negotiated(NEGOTIATED_CHANNEL_ID)),
         )?
         .id();
     log::info!(
@@ -136,10 +133,7 @@ async fn test_negotiated_data_channel_rtc_to_rtc() -> Result<()> {
     let answerer_dc_id = answerer_pc
         .create_data_channel(
             dc_label,
-            Some(RTCDataChannelInit {
-                negotiated: Some(NEGOTIATED_CHANNEL_ID),
-                ..Default::default()
-            }),
+            Some(RTCDataChannelInit::new().with_negotiated(NEGOTIATED_CHANNEL_ID)),
         )?
         .id();
     log::info!(

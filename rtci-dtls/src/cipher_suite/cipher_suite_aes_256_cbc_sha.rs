@@ -19,6 +19,8 @@ impl CipherSuiteAes256CbcSha {
     }
 }
 
+impl crate::cipher_suite::sealed::Sealed for CipherSuiteAes256CbcSha {}
+
 impl CipherSuite for CipherSuiteAes256CbcSha {
     fn to_string(&self) -> String {
         if self.rsa {

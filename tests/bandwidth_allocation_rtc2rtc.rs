@@ -345,14 +345,14 @@ impl World {
         }
         let transceiver = world.peers[0].pc.add_transceiver_from_kind(
             kind,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Sendonly,
-                streams: vec![],
-                send_encodings: vec![RTCRtpEncodingParameters {
-                    active: true,
-                    ..Default::default()
-                }],
-            }),
+            Some(
+                RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                    .with_streams(vec![])
+                    .with_send_encodings(vec![RTCRtpEncodingParameters {
+                        active: true,
+                        ..Default::default()
+                    }]),
+            ),
         )?;
         let sender = world.peers[0]
             .pc
@@ -441,11 +441,11 @@ impl World {
                     .pc
                     .create_data_channel(
                         "bulk",
-                        Some(rtci::data_channel::RTCDataChannelInit {
-                            negotiated: Some(1),
-                            priority: priority.dcep_priority(),
-                            ..Default::default()
-                        }),
+                        Some(
+                            rtci::data_channel::RTCDataChannelInit::new()
+                                .with_negotiated(1)
+                                .with_priority(priority.dcep_priority()),
+                        ),
                     )?
                     .id();
                 if i == 0 {
@@ -457,15 +457,15 @@ impl World {
         for priority in priorities {
             let transceiver = world.peers[0].pc.add_transceiver_from_kind(
                 RtpCodecKind::Video,
-                Some(RTCRtpTransceiverInit {
-                    direction: RTCRtpTransceiverDirection::Sendonly,
-                    streams: vec![],
-                    send_encodings: vec![RTCRtpEncodingParameters {
-                        active: true,
-                        priority: *priority,
-                        ..Default::default()
-                    }],
-                }),
+                Some(
+                    RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                        .with_streams(vec![])
+                        .with_send_encodings(vec![RTCRtpEncodingParameters {
+                            active: true,
+                            priority: *priority,
+                            ..Default::default()
+                        }]),
+                ),
             )?;
             senders.push(
                 world.peers[0]

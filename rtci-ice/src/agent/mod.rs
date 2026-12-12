@@ -763,6 +763,7 @@ pub struct MediaPath {
 
 /// The pair data arrived on. See [`Agent::data_path`].
 #[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
 pub enum DataPath<'a> {
     /// The path data is sent on: the selected pair's ([`Agent::media_path`]).
     InUse,
@@ -5788,6 +5789,7 @@ impl Agent {
                 let integrity = MessageIntegritySha256::short_term(local_pwd, crypto)?;
                 apply_setter(out, &integrity)
             }
+            other => unreachable!("unsupported STUN integrity algorithm: {other:?}"),
         }
     }
 
@@ -5806,6 +5808,7 @@ impl Agent {
             IntegrityAlgorithm::Sha256 => {
                 Box::new(MessageIntegritySha256::short_term(&local_pwd, crypto)?)
             }
+            other => unreachable!("unsupported STUN integrity algorithm: {other:?}"),
         })
     }
 

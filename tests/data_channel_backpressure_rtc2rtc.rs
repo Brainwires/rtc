@@ -119,11 +119,9 @@ async fn test_slow_consumer_throttles_the_peer_without_losing_data() -> Result<(
     let mut p = connect().await?;
 
     // Reliable and ordered on both sides — the contract this test is about.
-    let init = RTCDataChannelInit {
-        ordered: true,
-        negotiated: Some(NEGOTIATED_ID),
-        ..Default::default()
-    };
+    let init = RTCDataChannelInit::new()
+        .with_ordered(true)
+        .with_negotiated(NEGOTIATED_ID);
     // `NEGOTIATED_ID` is the SCTP stream id the two sides agree on out-of-band. The handle
     // returned here is a separate, connection-local identifier — it is what addresses the
     // channel through `data_channel()` and what events carry.

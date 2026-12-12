@@ -135,11 +135,9 @@ async fn large_message_is_delivered_when_it_exceeds_the_receive_buffer() -> Resu
     }
 
     // Out-of-band so neither side depends on DCEP timing; this test is about SCTP flow control.
-    let init = RTCDataChannelInit {
-        ordered: true,
-        negotiated: Some(NEGOTIATED_ID),
-        ..Default::default()
-    };
+    let init = RTCDataChannelInit::new()
+        .with_ordered(true)
+        .with_negotiated(NEGOTIATED_ID);
     let offer_dc = offer_pc
         .create_data_channel("bulk", Some(init.clone()))?
         .id();

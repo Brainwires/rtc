@@ -635,16 +635,14 @@ impl World {
         };
         let transceiver = world.peers[0].pc.add_transceiver_from_kind(
             RtpCodecKind::Video,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Sendonly,
-                streams: vec![],
-                send_encodings: vec![RTCRtpEncodingParameters {
-                    active: true,
-                    // An encoding the application gives gets its RTX and FEC SSRCs from the
-                    // engine (`normalize_sender_track`): it names none.
-                    ..Default::default()
-                }],
-            }),
+            Some(
+                RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                    .with_streams(vec![])
+                    .with_send_encodings(vec![RTCRtpEncodingParameters {
+                        active: true,
+                        ..Default::default()
+                    }]),
+            ),
         )?;
         let sender = world.peers[0]
             .pc
@@ -1328,18 +1326,18 @@ fn shared_ssrc_world(signal: fn(&str) -> String) -> Result<(World, Vec<RTCRtpSen
     for peer in world.peers.iter_mut() {
         let transceiver = peer.pc.add_transceiver_from_kind(
             RtpCodecKind::Video,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Sendrecv,
-                streams: vec!["shared".to_owned()],
-                send_encodings: vec![RTCRtpEncodingParameters {
-                    active: true,
-                    rtp_coding_parameters: RTCRtpCodingParameters {
-                        ssrc: Some(SHARED),
+            Some(
+                RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendrecv)
+                    .with_streams(vec!["shared".to_owned()])
+                    .with_send_encodings(vec![RTCRtpEncodingParameters {
+                        active: true,
+                        rtp_coding_parameters: RTCRtpCodingParameters {
+                            ssrc: Some(SHARED),
+                            ..Default::default()
+                        },
                         ..Default::default()
-                    },
-                    ..Default::default()
-                }],
-            }),
+                    }]),
+            ),
         )?;
         senders.push(
             peer.pc
@@ -2316,14 +2314,14 @@ fn a_stream_minted_on_the_reporting_ssrc_does_not_restart_it_after_its_bye() -> 
     // The waiting stream: a sendonly transceiver the answerer adds, minted on `x`.
     let waiting = world.peers[1].pc.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendonly,
-            streams: vec![],
-            send_encodings: vec![RTCRtpEncodingParameters {
-                active: true,
-                ..Default::default()
-            }],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                .with_streams(vec![])
+                .with_send_encodings(vec![RTCRtpEncodingParameters {
+                    active: true,
+                    ..Default::default()
+                }]),
+        ),
     )?;
     let waiting = world.peers[1]
         .pc

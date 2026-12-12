@@ -13,6 +13,7 @@ use super::overuse::Usage;
 
 /// Delay-gradient estimator algorithm used by GCC.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DelayEstimator {
     /// Draft `draft-ietf-rmcat-gcc-02` Kalman filter + overuse detector (default, RFC profile).
     #[default]

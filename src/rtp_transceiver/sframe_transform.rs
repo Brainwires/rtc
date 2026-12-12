@@ -81,6 +81,7 @@ pub enum RTCSFrameType {
 
 /// `SFrameTransformErrorEventType`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RTCSFrameTransformErrorType {
     /// "authentication": the authentication tag did not validate.
     Authentication,

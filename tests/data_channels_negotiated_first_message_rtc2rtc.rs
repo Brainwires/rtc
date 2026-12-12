@@ -79,10 +79,7 @@ impl Peer {
         let channel = pc
             .create_data_channel(
                 "negotiated",
-                Some(RTCDataChannelInit {
-                    negotiated: Some(NEGOTIATED_ID),
-                    ..Default::default()
-                }),
+                Some(RTCDataChannelInit::new().with_negotiated(NEGOTIATED_ID)),
             )?
             .id();
         Ok(Self {

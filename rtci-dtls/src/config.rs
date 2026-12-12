@@ -1008,7 +1008,7 @@ impl ConfigBuilder {
         let crypto_provider = self
             .crypto_provider
             .take()
-            .ok_or_else(|| Error::MissingCryptoProvider)?;
+            .ok_or(Error::MissingCryptoProvider)?;
         self.validate(is_client)?;
 
         // Each id is paired with the suite's own `is_psk`, so the checks below can tell the two
@@ -1260,7 +1260,7 @@ impl ConfigBuilder {
                 .verifier_adapter
                 .clone()
                 .or_else(default_verifier_adapter)
-                .ok_or_else(|| Error::MissingVerifierAdapter)?;
+                .ok_or(Error::MissingVerifierAdapter)?;
             let roots = if self.roots_cas.is_empty() {
                 gen_self_signed_root_cert()
             } else {

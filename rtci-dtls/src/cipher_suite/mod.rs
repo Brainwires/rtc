@@ -303,9 +303,15 @@ impl CipherSuiteHash {
     }
 }
 
+pub(crate) mod sealed {
+    pub trait Sealed {}
+}
+
 /// A negotiated cipher suite: its identity, and the record encryption it performs once keys
 /// are installed.
-pub trait CipherSuite: Send {
+///
+/// This trait is sealed and cannot be implemented outside `rtci-dtls`.
+pub trait CipherSuite: sealed::Sealed + Send {
     /// The suite's IANA name.
     fn to_string(&self) -> String;
     /// The suite's code point.

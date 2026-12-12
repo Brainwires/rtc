@@ -9,7 +9,7 @@
 
 use anyhow::Result;
 use rtci::crypto::{self, SignatureScheme};
-use rtci::peer_connection::certificate::{CertificateParams, RTCCertificate};
+use rtci::peer_connection::certificate::{RTCCertificate, RTCCertificateParams};
 use rtci::peer_connection::configuration::RTCConfigurationBuilder;
 use rtci::peer_connection::transport::{CandidateConfig, CandidateHostConfig, RTCIceCandidate};
 use rtci::peer_connection::{RTCPeerConnection, RTCPeerConnectionBuilder};
@@ -36,7 +36,7 @@ enum KeyType {
 impl KeyType {
     fn certificate(self) -> Result<RTCCertificate> {
         let provider = crypto::default_provider()?;
-        let params = CertificateParams::new(vec!["webrtc.rs".to_owned()])?;
+        let params = RTCCertificateParams::new(vec!["webrtc.rs".to_owned()]);
 
         Ok(match self {
             // The RSA key is a fixture, so it is imported rather than generated and then

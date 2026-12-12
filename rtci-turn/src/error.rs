@@ -50,7 +50,7 @@ pub enum Error {
 
     /// TURN server rejected a request with an error response.
     #[error("{0}")]
-    ServerRejected(ErrorResponse),
+    ServerRejected(Box<ErrorResponse>),
     /// Received STUN message was rejected by RFC 8489 validation.
     #[error("STUN message rejected: {0}")]
     StunRejected(Rejection),

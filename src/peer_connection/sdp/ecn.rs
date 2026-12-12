@@ -139,6 +139,7 @@ fn initiation_method(initiation: interceptor::EcnInitiation) -> &'static str {
     match initiation {
         interceptor::EcnInitiation::RtpAndRtcp => METHOD_RTP,
         interceptor::EcnInitiation::LeapOfFaith => METHOD_LEAP,
+        _ => METHOD_RTP,
     }
 }
 
@@ -176,6 +177,7 @@ pub(crate) fn offer_value(preferred: interceptor::EcnInitiation) -> String {
     let other = match preferred {
         interceptor::EcnInitiation::RtpAndRtcp => interceptor::EcnInitiation::LeapOfFaith,
         interceptor::EcnInitiation::LeapOfFaith => interceptor::EcnInitiation::RtpAndRtcp,
+        _ => interceptor::EcnInitiation::LeapOfFaith,
     };
     format!(
         " {},{} ect=1",

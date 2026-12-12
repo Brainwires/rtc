@@ -133,11 +133,11 @@ async fn run_requester(
     let mut requester = RTCPeerConnectionBuilder::new()
         .with_configuration(requester_config)
         .build(Instant::now())?;
-    let options = Some(RTCDataChannelInit {
-        ordered: false,
-        max_retransmits: Some(0u16),
-        ..Default::default()
-    });
+    let options = Some(
+        RTCDataChannelInit::new()
+            .with_ordered(false)
+            .with_max_retransmits(0u16),
+    );
     let mut dc = requester.create_data_channel("data", options)?;
     dc.set_buffered_amount_low_threshold(BUFFERED_AMOUNT_LOW_THRESHOLD);
     dc.set_buffered_amount_high_threshold(BUFFERED_AMOUNT_HIGH_THRESHOLD);

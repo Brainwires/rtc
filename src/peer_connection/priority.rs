@@ -14,6 +14,7 @@ use std::fmt;
 #[derive(
     Default, Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
 )]
+#[non_exhaustive]
 pub enum RTCPriorityType {
     /// `very-low` (DCEP "below normal", 128).
     #[serde(rename = "very-low")]

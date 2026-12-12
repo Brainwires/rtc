@@ -38,7 +38,7 @@ crate without unsafe code does not forbid it, or when the table below is out of 
 | `benchmarks/compare/common` | 0 | 10 | not a library |
 | `rtci-stream-driver` (examples/stream-driver) | 39 | 0 | `deny(unsafe_op_in_unsafe_fn)` |
 | `rtci-audio` | 0 | 0 | `forbid(unsafe_code)` |
-| `rtci-c` | 101 | 0 | `deny(unsafe_op_in_unsafe_fn)` |
+| `rtci-c` | 102 | 0 | `deny(unsafe_op_in_unsafe_fn)` |
 | `rtci-capture` | 46 | 0 | `deny(unsafe_op_in_unsafe_fn)` |
 | `rtci-crypto` | 16 | 21 | `deny(unsafe_op_in_unsafe_fn)` |
 | `rtci-datachannel` | 0 | 0 | `forbid(unsafe_code)` |
@@ -61,7 +61,7 @@ crate without unsafe code does not forbid it, or when the table below is out of 
 | `rtci-turn` | 0 | 0 | `forbid(unsafe_code)` |
 | `rtci-video` | 228 | 0 | `deny(unsafe_op_in_unsafe_fn)` |
 | `rtci-whip` | 0 | 0 | `forbid(unsafe_code)` |
-| **Total** | **452** | **124** | |
+| **Total** | **453** | **124** | |
 <!-- unsafe-inventory:end -->
 
 ## Miri and the sanitizers

@@ -99,7 +99,7 @@
 //! use rtci::peer_connection::configuration::RTCConfigurationBuilder;
 //! use rtci::peer_connection::certificate::RTCCertificate;
 //! use rtci::crypto::{self, SignatureScheme};
-//! use rtci::peer_connection::certificate::CertificateParams;
+//! use rtci::peer_connection::certificate::RTCCertificateParams;
 //!
 //! # fn example() -> Result<(), Box<dyn std::error::Error>> {
 //!     let provider = crypto::default_provider()?;
@@ -107,7 +107,7 @@
 //! let certificate = RTCCertificate::generate(
 //!     provider.crypto(),
 //!     SignatureScheme::EcdsaP256Sha256,
-//!     CertificateParams::new(vec!["localhost".to_owned()])?,
+//!     RTCCertificateParams::new(vec!["localhost".to_owned()]),
 //! )?;
 //!
 //! let config = RTCConfigurationBuilder::new()
@@ -157,14 +157,14 @@
 //! use rtci::peer_connection::configuration::RTCIceServer;
 //! use rtci::peer_connection::certificate::RTCCertificate;
 //! use rtci::crypto::{self, SignatureScheme};
-//! use rtci::peer_connection::certificate::CertificateParams;
+//! use rtci::peer_connection::certificate::RTCCertificateParams;
 //!
 //! # fn example() -> Result<(), Box<dyn std::error::Error>> {
 //!     let provider = crypto::default_provider()?;
 //! let certificate = RTCCertificate::generate(
 //!     provider.crypto(),
 //!     SignatureScheme::EcdsaP256Sha256,
-//!     CertificateParams::new(vec!["localhost".to_owned()])?,
+//!     RTCCertificateParams::new(vec!["localhost".to_owned()]),
 //! )?;
 //!
 //! let config = RTCConfigurationBuilder::new()
@@ -260,6 +260,7 @@ pub(crate) fn erase_ice_server_credentials(servers: &mut [RTCIceServer]) {
 /// opens no link; the value is read by what does, such as `rtci-stream-driver`'s `PeerDriver`.
 #[derive(Default, Debug, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[non_exhaustive]
 pub enum RTCConfigurationTargetLatency {
     /// "lowest" (the default): set up the link to optimise latency.
     #[default]
@@ -607,14 +608,14 @@ pub const MAX_ICE_SERVERS: usize = 32;
 /// use rtci::peer_connection::configuration::RTCConfigurationBuilder;
 /// use rtci::peer_connection::certificate::RTCCertificate;
 /// use rtci::crypto::{self, SignatureScheme};
-/// use rtci::peer_connection::certificate::CertificateParams;
+/// use rtci::peer_connection::certificate::RTCCertificateParams;
 ///
 /// # fn example() -> Result<(), Box<dyn std::error::Error>> {
 ///     let provider = crypto::default_provider()?;
 /// let certificate = RTCCertificate::generate(
 ///     provider.crypto(),
 ///     SignatureScheme::EcdsaP256Sha256,
-///     CertificateParams::new(vec!["localhost".to_owned()])?,
+///     RTCCertificateParams::new(vec!["localhost".to_owned()]),
 /// )?;
 ///
 /// let config = RTCConfigurationBuilder::new()
@@ -780,14 +781,14 @@ impl RTCConfigurationBuilder {
     /// use rtci::peer_connection::configuration::RTCConfigurationBuilder;
     /// use rtci::peer_connection::certificate::RTCCertificate;
     /// use rtci::crypto::{self, SignatureScheme};
-    /// use rtci::peer_connection::certificate::CertificateParams;
+    /// use rtci::peer_connection::certificate::RTCCertificateParams;
     ///
     /// # fn example() -> Result<(), Box<dyn std::error::Error>> {
     ///     let provider = crypto::default_provider()?;
     /// let certificate = RTCCertificate::generate(
     ///     provider.crypto(),
     ///     SignatureScheme::EcdsaP256Sha256,
-    ///     CertificateParams::new(vec!["localhost".to_owned()])?,
+    ///     RTCCertificateParams::new(vec!["localhost".to_owned()]),
     /// )?;
     ///
     /// let config = RTCConfigurationBuilder::new()
@@ -968,9 +969,15 @@ mod test {
     fn test_configuration_json_round_trip() {
         // Build a config with a non-empty certificates vec so we can prove
         // that serde(skip) actually omits them from the JSON output.
-        let kp = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
-            .expect("generate key pair");
-        let cert = RTCCertificate::from_key_pair(kp).expect("create certificate");
+        let provider = crypto::default_provider().expect("default provider");
+        let cert = RTCCertificate::generate(
+            provider.crypto(),
+            crypto::SignatureScheme::EcdsaP256Sha256,
+            crate::peer_connection::certificate::RTCCertificateParams::new(vec![
+                "localhost".to_owned(),
+            ]),
+        )
+        .expect("create certificate");
 
         let original = RTCConfigurationBuilder::new()
             .with_ice_servers(vec![RTCIceServer {

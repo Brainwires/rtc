@@ -1147,11 +1147,11 @@ fn negotiate_two_transports(
     let now = net.now;
     peers[0].pc.add_transceiver_from_kind(
         RtpCodecKind::Audio,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendonly,
-            streams: vec![],
-            send_encodings: vec![],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                .with_streams(vec![])
+                .with_send_encodings(vec![]),
+        ),
     )?;
     let channel = peers[0].pc.create_data_channel("tcp", None)?.id();
     let offer = peers[0].pc.create_offer(None)?;
@@ -1346,14 +1346,14 @@ fn rtp_and_rtcp_of_two_ssrcs_share_one_tcp_connection() -> Result<()> {
     for kind in [RtpCodecKind::Audio, RtpCodecKind::Video] {
         let transceiver = peers[0].pc.add_transceiver_from_kind(
             kind,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Sendonly,
-                streams: vec![],
-                send_encodings: vec![RTCRtpEncodingParameters {
-                    active: true,
-                    ..Default::default()
-                }],
-            }),
+            Some(
+                RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                    .with_streams(vec![])
+                    .with_send_encodings(vec![RTCRtpEncodingParameters {
+                        active: true,
+                        ..Default::default()
+                    }]),
+            ),
         )?;
         senders.push(
             peers[0]
@@ -1684,10 +1684,7 @@ fn every_stream_transmit_carries_the_highest_flows_codepoint() -> Result<()> {
         });
         peers[0].pc.create_data_channel(
             "urgent",
-            Some(RTCDataChannelInit {
-                priority: RTCPriorityType::High.dcep_priority(),
-                ..Default::default()
-            }),
+            Some(RTCDataChannelInit::new().with_priority(RTCPriorityType::High.dcep_priority())),
         )?;
         let channel = negotiate(&mut peers, &net)?;
         let expected_messages = messages();

@@ -82,7 +82,7 @@ fn random_session_id(cfg: &HandshakeConfig) -> Result<Vec<u8>, Error> {
     cfg.provider()
         .random()
         .fill(&mut id)
-        .map_err(|error| Error::Crypto(error))?;
+        .map_err(Error::Crypto)?;
     Ok(id)
 }
 

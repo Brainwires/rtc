@@ -15,11 +15,11 @@ fn add_transceiver_takes_inactive() -> TestResult {
     let mut pc = default_peer()?;
     let id = pc.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Inactive,
-            streams: vec![],
-            send_encodings: vec![],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Inactive)
+                .with_streams(vec![])
+                .with_send_encodings(vec![]),
+        ),
     )?;
     assert_eq!(
         pc.rtp_transceiver(id).expect("transceiver").direction(),
@@ -36,11 +36,11 @@ fn a_send_direction_without_send_encodings_gets_one_encoding() -> TestResult {
     let mut pc = default_peer()?;
     let id = pc.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendonly,
-            streams: vec![],
-            send_encodings: vec![],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                .with_streams(vec![])
+                .with_send_encodings(vec![]),
+        ),
     )?;
     let transceiver = pc.rtp_transceiver(id).expect("transceiver");
     assert_eq!(
@@ -99,14 +99,14 @@ fn explicit_send_encodings_get_an_rtx_flow() -> TestResult {
     let mut pc = default_peer()?;
     let id = pc.add_transceiver_from_track(
         video_track("explicit", 0x0e0f_1001),
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendonly,
-            streams: vec![],
-            send_encodings: vec![RTCRtpEncodingParameters {
-                active: true,
-                ..Default::default()
-            }],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                .with_streams(vec![])
+                .with_send_encodings(vec![RTCRtpEncodingParameters {
+                    active: true,
+                    ..Default::default()
+                }]),
+        ),
     )?;
     let sender = pc
         .rtp_transceiver(id)
@@ -142,14 +142,14 @@ fn explicit_send_encodings_get_no_rtx_flow_without_an_rtx_codec() -> TestResult 
     let mut pc = default_peer()?;
     let id = pc.add_transceiver_from_kind(
         RtpCodecKind::Audio,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendonly,
-            streams: vec![],
-            send_encodings: vec![RTCRtpEncodingParameters {
-                active: true,
-                ..Default::default()
-            }],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                .with_streams(vec![])
+                .with_send_encodings(vec![RTCRtpEncodingParameters {
+                    active: true,
+                    ..Default::default()
+                }]),
+        ),
     )?;
     let sender = pc
         .rtp_transceiver(id)

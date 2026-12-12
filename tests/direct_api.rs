@@ -224,10 +224,7 @@ fn direct_api_datachannel_inband_and_negotiated() -> TestResult {
 
     // In-band channel initiated by A, plus pre-negotiated channel (stream 4) on both sides.
     let chat_a_id = a.create_data_channel("chat", None)?.id();
-    let neg_opts = Some(RTCDataChannelInit {
-        negotiated: Some(4),
-        ..Default::default()
-    });
+    let neg_opts = Some(RTCDataChannelInit::new().with_negotiated(4));
     let neg_a_id = a.create_data_channel("ctrl", neg_opts.clone())?.id();
     let neg_b_id = b.create_data_channel("ctrl", neg_opts)?.id();
 

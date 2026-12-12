@@ -235,7 +235,7 @@ impl AsyncUdpSocket for Udp {
     }
 
     fn traffic_class(&self) -> io::Result<u32> {
-        rtci_stream_driver::sockets::traffic_class(self.socket.get_ref().into(), self.ipv6)
+        rtci_stream_driver::sockets::traffic_class(self.socket.get_ref(), self.ipv6)
     }
 
     fn unmarked(&self) -> bool {

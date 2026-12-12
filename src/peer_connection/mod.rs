@@ -179,11 +179,7 @@
 //! let mut pc = RTCPeerConnectionBuilder::new().build(Instant::now())?;
 //!
 //! // Create a reliable, ordered data channel
-//! let init = RTCDataChannelInit {
-//!     ordered: true,
-//!     max_retransmits: None,
-//!     ..Default::default()
-//! };
+//! let init = RTCDataChannelInit::new().with_ordered(true);
 //!
 //! let channel_id = pc.create_data_channel("my-channel", Some(init))?;
 //! # Ok(())
@@ -8131,9 +8127,16 @@ a=rtcp-mux\r\n";
         use crate::peer_connection::certificate::RTCCertificate;
         use crate::peer_connection::configuration::RTCConfigurationBuilder;
 
+        let provider = crypto::default_provider().unwrap();
         let certificate = || {
-            let kp = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
-            RTCCertificate::from_key_pair(kp).unwrap()
+            RTCCertificate::generate(
+                provider.crypto(),
+                crypto::SignatureScheme::EcdsaP256Sha256,
+                crate::peer_connection::certificate::RTCCertificateParams::new(vec![
+                    "localhost".to_owned(),
+                ]),
+            )
+            .unwrap()
         };
         let mut me = MediaEngine::default();
         me.register_default_codecs().unwrap();

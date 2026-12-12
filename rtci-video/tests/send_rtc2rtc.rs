@@ -641,7 +641,7 @@ impl Call {
                     }
                 }
                 Ok(None) => DecodeOutcome::Failed,
-                Err(DecodeError::NeedKeyFrame) | Err(DecodeError::Corrupt(_)) => {
+                Err(DecodeError::NeedKeyFrame) | Err(DecodeError::Corrupt(_)) | Err(_) => {
                     self.decode_errors += 1;
                     DecodeOutcome::Failed
                 }
@@ -1384,7 +1384,7 @@ fn a_picture_no_imageattr_set_permits_is_not_sent() -> Result<()> {
     let refused = video.send_frame(&mut call.spc, now, now, &picture.view());
     match refused {
         Err(rtci_video::engine::Error::Engine(message)) => assert!(
-            message.contains("imageattr"),
+            message.to_string().contains("imageattr"),
             "refused for the imageattr: {message}"
         ),
         other => bail!("not refused: {other:?}"),

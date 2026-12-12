@@ -802,7 +802,7 @@ impl TrafficClassMarker {
         if current == u16::from(value) {
             return value;
         }
-        match crate::sockets::set_traffic_class(socket, ipv6, value) {
+        match crate::sockets::set_traffic_class(&*socket, ipv6, value) {
             Ok(()) => {
                 self.state.store(u16::from(value), Ordering::Relaxed);
                 value
@@ -1027,8 +1027,8 @@ pub fn reset_on_close(socket: SockRef<'_>) -> io::Result<()> {
 ///
 /// The platform refused the option or does not offer it.
 pub fn set_and_read_traffic_class(socket: SockRef<'_>, ipv6: bool, value: u8) -> io::Result<u32> {
-    crate::sockets::set_traffic_class(SockRef::from(&*socket), ipv6, value)?;
-    crate::sockets::traffic_class(socket, ipv6)
+    crate::sockets::set_traffic_class(&*socket, ipv6, value)?;
+    crate::sockets::traffic_class(&*socket, ipv6)
 }
 
 /// Asks the system to report each received datagram's TOS / Traffic Class byte

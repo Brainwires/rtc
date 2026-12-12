@@ -55,6 +55,7 @@ use crate::peer_connection::transport::ice::candidate::RTCIceCandidate;
 ///
 /// See [RTCPeerConnectionIceEvent](https://www.w3.org/TR/webrtc/#rtcpeerconnectioniceevent)
 #[derive(Default, Clone, Debug)]
+#[non_exhaustive]
 pub struct RTCPeerConnectionIceEvent {
     /// W3C `candidate`: the candidate surfaced, the end-of-candidates indication, or `None`
     /// once gathering is complete.

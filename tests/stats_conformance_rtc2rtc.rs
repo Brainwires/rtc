@@ -534,14 +534,14 @@ impl World {
         };
         let transceiver = world.peers[0].pc.add_transceiver_from_kind(
             kind,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Sendonly,
-                streams: vec![],
-                send_encodings: vec![RTCRtpEncodingParameters {
-                    active: true,
-                    ..Default::default()
-                }],
-            }),
+            Some(
+                RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                    .with_streams(vec![])
+                    .with_send_encodings(vec![RTCRtpEncodingParameters {
+                        active: true,
+                        ..Default::default()
+                    }]),
+            ),
         )?;
         world.transceiver = transceiver;
         let sender = world.peers[0]
@@ -1815,10 +1815,7 @@ fn a_data_channel_reports_what_it_is_and_what_crossed_it() -> Result<()> {
         .pc
         .create_data_channel(
             "early",
-            Some(RTCDataChannelInit {
-                protocol: "chat.v1".to_owned(),
-                ..Default::default()
-            }),
+            Some(RTCDataChannelInit::new().with_protocol("chat.v1".to_owned())),
         )?
         .id();
     let report = lone.stats(Instant::now());

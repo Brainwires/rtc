@@ -685,11 +685,7 @@
 //!
 //! # fn example(mut pc: RTCPeerConnection) -> Result<(), Box<dyn std::error::Error>> {
 //! // Create data channel with ordered, reliable delivery
-//! let init = RTCDataChannelInit {
-//!     ordered: true,
-//!     max_retransmits: None,
-//!     ..Default::default()
-//! };
+//! let init = RTCDataChannelInit::new().with_ordered(true);
 //!
 //! let mut dc = pc.create_data_channel("my-channel", Some(init))?;
 //! let channel_id = dc.id();
