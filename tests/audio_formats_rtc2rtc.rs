@@ -28,7 +28,6 @@ use rtci::rtp_transceiver::{
     RTCRtpSenderId, RTCRtpTransceiverDirection, RTCRtpTransceiverId, RTCRtpTransceiverInit,
 };
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::marshal::Unmarshal;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::cell::Cell;
@@ -62,10 +61,10 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for TapInterceptor {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
-    fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), Error> {
+    fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), rtci::interceptor::Error> {
         self.read_queue.push_back(msg);
         Ok(())
     }
@@ -74,7 +73,7 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for TapInterceptor {
         self.read_queue.pop_front()
     }
 
-    fn handle_write(&mut self, msg: TaggedPacket) -> Result<(), Error> {
+    fn handle_write(&mut self, msg: TaggedPacket) -> Result<(), rtci::interceptor::Error> {
         if let Packet::Rtcp(packets) = &msg.message.packet
             && !packets.is_empty()
         {

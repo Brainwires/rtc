@@ -8,6 +8,7 @@ use crate::peer_connection::message::internal::{
     TaggedRTCMessageInternal, TrackPacket,
 };
 
+use crate::error::{Error, Result};
 use crate::media_stream::track::MediaStreamTrackId;
 use crate::peer_connection::configuration::media_engine::MIME_TYPE_RTX;
 use crate::rtp_transceiver::rtp_sender::rtp_codec::parse_rtx_apt;
@@ -20,7 +21,6 @@ use interceptor::Packet;
 use log::{debug, trace, warn};
 use rustc_hash::FxHashMap;
 use shared::TransportContext;
-use shared::error::{Error, Result};
 use std::collections::VecDeque;
 use std::time::Instant;
 

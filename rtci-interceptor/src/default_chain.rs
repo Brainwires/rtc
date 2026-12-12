@@ -28,6 +28,7 @@ use crate::circuit_breaker::{
     CircuitBreakerBuilder, CircuitBreakerHandle, CircuitBreakerInterceptor,
     PacketSize as CircuitBreakerPacketSize, WeakCircuitBreakerHandle,
 };
+use crate::error::Error;
 use crate::gcc::estimator::Gcc;
 use crate::gcc::l4s::EcnReaction;
 use crate::gcc::loss_based_v2::LossBasedEstimator;
@@ -57,7 +58,6 @@ use crate::xr::{XrReportBuilder, XrReportInterceptor};
 use crate::{Attribute, AttributedPacket, Interceptor, Packet, TaggedPacket};
 use sansio::Protocol;
 use shared::TransportContext;
-use shared::error::Error;
 use shared::marshal::MarshalSize;
 use shared::time::SystemInstant;
 use std::any::{Any, TypeId};

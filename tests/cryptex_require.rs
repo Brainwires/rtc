@@ -9,9 +9,9 @@ mod jsep_common;
 use std::time::Instant;
 
 use jsep_common::{TestResult, default_peer, video_track};
+use rtci::Error;
 use rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder;
 use rtci::peer_connection::cryptex::RTCRtpHeaderEncryptionPolicy;
-use rtci::shared::error::Error;
 
 #[test]
 fn require_refuses_an_answer_without_cryptex() -> TestResult {
@@ -33,7 +33,7 @@ fn require_refuses_an_answer_without_cryptex() -> TestResult {
     let err = offerer
         .set_remote_description(now, answer)
         .expect_err("an answer without Cryptex under `Require`");
-    assert_eq!(err, Error::ErrSessionDescriptionMissingCryptex);
+    assert!(matches!(err, Error::ErrSessionDescriptionMissingCryptex));
     assert!(
         offerer.remote_description().is_none(),
         "nothing of the refused answer is applied"
@@ -57,7 +57,7 @@ fn require_refuses_an_offer_without_cryptex() -> TestResult {
     let err = answerer
         .set_remote_description(Instant::now(), offer)
         .expect_err("an offer without Cryptex under `Require`");
-    assert_eq!(err, Error::ErrSessionDescriptionMissingCryptex);
+    assert!(matches!(err, Error::ErrSessionDescriptionMissingCryptex));
     assert!(answerer.remote_description().is_none());
     assert_eq!(answerer.get_transceivers().count(), 0);
     Ok(())
@@ -387,9 +387,11 @@ fn a_cryptex_attribute_in_the_bundle_tagged_section_applies_to_the_group() -> Te
             let answer = answerer.create_answer(None)?;
             assert!(answer.sdp.contains("a=cryptex"), "{}", answer.sdp);
         } else {
-            assert_eq!(
-                applied.expect_err("a=cryptex outside the tagged section only"),
-                Error::ErrSessionDescriptionMissingCryptex,
+            assert!(
+                matches!(
+                    applied.expect_err("a=cryptex outside the tagged section only"),
+                    Error::ErrSessionDescriptionMissingCryptex
+                ),
                 "{edited}"
             );
         }
@@ -419,7 +421,7 @@ fn require_refuses_the_recorded_firefox_offer() -> TestResult {
     let err = answerer
         .set_remote_description(Instant::now(), offer()?)
         .expect_err("Firefox's offer under `Require`");
-    assert_eq!(err, Error::ErrSessionDescriptionMissingCryptex);
+    assert!(matches!(err, Error::ErrSessionDescriptionMissingCryptex));
 
     let mut answerer = default_peer()?;
     answerer.set_remote_description(Instant::now(), offer()?)?;

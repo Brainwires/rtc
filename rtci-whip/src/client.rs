@@ -23,6 +23,7 @@ use crate::{
 
 /// What went wrong reading a response.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum ClientError {
     /// A status the step does not expect. Its generic meaning applies (RFC 9725 section 4.1:
     /// clients "MUST be able to handle all applicable status codes by gracefully falling back

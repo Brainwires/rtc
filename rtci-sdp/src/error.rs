@@ -43,20 +43,3 @@ pub enum Error {
     #[error("SDP URL parse error: {0}")]
     Url(#[from] url::ParseError),
 }
-
-// Temporary PR 1->PR 2 bridge; removed when rtci::Error lands
-impl From<Error> for shared::error::Error {
-    fn from(err: Error) -> Self {
-        match err {
-            Error::SdpInvalidSyntax(s) => shared::error::Error::SdpInvalidSyntax(s),
-            Error::SdpInvalidValue(s) => shared::error::Error::SdpInvalidValue(s),
-            Error::Utf8(e) => {
-                shared::error::Error::SdpInvalidSyntax(format!("the description is not UTF-8: {e}"))
-            }
-            Error::ParseInt(e) => shared::error::Error::ParseInt(e),
-            Error::Io(e) => shared::error::Error::Io(shared::error::IoError(e)),
-            Error::Url(e) => shared::error::Error::Url(e),
-            other => shared::error::Error::Sdp(shared::error::StdError(Box::new(other))),
-        }
-    }
-}

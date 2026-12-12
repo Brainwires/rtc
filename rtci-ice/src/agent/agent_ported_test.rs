@@ -336,10 +336,10 @@ fn test_inbound_validity() -> Result<()> {
             inbound_username(&a),
             local_pwd.clone(),
         )?;
-        assert_eq!(
+        assert!(matches!(
             a.handle_inbound(base, &mut msg, 0, remote).unwrap_err(),
             Error::ErrIntegrityMismatch
-        );
+        ));
         assert_eq!(
             a.remote_candidates.len(),
             0,
@@ -357,10 +357,10 @@ fn test_inbound_validity() -> Result<()> {
             )),
             Box::new(FINGERPRINT),
         ])?;
-        assert_eq!(
+        assert!(matches!(
             a.handle_inbound(base, &mut msg, 0, remote).unwrap_err(),
             Error::ErrUnhandledStunpacket
-        );
+        ));
         assert_eq!(
             a.remote_candidates.len(),
             0,
@@ -469,16 +469,16 @@ fn test_invalid_agent_starts() -> Result<()> {
     let base = Instant::now();
     let mut a = Agent::new(base, Arc::new(AgentConfig::default()), provider())?;
 
-    assert_eq!(
+    assert!(matches!(
         a.start_connectivity_checks(base, true, String::new(), "bar".to_owned())
             .unwrap_err(),
         Error::ErrRemoteUfragEmpty
-    );
-    assert_eq!(
+    ));
+    assert!(matches!(
         a.start_connectivity_checks(base, true, "foo".to_owned(), String::new())
             .unwrap_err(),
         Error::ErrRemotePwdEmpty
-    );
+    ));
     assert_eq!(
         a.state(),
         ConnectionState::New,
@@ -859,7 +859,7 @@ fn test_agent_credentials() -> Result<()> {
         }),
         provider(),
     ) {
-        Err(err) => assert_eq!(err, Error::ErrLocalUfragInsufficientBits),
+        Err(err) => assert!(matches!(err, Error::ErrLocalUfragInsufficientBits)),
         Ok(_) => panic!("expected error, but got ok"),
     }
 
@@ -871,7 +871,7 @@ fn test_agent_credentials() -> Result<()> {
         }),
         provider(),
     ) {
-        Err(err) => assert_eq!(err, Error::ErrLocalPwdInsufficientBits),
+        Err(err) => assert!(matches!(err, Error::ErrLocalPwdInsufficientBits)),
         Ok(_) => panic!("expected error, but got ok"),
     }
 
@@ -976,7 +976,7 @@ fn test_agent_restart_when_closed() -> Result<()> {
     a.close()?;
 
     match a.restart(base, String::new(), String::new(), false) {
-        Err(err) => assert_eq!(err, Error::ErrClosed),
+        Err(err) => assert!(matches!(err, Error::ErrClosed)),
         Ok(()) => panic!("restarting a closed agent must fail"),
     }
     assert_eq!(

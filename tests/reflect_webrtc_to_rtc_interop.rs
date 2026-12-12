@@ -13,6 +13,7 @@ use tokio::net::UdpSocket;
 use tokio::sync::Mutex;
 use tokio::time::timeout;
 
+use rtci::Error;
 use rtci::interceptor::Registry as RtcRegistry;
 use rtci::media_stream::MediaStreamTrack;
 use rtci::peer_connection::RTCPeerConnectionBuilder;
@@ -31,7 +32,6 @@ use rtci::rtp_transceiver::rtp_sender::{RTCRtpCodec, RtpCodecKind};
 use rtci::rtp_transceiver::rtp_sender::{
     RTCRtpCodecParameters, RTCRtpCodingParameters, RTCRtpEncodingParameters,
 };
-use rtci::shared::error::Error;
 use webrtc::api::APIBuilder;
 use webrtc::api::interceptor_registry::register_default_interceptors;
 use webrtc::api::media_engine::MediaEngine as WebrtcMediaEngine;
@@ -321,7 +321,7 @@ async fn test_reflect_webrtc_to_rtc() -> Result<()> {
                         let media_ssrc = track
                             .ssrcs()
                             .last()
-                            .ok_or(Error::ErrRTPReceiverForSSRCTrackStreamNotFound)?;
+                            .ok_or(anyhow::anyhow!("no track stream found for SSRC"))?;
                         let track_kind = track.kind();
                         (media_ssrc, track_kind, incoming_codec)
                     };

@@ -7,6 +7,7 @@
 
 use anyhow::{Result, bail};
 use bytes::Bytes;
+use rtci::Error;
 use rtci::interceptor::Registry;
 use rtci::peer_connection::configuration::RTCConfigurationBuilder;
 use rtci::peer_connection::configuration::interceptor_registry::register_default_interceptors;
@@ -28,7 +29,6 @@ use rtci::rtp_transceiver::rtp_receiver::{RTCEncodedFrameMetadataKind, RTCEncode
 use rtci::rtp_transceiver::rtp_sender::{RTCRtpEncodingParameters, RtpCodecKind};
 use rtci::rtp_transceiver::{RTCRtpSenderId, RTCRtpTransceiverDirection, RTCRtpTransceiverInit};
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::marshal::Unmarshal;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::net::SocketAddr;

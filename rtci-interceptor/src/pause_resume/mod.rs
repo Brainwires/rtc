@@ -30,6 +30,7 @@
 #[cfg(test)]
 mod pause_resume_test;
 
+use crate::error::Error;
 use crate::rtcp_session::{RepeatInRegularReports, RtcpSessionControl, RtcpSessionEvent};
 use crate::stream_info::StreamInfo;
 use crate::{Attribute, AttributedPacket, Interceptor, Packet, TaggedPacket};
@@ -40,7 +41,6 @@ use rtcp::sender_report::SenderReport;
 use rtcp::transport_feedbacks::pause_resume::{PauseResume, PauseResumeEntry, PauseResumeType};
 use sansio::Protocol;
 use shared::TransportContext;
-use shared::error::Error;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};

@@ -7,7 +7,7 @@
 //! feature, the Mozilla roots of `webpki-roots`; without one of them no `turns:` server is
 //! contacted (an unverifiable TLS server is no better than none).
 
-use shared::error::{Error, Result};
+use crate::error::Result;
 use shared::stream::{StreamError, StreamLayer, StreamResult};
 use std::io::{Read, Write};
 use std::sync::Arc;
@@ -214,8 +214,7 @@ impl TurnTlsConfig {
                 &[&rustls::version::TLS13, &rustls::version::TLS12]
             };
         let builder = rustls::ClientConfig::builder_with_provider(provider)
-            .with_protocol_versions(versions)
-            .map_err(|e| Error::Other(format!("TURN TLS versions: {e}")))?;
+            .with_protocol_versions(versions)?;
         let mut config = if let Some(verifier) = &self.verifier {
             builder
                 .dangerous()
@@ -257,10 +256,8 @@ pub(crate) struct TlsLayer {
 
 impl TlsLayer {
     pub(crate) fn new(config: Arc<rustls::ClientConfig>, server_name: &str) -> Result<Self> {
-        let name = rustls::pki_types::ServerName::try_from(server_name.to_owned())
-            .map_err(|e| Error::Other(format!("TURN TLS server name {server_name}: {e}")))?;
-        let conn = rustls::ClientConnection::new(config, name)
-            .map_err(|e| Error::Other(format!("TURN TLS: {e}")))?;
+        let name = rustls::pki_types::ServerName::try_from(server_name.to_owned())?;
+        let conn = rustls::ClientConnection::new(config, name)?;
         Ok(Self {
             conn,
             peer_closed: false,

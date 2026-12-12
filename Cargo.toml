@@ -155,7 +155,6 @@ quote = "1"
 syn = { version = "2", features = ["full", "parsing", "extra-traits"] }
 uuid = { version = "1", features = ["v4"] }
 unicase = "2.8"
-substring = "1.4.5"
 
 # dev dependencies
 env_logger = "0.11.11"
@@ -293,6 +292,7 @@ pem.workspace = true
 x509-parser.workspace = true
 unicase.workspace = true
 rand.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
 # The tests, examples and the interop peer run the `StrictRfc` profile, whose deterministic ECDSA

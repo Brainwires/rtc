@@ -2638,7 +2638,7 @@ impl SettingEngineBuilder {
     /// were not present in the corresponding 'm=' section in the offer, this indicates a
     /// negotiation problem and MUST result in an error" (RFC 4585 section 4.2: "The answerer
     /// MUST NOT add feedback parameters"). With `true`, `set_remote_description` returns
-    /// [`Error::ErrAnswerDoesNotMatchOffer`](shared::error::Error::ErrAnswerDoesNotMatchOffer)
+    /// [`Error::ErrAnswerDoesNotMatchOffer`](crate::Error::ErrAnswerDoesNotMatchOffer)
     /// for such an answer and leaves the offer pending.
     ///
     /// With `false` the answer is applied, the extra feedback is logged and never enabled,
@@ -2806,7 +2806,7 @@ impl SettingEngineBuilder {
     /// RFC: every bundled section must agree with the tagged one (in the sha-256 values when
     /// there are any), as the sections outside a BUNDLE group, which share the transport,
     /// always must; otherwise the description is
-    /// [`Error::ErrSessionDescriptionConflictingFingerprints`](shared::error::Error::ErrSessionDescriptionConflictingFingerprints).
+    /// [`Error::ErrSessionDescriptionConflictingFingerprints`](crate::Error::ErrSessionDescriptionConflictingFingerprints).
     pub fn with_bundled_fingerprints_agreeing(mut self, agreeing: bool) -> Self {
         self.0.bundled_fingerprints_agree = agreeing;
         self
@@ -3733,7 +3733,7 @@ impl SettingEngineBuilder {
     /// handshake timeout ([`Self::with_dcep_handshake_timeout`]) applies to a channel only
     /// while it is connecting.
     ///
-    /// [`Error::ErrDataChannelNotOpen`]: shared::error::Error::ErrDataChannelNotOpen
+    /// [`Error::ErrDataChannelNotOpen`]: crate::Error::ErrDataChannelNotOpen
     pub fn with_data_channel_send_before_ack(mut self, enabled: bool) -> Self {
         self.0.data_channel_send_before_ack = enabled;
         self

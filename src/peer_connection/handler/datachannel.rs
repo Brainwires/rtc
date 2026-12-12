@@ -3,6 +3,7 @@ use crate::data_channel::internal::RTCDataChannelInternal;
 use crate::data_channel::message::RTCDataChannelMessage;
 use crate::data_channel::registry::DataChannelRegistry;
 use crate::data_channel::state::RTCDataChannelState;
+use crate::error::{Error, Result};
 use crate::peer_connection::event::data_channel_event::RTCDataChannelEvent;
 use crate::peer_connection::event::{
     RTCEventInternal, RTCPeerConnectionEvent, TaggedRTCEventInternal,
@@ -20,7 +21,6 @@ use datachannel::message::message_channel_close::DataChannelClose;
 use log::{debug, warn};
 use sctp::{PayloadProtocolIdentifier, StreamId};
 use shared::TransportContext;
-use shared::error::{Error, Result};
 use shared::marshal::Marshal;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -1413,7 +1413,7 @@ mod tests {
         let err = handler
             .emit_data_channel_opened(now, TransportContext::default(), 99)
             .unwrap_err();
-        assert_eq!(err, Error::ErrDataChannelNotExisted);
+        assert!(matches!(err, Error::ErrDataChannelNotExisted));
     }
 
     /// A second `SCTPHandshakeComplete` must not re-dial an already-dialed

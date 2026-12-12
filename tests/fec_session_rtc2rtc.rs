@@ -36,7 +36,6 @@ use rtci::rtp_transceiver::{
     RTCRtpTransceiverInit,
 };
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use rtci::statistics::StatsSelector;
 use std::collections::{HashSet, VecDeque};
@@ -88,10 +87,13 @@ impl rtci::sansio::Protocol<TaggedPacket, TaggedPacket, ()> for FeedbackRecorder
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
-    fn handle_read(&mut self, msg: TaggedPacket) -> std::result::Result<(), Error> {
+    fn handle_read(
+        &mut self,
+        msg: TaggedPacket,
+    ) -> std::result::Result<(), rtci::interceptor::Error> {
         if let Packet::Rtcp(packets) = &msg.message.packet {
             let mut seen = self.seen.lock().unwrap();
             for packet in packets {
@@ -121,7 +123,10 @@ impl rtci::sansio::Protocol<TaggedPacket, TaggedPacket, ()> for FeedbackRecorder
         self.read_queue.pop_front()
     }
 
-    fn handle_write(&mut self, msg: TaggedPacket) -> std::result::Result<(), Error> {
+    fn handle_write(
+        &mut self,
+        msg: TaggedPacket,
+    ) -> std::result::Result<(), rtci::interceptor::Error> {
         if let Packet::Rtp(packet) = &msg.message.packet {
             let mut seen = self.seen.lock().unwrap();
             if seen.fec_streams.contains(&packet.header.ssrc) {
@@ -141,7 +146,10 @@ impl rtci::sansio::Protocol<TaggedPacket, TaggedPacket, ()> for FeedbackRecorder
         self.write_queue.pop_front()
     }
 
-    fn handle_timeout(&mut self, _now: Instant) -> std::result::Result<(), Error> {
+    fn handle_timeout(
+        &mut self,
+        _now: Instant,
+    ) -> std::result::Result<(), rtci::interceptor::Error> {
         Ok(())
     }
 

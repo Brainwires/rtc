@@ -140,7 +140,7 @@ fn a_setting_after_the_profile_overrides_it() {
 /// with the default codecs, the default interceptors) carries every governed value, and its
 /// ICE agent configuration the ICE ones.
 #[test]
-fn a_default_peer_connection_carries_its_profiles_values() -> shared::error::Result<()> {
+fn a_default_peer_connection_carries_its_profiles_values() -> crate::Result<()> {
     for profile in BehaviourProfile::ALL {
         let setting_engine = SettingEngineBuilder::new()
             .with_behaviour_profile(profile)

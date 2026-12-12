@@ -23,6 +23,7 @@ pub struct EncodedPicture {
 
 /// Why a picture could not be encoded.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum EncodeError {
     /// The settings are unusable.
     #[error("invalid configuration: {0}")]

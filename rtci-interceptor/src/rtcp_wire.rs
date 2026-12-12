@@ -7,8 +7,8 @@
 //! `EcnSummary` or unknown blocks) or malformed framing falls back seamlessly to
 //! `rtcp::packet::unmarshal_lenient`.
 
+use crate::error::{Error, Result};
 use rtcp::reception_report::ReceptionReport;
-use shared::error::{Error, Result};
 
 /// RTCP packet type constants (RFC 3550 / RFC 3611).
 pub const PT_SR: u8 = 200;
@@ -56,7 +56,7 @@ pub struct SubPacket<'a> {
 #[inline]
 pub fn validate_rtcp_framing(wire: &[u8]) -> Result<()> {
     if wire.is_empty() {
-        return Err(Error::Other("empty rtcp_packets".to_string()));
+        return Err(Error::EmptyRtcpPackets);
     }
     let mut off = 0;
     while off < wire.len() {

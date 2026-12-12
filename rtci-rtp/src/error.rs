@@ -357,18 +357,3 @@ pub enum Error {
         red: u8,
     },
 }
-
-// Temporary PR 1->PR 2 bridge; removed when rtci::Error lands
-impl From<Error> for shared::error::Error {
-    fn from(err: Error) -> Self {
-        match err {
-            Error::ErrHeaderSizeInsufficient => shared::error::Error::ErrHeaderSizeInsufficient,
-            Error::ErrHeaderSizeInsufficientForExtension => {
-                shared::error::Error::ErrHeaderSizeInsufficientForExtension
-            }
-            Error::ErrPacketTooBig => shared::error::Error::ErrPacketTooBig,
-            Error::ErrShortBuffer => shared::error::Error::ErrShortBuffer,
-            other => shared::error::Error::Rtp(shared::error::StdError(Box::new(other))),
-        }
-    }
-}

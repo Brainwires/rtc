@@ -1,3 +1,4 @@
+use crate::error::{Error, Result};
 use crate::media_stream::MediaStreamId;
 use crate::media_stream::track::MediaStreamTrack;
 use crate::peer_connection::configuration::interceptor_registry::create_stream_info;
@@ -19,7 +20,6 @@ use crate::rtp_transceiver::rtp_sender::rtp_header_extension_capability::RTCRtpH
 use crate::rtp_transceiver::rtp_sender::rtp_send_parameters::RTCRtpSendParameters;
 use crate::rtp_transceiver::rtp_sender::set_parameter_options::RTCSetParameterOptions;
 use interceptor::{Interceptor, StreamInfo};
-use shared::error::{Error, Result};
 use shared::util::math_rand_alpha;
 
 /// Internal RTP sender implementation.

@@ -321,6 +321,7 @@ pub use imageattr::RTCVideoResolutionRange;
 pub use sdp_type::RTCSdpType;
 pub use session_description::RTCSessionDescription;
 
+use crate::error::{Error, Result};
 use crate::media_stream::MediaStreamId;
 use crate::media_stream::track::{MediaStreamTrack, MediaStreamTrackId};
 use crate::peer_connection::RTCPeerConnection;
@@ -357,7 +358,6 @@ use sdp::description::media::*;
 use sdp::description::session::*;
 use sdp::extmap::ExtMap;
 use sdp::util::ConnectionRole;
-use shared::error::{Error, Result};
 use std::collections::{HashMap, HashSet};
 use url::Url;
 
@@ -6805,10 +6805,10 @@ a=candidate:1 1 udp 1 10.0.0.2 2000 typ host\r\n";
             section("audio", "0", 9, a),
             section("video", "1", 9, b)
         ));
-        assert_eq!(
+        assert!(matches!(
             extract_ice_details(&s).unwrap_err(),
             Error::ErrSessionDescriptionConflictingIceUfrag
-        );
+        ));
         Ok(())
     }
 
@@ -6828,9 +6828,11 @@ a=candidate:1 1 udp 1 10.0.0.2 2000 typ host\r\n";
             ("ETE", "OtSK0WpNtpUjkY4+86js7Z/l"),
             ("ETEn", "OtSK0WpNtpUjkY4+86js7"),
         ] {
-            assert_eq!(
-                with(ufrag, pwd).unwrap_err(),
-                Error::ErrSessionDescriptionInvalidIceCredentials,
+            assert!(
+                matches!(
+                    with(ufrag, pwd).unwrap_err(),
+                    Error::ErrSessionDescriptionInvalidIceCredentials
+                ),
                 "{ufrag} {pwd}"
             );
         }
@@ -6843,10 +6845,10 @@ a=candidate:1 1 udp 1 10.0.0.2 2000 typ host\r\n";
         assert!(extract_ice_details(&rejected)?.is_none());
         // A section that is used still needs credentials.
         let bare = parse(&format!("{HEAD}{}", section("audio", "0", 9, "")));
-        assert_eq!(
+        assert!(matches!(
             extract_ice_details(&bare).unwrap_err(),
             Error::ErrSessionDescriptionMissingIceUfrag
-        );
+        ));
         // bundle-only m-sections have port 0 but aren't rejected (RFC 8843 §6).
         let bundle_only = parse(&format!(
             "{HEAD}a=group:BUNDLE 0\r\n{}",
@@ -6880,10 +6882,10 @@ a=candidate:1 1 udp 1 10.0.0.2 2000 typ host\r\n";
             section("audio", "0", 9, &two),
             section("video", "1", 9, &format!("a=fingerprint:sha-256 {a}\r\n"))
         ));
-        assert_eq!(
+        assert!(matches!(
             extract_fingerprints(&s).unwrap_err(),
             Error::ErrSessionDescriptionConflictingFingerprints
-        );
+        ));
         Ok(())
     }
 
@@ -6923,7 +6925,7 @@ a=candidate:1 1 udp 1 10.0.0.2 2000 typ host\r\n";
             bb
         );
         // One section overrides it and the other takes it: two fingerprints for one transport.
-        assert_eq!(
+        assert!(matches!(
             extract_fingerprints(&parse(&format!(
                 "{HEAD}{a}{}{}",
                 section("audio", "0", 9, &b),
@@ -6931,7 +6933,7 @@ a=candidate:1 1 udp 1 10.0.0.2 2000 typ host\r\n";
             )))
             .unwrap_err(),
             Error::ErrSessionDescriptionConflictingFingerprints
-        );
+        ));
         // A rejected section has no transport: what it carries is not compared.
         assert_eq!(
             values(format!(
@@ -6942,11 +6944,11 @@ a=candidate:1 1 udp 1 10.0.0.2 2000 typ host\r\n";
             aa
         );
         // With no fingerprint in force anywhere, the description has none.
-        assert_eq!(
+        assert!(matches!(
             extract_fingerprints(&parse(&format!("{HEAD}{}", section("audio", "0", 9, ""))))
                 .unwrap_err(),
             Error::ErrSessionDescriptionNoFingerprint
-        );
+        ));
         Ok(())
     }
 
@@ -6991,18 +6993,18 @@ a=candidate:1 1 udp 1 10.0.0.2 2000 typ host\r\n";
             extract_tls_id(&sdp(&line(TLS_ID), &line(TLS_ID)))?.as_deref(),
             Some(TLS_ID)
         );
-        assert_eq!(
+        assert!(matches!(
             extract_tls_id(&sdp(&line(TLS_ID), &line("abc3de65cddef001be83"))),
             Err(Error::ErrSessionDescriptionInvalidTlsId)
-        );
-        assert_eq!(
+        ));
+        assert!(matches!(
             extract_tls_id(&sdp(&line("tooshort"), "")),
             Err(Error::ErrSessionDescriptionInvalidTlsId)
-        );
-        assert_eq!(
+        ));
+        assert!(matches!(
             extract_tls_id(&sdp("a=tls-id\r\n", "")),
             Err(Error::ErrSessionDescriptionInvalidTlsId)
-        );
+        ));
         // A session-level attribute is not the media-level `tls-id`.
         assert_eq!(
             extract_tls_id(&parse(&format!(
@@ -7033,29 +7035,26 @@ a=candidate:1 1 udp 1 10.0.0.2 2000 typ host\r\n";
                 section("video", "1", 0, video)
             ))
         };
-        assert_eq!(validate_dtls_attributes(&sdp("", "", ""), false), Ok(()));
-        assert_eq!(
-            validate_dtls_attributes(&sdp(&good, &good, &good), false),
-            Ok(())
-        );
+        assert!(validate_dtls_attributes(&sdp("", "", ""), false).is_ok());
+        assert!(validate_dtls_attributes(&sdp(&good, &good, &good), false).is_ok());
         let bad = "a=fingerprint:sha-256 AA:BB\r\n";
         for (session, audio, video) in [(bad, "", ""), ("", bad, ""), ("", "", bad)] {
-            assert_eq!(
+            assert!(matches!(
                 validate_dtls_attributes(&sdp(session, audio, video), false),
                 Err(Error::ErrSessionDescriptionInvalidFingerprint)
-            );
+            ));
         }
-        assert_eq!(
+        assert!(matches!(
             validate_dtls_attributes(&sdp("a=fingerprint\r\n", "", ""), false),
             Err(Error::ErrSessionDescriptionInvalidFingerprint)
-        );
+        ));
         let holdconn = "a=setup:holdconn\r\n";
         for (session, audio, video) in [(holdconn, "", ""), ("", holdconn, ""), ("", "", holdconn)]
         {
-            assert_eq!(
+            assert!(matches!(
                 validate_dtls_attributes(&sdp(session, audio, video), false),
                 Err(Error::ErrSessionDescriptionInvalidSetup)
-            );
+            ));
         }
         // Two transports (no BUNDLE group), each with its own association's `tls-id`: valid;
         // two sections of one BUNDLE group with different ones are not.
@@ -7066,16 +7065,16 @@ a=candidate:1 1 udp 1 10.0.0.2 2000 typ host\r\n";
                 section("video", "1", 9, "a=tls-id:abc3de65cddef001be83\r\n")
             ))
         };
-        assert_eq!(validate_dtls_attributes(&two(""), false), Ok(()));
-        assert_eq!(
+        assert!(validate_dtls_attributes(&two(""), false).is_ok());
+        assert!(matches!(
             validate_dtls_attributes(&two("a=group:BUNDLE 0 1\r\n"), false),
             Err(Error::ErrSessionDescriptionInvalidTlsId)
-        );
+        ));
         for (audio, video) in [("a=tls-id:short\r\n", ""), ("", "a=tls-id:short\r\n")] {
-            assert_eq!(
+            assert!(matches!(
                 validate_dtls_attributes(&sdp("", audio, video), false),
                 Err(Error::ErrSessionDescriptionInvalidTlsId)
-            );
+            ));
         }
     }
 

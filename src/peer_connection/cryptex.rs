@@ -8,9 +8,9 @@ use sdp::description::media::MediaDescription;
 use sdp::description::session::SessionDescription;
 use srtp::cryptex::Cryptex;
 
+use crate::error::{Error, Result};
 use crate::peer_connection::RTCPeerConnection;
 use crate::peer_connection::sdp::RTCSessionDescription;
-use shared::error::{Error, Result};
 
 /// `a=cryptex` (RFC 9335 section 4), a property attribute.
 pub(crate) const ATTR_KEY_CRYPTEX: &str = "cryptex";

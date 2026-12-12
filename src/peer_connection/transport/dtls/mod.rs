@@ -1,3 +1,4 @@
+use crate::error::{Error, Result};
 use crate::peer_connection::certificate::RTCCertificate;
 use crate::peer_connection::configuration::setting_engine::ReplayProtection;
 use crate::peer_connection::rtc_error::{RTCError, RTCErrorDetailType};
@@ -14,7 +15,6 @@ use dtls::cipher_suite::CipherSuiteId;
 use dtls::config::{ClientAuthType, VerifyPeerCertificateFn};
 use dtls::extension::extension_use_srtp::SrtpProtectionProfile;
 use rustls::pki_types::CertificateDer;
-use shared::error::{Error, Result};
 use shared::{TransportContext, TransportProtocol};
 use std::sync::Arc;
 
@@ -399,10 +399,7 @@ pub(crate) enum SrtpRekeying {
 
 fn generate_tls_id(crypto_provider: &Arc<dyn RTCCryptoProvider>) -> Result<String> {
     let mut random = [0u8; 16];
-    crypto_provider
-        .random()
-        .fill(&mut random)
-        .map_err(|error| Error::Crypto(error.to_string()))?;
+    crypto_provider.random().fill(&mut random)?;
     Ok(random.iter().map(|b| format!("{b:02x}")).collect())
 }
 
@@ -635,7 +632,7 @@ impl DtlsTransport {
                 Ok(Some(key)) => private_key.signing_key = key,
                 Ok(None) => {}
                 Err(error) => {
-                    return Err(Error::Crypto(format!(
+                    return Err(Error::UnsupportedCryptoOperation(format!(
                         "SettingEngineBuilder::with_deterministic_ecdsa(true): {error}"
                     )));
                 }
@@ -1320,7 +1317,7 @@ impl DtlsTransport {
             })
             .collect();
         if supported.is_empty() {
-            return Err(Error::Crypto(format!(
+            return Err(Error::UnsupportedCryptoOperation(format!(
                 "crypto provider {} supports none of the configured SRTP protection profiles",
                 self.crypto_provider.name()
             )));
@@ -1666,8 +1663,7 @@ mod tests {
         let certificate = RTCCertificate::generate(
             default_provider.crypto(),
             crypto::SignatureScheme::EcdsaP256Sha256,
-            rcgen::CertificateParams::new(vec!["webrtc.rs".to_owned()])
-                .map_err(|e| Error::Other(e.to_string()))?,
+            rcgen::CertificateParams::new(vec!["webrtc.rs".to_owned()])?,
         )?;
         let provider: Arc<dyn RTCCryptoProvider> = Arc::new(ProfileFilteringProvider {
             random_provider: default_provider,
@@ -2496,7 +2492,7 @@ mod tests {
         use ::dtls::endpoint::{Endpoint, EndpointEvent};
         use std::net::SocketAddr;
 
-        let provider = crypto::default_provider().map_err(|e| Error::Other(e.to_string()))?;
+        let provider = crypto::default_provider()?;
         let handshake = |fingerprint_of_presented: bool| -> Result<bool> {
             let client_certificate = ::dtls::crypto::Certificate::generate_self_signed(
                 vec!["localhost".into()],
@@ -2513,8 +2509,7 @@ mod tests {
             };
             let hashed = provider
                 .crypto()
-                .hash(HashAlgorithm::Sha512, &fingerprinted.certificate[0])
-                .map_err(|e| Error::Other(e.to_string()))?;
+                .hash(HashAlgorithm::Sha512, &fingerprinted.certificate[0])?;
             let mut transport = transport(vec![]);
             let server_config = transport.prepare_transport(
                 RTCIceRole::Controlling,
@@ -2598,7 +2593,7 @@ mod tests {
         if !session {
             return transport.prepare_transport(ice_role, params);
         }
-        let provider = crypto::default_provider().map_err(|e| Error::Other(e.to_string()))?;
+        let provider = crypto::default_provider()?;
         let group = Arc::new(resumption::DtlsSessionGroup::new(provider.as_ref())?);
         let mut sibling = super::tests::transport(vec![]);
         sibling.set_resumption(Some(group.clone()));
@@ -2624,7 +2619,7 @@ mod tests {
         use ::dtls::session::{MemorySessionCache, MemorySessionStore, SessionCache};
         use std::net::SocketAddr;
 
-        let provider = crypto::default_provider().map_err(|e| Error::Other(e.to_string()))?;
+        let provider = crypto::default_provider()?;
         let client_addr: SocketAddr = "127.0.0.1:45011".parse().unwrap();
         let server_addr: SocketAddr = "127.0.0.1:45012".parse().unwrap();
 
@@ -2699,8 +2694,7 @@ mod tests {
         )?;
         let hashed = provider
             .crypto()
-            .hash(HashAlgorithm::Sha256, &client_certificate.certificate[0])
-            .map_err(|e| Error::Other(e.to_string()))?;
+            .hash(HashAlgorithm::Sha256, &client_certificate.certificate[0])?;
         let fingerprint: Vec<String> = hashed.iter().map(|b| format!("{b:02x}")).collect();
         let mut transport_server = transport(vec![]);
         let engine_server = negotiated_config(
@@ -2790,15 +2784,14 @@ mod tests {
         use ::dtls::endpoint::{Endpoint, EndpointEvent};
         use std::net::SocketAddr;
 
-        let provider = crypto::default_provider().map_err(|e| Error::Other(e.to_string()))?;
+        let provider = crypto::default_provider()?;
         let client_certificate = ::dtls::crypto::Certificate::generate_self_signed(
             vec!["localhost".into()],
             provider.crypto(),
         )?;
         let hashed = provider
             .crypto()
-            .hash(HashAlgorithm::Sha256, &client_certificate.certificate[0])
-            .map_err(|e| Error::Other(e.to_string()))?;
+            .hash(HashAlgorithm::Sha256, &client_certificate.certificate[0])?;
         let client_fingerprint: Vec<String> = hashed.iter().map(|b| format!("{b:02x}")).collect();
 
         // Our side: a default-configured transport, answering as the DTLS server.

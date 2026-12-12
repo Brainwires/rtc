@@ -9,6 +9,7 @@
 //! aggregate ones.
 
 use super::RTCPeerConnection;
+use crate::error::{Error, Result};
 use crate::peer_connection::event::{
     RTCLocalCandidatesNeededEvent, RTCPeerConnectionEvent, RTCPeerConnectionIceErrorEvent,
     RTCPeerConnectionIceEvent, RTCTransportEvent, RTCTransportEventKind,
@@ -24,7 +25,6 @@ use crate::peer_connection::transport::dtls::state::RTCDtlsTransportState;
 use crate::peer_connection::transport::ice::candidate::RTCIceCandidate;
 use crate::peer_connection::transport::ice::state::RTCIceTransportState;
 use crate::peer_connection::transport::sctp::state::RTCSctpTransportState;
-use shared::error::{Error, Result};
 use std::collections::HashSet;
 
 /// The STUN error code W3C webrtc-pc section 4.8.3 reserves for a server that could not be

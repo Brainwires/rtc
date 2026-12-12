@@ -230,7 +230,7 @@ impl Pair {
                 ClientConfig::new(TransportConfig::default()),
                 pair.b.addr,
             )
-            .map_err(|e| Error::Other(e.to_string()))?;
+            .expect("SCTP connect");
         pair.a.conn = Some((ch, conn));
         pair.settle()?;
         assert!(pair.a.connected && pair.b.connected, "SCTP handshake");

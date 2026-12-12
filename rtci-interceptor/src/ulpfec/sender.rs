@@ -8,12 +8,12 @@ use crate::cc::fec_rate::FecRate;
 use crate::cc::probe::{
     FEC_PROBE_FILLER_ANNOUNCE_INTERVAL, FEC_PROBE_MAX_REPAIR_PACKETS, FEC_PROBE_SOURCE_PACKETS,
 };
+use crate::error::Error;
 use crate::stream_info::StreamInfo;
 use crate::wire_image::{WireImageTap, WireImages, wire_image_tap};
 use crate::{Attribute, AttributedPacket, FecSent, Packet, TaggedPacket};
 use bytes::Bytes;
 use sansio::Protocol;
-use shared::error::Error;
 use shared::marshal::MarshalSize;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;

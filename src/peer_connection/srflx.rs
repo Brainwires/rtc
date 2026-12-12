@@ -437,7 +437,7 @@ impl EngineSrflx {
 /// with the SOFTWARE attribute when `software` is given (RFC 8489 section 14.14: "This
 /// attribute SHOULD be used by clients ... in all Binding requests"; RFC 5389 section 15.10
 /// knows it too).
-fn binding_request(software: Option<&str>) -> shared::error::Result<Message> {
+fn binding_request(software: Option<&str>) -> crate::Result<Message> {
     let mut message = Message::new();
     let mut setters: Vec<Box<dyn Setter>> = vec![
         Box::new(stun::message::TransactionId::new()),
@@ -1002,7 +1002,7 @@ impl RTCPeerConnection {
         } else {
             TransportProtocol::TCP
         };
-        let started = (|| -> shared::error::Result<Attempt> {
+        let started = (|| -> crate::Result<Attempt> {
             let (client, transaction) = self.binding_client(now, base, server, protocol)?;
             let stream = if kind == Base::Udp {
                 None
@@ -1011,11 +1011,11 @@ impl RTCPeerConnection {
             } else {
                 let inner = self.streams.inner_mut().expect("streams inner initialized");
                 let layer: Option<Box<dyn StreamLayer>> = if tls {
-                    let config = inner.srflx.tls_config.clone().ok_or_else(|| {
-                        shared::error::Error::Other(
-                            "stuns: server without roots or a verifier to check it".to_owned(),
-                        )
-                    })?;
+                    let config = inner
+                        .srflx
+                        .tls_config
+                        .clone()
+                        .ok_or(crate::Error::MissingTurnTlsConfig)?;
                     Some(Box::new(TlsLayer::new(config, &host)?))
                 } else {
                     None
@@ -1078,7 +1078,7 @@ impl RTCPeerConnection {
         base: SocketAddr,
         server: SocketAddr,
         protocol: TransportProtocol,
-    ) -> shared::error::Result<(Client, [u8; 12])> {
+    ) -> crate::Result<(Client, [u8; 12])> {
         let software = self.setting_engine.srflx_software();
         let mut client = ClientBuilder::new()
             .with_rto(self.gathering_rto())
@@ -1478,6 +1478,7 @@ impl RTCPeerConnection {
             url: Some(url.to_owned()),
         }
         .new_candidate_server_reflexive()
+        .map_err(crate::Error::from)
         .and_then(|mut c| {
             if let Base::Tcp(tcp_type) = kind {
                 c.set_tcp_type(tcp_type);

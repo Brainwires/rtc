@@ -80,6 +80,7 @@ use stun::xoraddr::*;
 use crate::candidate::candidate_peer_reflexive::CandidatePeerReflexiveConfig;
 use crate::candidate::candidate_server_reflexive::CandidateServerReflexiveConfig;
 use crate::candidate::{candidate_pair::*, *};
+use crate::error::*;
 use crate::external_ip_mapper::ExternalIpMapper;
 use crate::mdns::exposure::KnownPublicAddresses;
 use crate::mdns::{
@@ -92,7 +93,6 @@ use crate::state::*;
 use crate::tcp_type::TcpType;
 use crate::url::*;
 use remote_policy::{AddressPurpose, RemotePolicy};
-use shared::error::*;
 use shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 
 const ZERO_DURATION: Duration = Duration::from_secs(0);
@@ -611,12 +611,10 @@ fn assert_inbound_username(m: &Message, local_ufrag: &str) -> Result<()> {
     let text = username.to_string();
     match text.split_once(':') {
         Some((first, _)) if first == local_ufrag => Ok(()),
-        _ => Err(Error::Other(format!(
-            "{:?} expected({}:<remote fragment>) actual({})",
-            Error::ErrMismatchUsername,
-            local_ufrag,
-            username,
-        ))),
+        _ => Err(Error::ErrMismatchUsername {
+            expected: local_ufrag.to_owned(),
+            actual: username.to_string(),
+        }),
     }
 }
 
@@ -639,7 +637,7 @@ fn rejection_error(rejection: &stun::validated::Rejection) -> Error {
         Rejection::FingerprintMissing | Rejection::FingerprintMismatch => {
             Error::ErrFingerprintMismatch
         }
-        other => Error::Other(other.to_string()),
+        other => Error::StunRejected(other.clone()),
     }
 }
 

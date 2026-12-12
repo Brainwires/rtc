@@ -221,10 +221,10 @@ use crypto::{HashAlgorithm, PublicKeyEncoding, RTCCrypto, SignatureScheme, Signi
 pub use rcgen::CertificateParams;
 use rustls::pki_types::CertificateDer;
 
+use crate::error::{Error, Result};
 use crate::peer_connection::transport::dtls::fingerprint::{
     FINGERPRINT_HASHES, RTCDtlsFingerprint, format_fingerprint,
 };
-use shared::error::{Error, Result};
 
 /// The lifetime of a certificate [`RTCCertificate::generate_certificate`] makes when none is
 /// given: 30 days (W3C webrtc-pc section 4.9.1: "a user agent ... SHOULD set it to 30 days";
@@ -461,8 +461,7 @@ impl RTCCertificate {
             .unwrap_or(DEFAULT_CERTIFICATE_LIFETIME)
             .min(MAX_CERTIFICATE_LIFETIME);
         let name = shared::util::math_rand_alpha(16);
-        let mut params =
-            CertificateParams::new(vec![name.clone()]).map_err(|e| Error::Other(e.to_string()))?;
+        let mut params = CertificateParams::new(vec![name.clone()])?;
         let mut distinguished_name = rcgen::DistinguishedName::new();
         distinguished_name.push(rcgen::DnType::CommonName, name);
         params.distinguished_name = distinguished_name;
@@ -537,9 +536,7 @@ impl RTCCertificate {
     ) -> Result<Self> {
         let not_after = params.not_after;
         let adapter = RcgenSigningKey::new(scheme, signing_key.clone())?;
-        let x509_cert = params
-            .self_signed(&adapter)
-            .map_err(|error| Error::Other(error.to_string()))?;
+        let x509_cert = params.self_signed(&adapter)?;
         let expires = certificate_expiration(not_after);
         Ok(Self::from_signing_key(
             vec![x509_cert.der().to_owned()],
@@ -582,7 +579,7 @@ impl RTCCertificate {
         } else if key_pair.is_compatible(&rcgen::PKCS_RSA_SHA256) {
             SignatureScheme::RsaPkcs1Sha256
         } else {
-            return Err(Error::Other("Unsupported key_pair".to_owned()));
+            return Err(Error::UnsupportedKeyPair);
         };
         let provider = crypto::default_provider().map_err(crypto_error)?;
         // The PKCS#8 copy rcgen hands out is the private key: overwritten before it is freed.
@@ -591,8 +588,7 @@ impl RTCCertificate {
             .crypto()
             .import_signing_key(scheme, &pkcs8)
             .map_err(crypto_error)?;
-        let params = CertificateParams::new(vec![shared::util::math_rand_alpha(16)])
-            .map_err(|error| Error::Other(error.to_string()))?;
+        let params = CertificateParams::new(vec![shared::util::math_rand_alpha(16)])?;
         Self::generate_from_signing_key(params, scheme, signing_key)
     }
 
@@ -649,8 +645,7 @@ impl RTCCertificate {
         } else {
             return Err(Error::InvalidPEM("empty PEM".into()));
         };
-        let expires_pem =
-            pem::parse(first_block).map_err(|e| Error::Other(format!("can't parse PEM: {e}")))?;
+        let expires_pem = pem::parse(first_block)?;
         if expires_pem.tag() != "EXPIRES" {
             return Err(Error::InvalidPEM(format!(
                 "invalid tag (expected: 'EXPIRES', got '{}')",
@@ -693,7 +688,7 @@ impl RTCCertificate {
             .signing_key
             .to_pkcs8_der()
             .map_err(crypto_error)?
-            .ok_or_else(|| Error::Other("the certificate signing key is not exportable".into()))?;
+            .ok_or(Error::SigningKeyNotExportable)?;
         let expires = self
             .expires
             .duration_since(SystemTime::UNIX_EPOCH)
@@ -1084,7 +1079,7 @@ impl RTCCertificate {
 }
 
 fn crypto_error(error: crypto::CryptoError) -> Error {
-    Error::Crypto(error.to_string())
+    Error::Crypto(error)
 }
 
 fn certificate_expiration(not_after: impl Into<SystemTime>) -> SystemTime {
@@ -1112,13 +1107,13 @@ impl RcgenSigningKey {
             SignatureScheme::RsaPkcs1Sha384 => &rcgen::PKCS_RSA_SHA384,
             SignatureScheme::RsaPkcs1Sha512 => &rcgen::PKCS_RSA_SHA512,
             _ => {
-                return Err(Error::Crypto(format!(
+                return Err(Error::UnsupportedCryptoOperation(format!(
                     "certificate generation does not support {scheme:?}"
                 )));
             }
         };
         if !signing_key.supports(scheme) {
-            return Err(Error::Crypto(format!(
+            return Err(Error::UnsupportedCryptoOperation(format!(
                 "signing key does not support {scheme:?}"
             )));
         }
@@ -1128,9 +1123,9 @@ impl RcgenSigningKey {
                 use x509_parser::prelude::FromDer;
                 let (remaining, subject_public_key_info) =
                     x509_parser::x509::SubjectPublicKeyInfo::from_der(public_key.bytes)
-                        .map_err(|error| Error::Other(error.to_string()))?;
+                        .map_err(|error| Error::InvalidSubjectPublicKeyInfo(error.to_string()))?;
                 if !remaining.is_empty() {
-                    return Err(Error::Other(
+                    return Err(Error::InvalidSubjectPublicKeyInfo(
                         "trailing bytes in SubjectPublicKeyInfo".to_owned(),
                     ));
                 }
@@ -1140,7 +1135,7 @@ impl RcgenSigningKey {
             | PublicKeyEncoding::Ed25519Raw
             | PublicKeyEncoding::RsaPkcs1Der => public_key.bytes.to_vec(),
             _ => {
-                return Err(Error::Crypto(format!(
+                return Err(Error::UnsupportedCryptoOperation(format!(
                     "certificate generation does not support public-key encoding {:?}",
                     public_key.encoding
                 )));
@@ -1206,8 +1201,7 @@ mod test {
         RTCCertificate::generate(
             crypto,
             SignatureScheme::EcdsaP256Sha256,
-            CertificateParams::new(vec!["webrtc.rs".to_owned()])
-                .map_err(|e| Error::Other(e.to_string()))?,
+            CertificateParams::new(vec!["webrtc.rs".to_owned()])?,
         )
     }
 
@@ -1220,10 +1214,7 @@ mod test {
         // with an imported key there).
         use x509_parser::prelude::FromDer;
         let provider = default_test_provider()?;
-        let params = || {
-            CertificateParams::new(vec!["webrtc.rs".to_owned()])
-                .map_err(|e| Error::Other(e.to_string()))
-        };
+        let params = || CertificateParams::new(vec!["webrtc.rs".to_owned()]);
         if !provider
             .crypto()
             .supports(crypto::CryptoAlgorithm::SigningKeyGeneration(
@@ -1253,8 +1244,8 @@ mod test {
             .first()
             .expect("a certificate")
             .clone();
-        let (_, parsed) = x509_parser::certificate::X509Certificate::from_der(der.as_ref())
-            .map_err(|e| Error::Other(e.to_string()))?;
+        let (_, parsed) =
+            x509_parser::certificate::X509Certificate::from_der(der.as_ref()).expect("valid DER");
         assert_eq!(
             parsed.signature_algorithm.algorithm,
             x509_parser::oid_registry::OID_PKCS1_SHA256WITHRSA
@@ -1274,8 +1265,7 @@ mod test {
         let _cert = RTCCertificate::generate(
             default_test_provider()?.crypto(),
             SignatureScheme::EcdsaP256Sha256,
-            CertificateParams::new(vec!["webrtc.rs".to_owned()])
-                .map_err(|e| Error::Other(e.to_string()))?,
+            CertificateParams::new(vec!["webrtc.rs".to_owned()])?,
         )?;
 
         Ok(())
@@ -1286,8 +1276,7 @@ mod test {
         let _cert = RTCCertificate::generate(
             default_test_provider()?.crypto(),
             SignatureScheme::Ed25519,
-            CertificateParams::new(vec!["webrtc.rs".to_owned()])
-                .map_err(|e| Error::Other(e.to_string()))?,
+            CertificateParams::new(vec!["webrtc.rs".to_owned()])?,
         )?;
 
         Ok(())
@@ -1298,15 +1287,13 @@ mod test {
         let cert1 = RTCCertificate::generate(
             default_test_provider()?.crypto(),
             SignatureScheme::EcdsaP256Sha256,
-            CertificateParams::new(vec!["webrtc.rs".to_owned()])
-                .map_err(|e| Error::Other(e.to_string()))?,
+            CertificateParams::new(vec!["webrtc.rs".to_owned()])?,
         )?;
 
         let cert2 = RTCCertificate::generate(
             default_test_provider()?.crypto(),
             SignatureScheme::EcdsaP256Sha256,
-            CertificateParams::new(vec!["webrtc.rs".to_owned()])
-                .map_err(|e| Error::Other(e.to_string()))?,
+            CertificateParams::new(vec!["webrtc.rs".to_owned()])?,
         )?;
 
         assert_ne!(cert1, cert2);
@@ -1366,8 +1353,7 @@ mod test {
         let cert = RTCCertificate::generate(
             default_test_provider()?.crypto(),
             SignatureScheme::EcdsaP256Sha256,
-            CertificateParams::new(vec!["webrtc.rs".to_owned()])
-                .map_err(|e| Error::Other(e.to_string()))?,
+            CertificateParams::new(vec!["webrtc.rs".to_owned()])?,
         )?;
 
         let now = SystemTime::now(); // Exemption: usage in #test code
@@ -1381,8 +1367,7 @@ mod test {
         let cert = RTCCertificate::generate(
             default_test_provider()?.crypto(),
             SignatureScheme::EcdsaP256Sha256,
-            CertificateParams::new(vec!["webrtc.rs".to_owned()])
-                .map_err(|e| Error::Other(e.to_string()))?,
+            CertificateParams::new(vec!["webrtc.rs".to_owned()])?,
         )?;
 
         let pem = cert.serialize_pem()?;
@@ -1474,8 +1459,7 @@ mod test {
         let rsa_key = crypto
             .import_signing_key(SignatureScheme::RsaPkcs1Sha256, &rsa_der)
             .map_err(crypto_error)?;
-        let mut params = CertificateParams::new(vec!["webrtc.rs".to_owned()])
-            .map_err(|e| Error::Other(e.to_string()))?;
+        let mut params = CertificateParams::new(vec!["webrtc.rs".to_owned()])?;
         params.not_before = (now - Duration::from_secs(60)).into();
         params.not_after = (now + Duration::from_secs(3600)).into();
         let rsa = RTCCertificate::generate_from_signing_key(
@@ -1534,10 +1518,10 @@ mod test {
                 .map(|_| ())
         };
         let a = Some("https://a.example");
-        assert_eq!(build(&theirs, a), Err(Error::InvalidAccessError));
-        assert_eq!(build(&ours, a), Ok(()));
-        assert_eq!(build(&made, a), Ok(()));
-        assert_eq!(build(&theirs, None), Ok(()));
+        assert!(matches!(build(&theirs, a), Err(Error::InvalidAccessError)));
+        assert!(build(&ours, a).is_ok());
+        assert!(build(&made, a).is_ok());
+        assert!(build(&theirs, None).is_ok());
         Ok(())
     }
 
@@ -1655,8 +1639,7 @@ mod test {
     /// certificate with a sha-256 fingerprint.
     #[test]
     fn test_from_key_pair_ed25519_produces_fingerprints() -> Result<()> {
-        let kp = rcgen::KeyPair::generate_for(&rcgen::PKCS_ED25519)
-            .map_err(|e| Error::Other(e.to_string()))?;
+        let kp = rcgen::KeyPair::generate_for(&rcgen::PKCS_ED25519)?;
         let cert = RTCCertificate::from_key_pair(kp)?;
         let provider = crypto::default_provider().map_err(crypto_error)?;
         let fps = cert.get_fingerprints(provider.crypto())?;
@@ -1668,8 +1651,7 @@ mod test {
     /// `from_key_pair` with ECDSA P-256, then `from_existing` with a custom expiry.
     #[test]
     fn test_from_existing_with_custom_expiry() -> Result<()> {
-        let kp = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
-            .map_err(|e| Error::Other(e.to_string()))?;
+        let kp = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
         let cert = RTCCertificate::from_key_pair(kp)?;
         let custom_expires = SystemTime::now() + Duration::from_secs(3600);
         let cert2 = RTCCertificate::from_existing(cert.dtls_certificate.clone(), custom_expires);
@@ -1778,7 +1760,7 @@ zj0EAQNIADBFAiEAix6bYOROXuhdGaXjT+viSaHtUBynCKIP3iVZS71mQ0sCIA1c
         let chain = chain
             .iter()
             .map(|certificate| {
-                let der = pem::parse(certificate).map_err(|e| Error::Other(e.to_string()))?;
+                let der = pem::parse(certificate)?;
                 Ok(CertificateDer::from(der.into_contents()))
             })
             .collect::<Result<Vec<_>>>()?;
@@ -1813,10 +1795,10 @@ zj0EAQNIADBFAiEAix6bYOROXuhdGaXjT+viSaHtUBynCKIP3iVZS71mQ0sCIA1c
                 .algorithm,
             "sha-384"
         );
-        assert_eq!(
+        assert!(matches!(
             certificate.fingerprint(provider.crypto(), HashAlgorithm::Md5),
             Err(Error::ErrUnsupportedFingerprintAlgorithm)
-        );
+        ));
         Ok(())
     }
 

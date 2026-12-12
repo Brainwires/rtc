@@ -1,3 +1,4 @@
+use rtci::Error;
 use rtci::media_stream::MediaStreamTrack;
 use rtci::peer_connection::RTCPeerConnectionBuilder;
 use rtci::peer_connection::configuration::RTCConfigurationBuilder;
@@ -9,7 +10,6 @@ use rtci::rtp_transceiver::rtp_sender::{
     RtpCodecKind,
 };
 use rtci::rtp_transceiver::{RTCRtpSenderId, RTCRtpTransceiverDirection, RTCRtpTransceiverInit};
-use rtci::shared::error::Error;
 use std::time::Instant;
 
 const BASE_SSRC: u32 = 0x1111_1111;

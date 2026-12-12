@@ -14,11 +14,11 @@ use anyhow::Result;
 use dc_common::Pair;
 use dtls::cipher_suite::{CipherSuite, CipherSuiteId, cipher_suite_for_id};
 use dtls::record_layer::record_layer_header::RECORD_LAYER_HEADER_SIZE;
+use rtci::Error;
 use rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder;
 use rtci::peer_connection::event::RTCPeerConnectionEvent;
 use rtci::peer_connection::transport::RTCSctpTransportState;
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::statistics::StatsSelector;
 
 const OFFERER: &str = "127.0.0.1:50010";
@@ -112,13 +112,13 @@ fn without_interleaving_the_association_falls_back_and_messages_are_held_to_16_k
                 .data_channel(channel)
                 .expect("the channel")
                 .send(now, bytes::BytesMut::from(&vec![3u8; 16385][..]));
-            assert_eq!(
+            assert!(matches!(
                 refused,
                 Err(Error::ErrMessageTooLargeWithoutInterleaving {
                     size: 16385,
                     limit: 16384
                 })
-            );
+            ));
         }
         assert!(
             pair.deliver(false, local, b"after the refusal")?,

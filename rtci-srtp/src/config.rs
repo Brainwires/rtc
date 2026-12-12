@@ -1,5 +1,5 @@
+use crate::error::{Error, Result};
 use crate::{option::*, protection_profile::*};
-use shared::error::{Error, Result};
 
 /// RFC 5764 exporter label used to derive SRTP master keys and salts from DTLS.
 pub const LABEL_EXTRACTOR_DTLS_SRTP: &str = "EXTRACTOR-dtls_srtp";
@@ -91,10 +91,10 @@ impl Config {
     ) -> Result<()> {
         let expected = self.keying_material_len();
         if keying_material.len() != expected {
-            return Err(Error::Other(format!(
-                "invalid DTLS-SRTP keying material length: expected {expected}, got {}",
-                keying_material.len()
-            )));
+            return Err(Error::InvalidKeyingMaterialLength {
+                expected,
+                actual: keying_material.len(),
+            });
         }
 
         let key_len = self.profile.key_len();
@@ -168,13 +168,13 @@ mod tests {
                     .set_session_keys_from_keying_material(&material(actual), true)
                     .expect_err("a length other than the profile's is refused");
                 match error {
-                    Error::Other(message) => assert_eq!(
-                        message,
-                        format!(
-                            "invalid DTLS-SRTP keying material length: expected {total}, got {actual}"
-                        ),
-                        "{profile:?}"
-                    ),
+                    Error::InvalidKeyingMaterialLength {
+                        expected: got_expected,
+                        actual: got_actual,
+                    } => {
+                        assert_eq!(got_expected, total, "{profile:?}");
+                        assert_eq!(got_actual, actual, "{profile:?}");
+                    }
                     other => panic!("{profile:?}: {other:?}"),
                 }
                 // Nothing was installed.

@@ -3,8 +3,8 @@ use std::fmt;
 
 use super::candidate_type::RTCIceCandidateType;
 use super::protocol::RTCIceProtocol;
+use crate::error::{Error, Result};
 use ice::tcp_type::TcpType;
-use shared::error::{Error, Result};
 
 pub use ice::candidate::{
     Candidate, CandidateConfig, candidate_host::CandidateHostConfig,

@@ -460,7 +460,7 @@ fn a_bundle_only_attribute_in_an_answer_does_not_keep_a_zero_port_section() -> R
         rtci::peer_connection::sdp::RTCSessionDescription::answer(munged.clone())?,
     );
     match applied {
-        Err(rtci::shared::error::Error::ErrAnswerDoesNotMatchOffer(why)) => ensure!(
+        Err(rtci::Error::ErrAnswerDoesNotMatchOffer(why)) => ensure!(
             why.contains(&format!("names {mid}, which the answer rejects")),
             "refused for another reason: {why}"
         ),

@@ -14,11 +14,11 @@
 //! travel the whole chain: paced, numbered and recorded like any other packet.
 
 use crate::Interceptor;
+use crate::error::Error;
 use crate::stream_info::StreamInfo;
 use crate::{Packet, TaggedPacket};
 use bytes::Bytes;
 use sansio::Protocol;
-use shared::error::Error;
 use shared::marshal::Marshal;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};

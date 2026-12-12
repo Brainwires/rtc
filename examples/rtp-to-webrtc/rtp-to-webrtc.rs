@@ -3,6 +3,7 @@ use bytes::BytesMut;
 use clap::Parser;
 use env_logger::Target;
 use log::{debug, error, trace};
+use rtci::Error;
 use rtci::interceptor::Registry;
 use rtci::media_stream::MediaStreamTrack;
 use rtci::peer_connection::RTCPeerConnectionBuilder;
@@ -21,7 +22,6 @@ use rtci::rtp_transceiver::rtp_sender::{
     RTCRtpCodec, RTCRtpCodingParameters, RTCRtpEncodingParameters, RtpCodecKind,
 };
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::marshal::Unmarshal;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::fs::OpenOptions;

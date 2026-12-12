@@ -9,6 +9,7 @@
 
 use anyhow::{Context, Result, bail};
 use bytes::{Bytes, BytesMut};
+use rtci::Error;
 use rtci::data_channel::RTCDataChannelId;
 use rtci::interceptor::Registry;
 use rtci::peer_connection::configuration::RTCBundlePolicy;
@@ -37,7 +38,6 @@ use rtci::rtp::header::Header;
 use rtci::rtp_transceiver::rtp_sender::{RTCRtpEncodingParameters, RtpCodecKind};
 use rtci::rtp_transceiver::{RTCRtpSenderId, RTCRtpTransceiverDirection, RTCRtpTransceiverInit};
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use rtci::statistics::StatsSelector;
 use rtci::statistics::report::RTCStatsReportEntry;

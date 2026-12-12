@@ -1,6 +1,6 @@
 use super::*;
+use crate::error::{Error, Result};
 use crypto::{CryptoError, RTCRandom};
-use shared::error::Result;
 
 struct FixedRandom(u8);
 

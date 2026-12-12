@@ -31,6 +31,7 @@
 
 use anyhow::Result;
 use bytes::BytesMut;
+use rtci::Error;
 use rtci::interceptor::{
     Attribute, FlexFec03ReceiveBuilder, FlexFec03SendBuilder, FlexFecProtection,
     FlexFecReceiveBuilder, FlexFecSendBuilder, Interceptor, Packet, Registry, Slot, StreamInfo,
@@ -55,7 +56,6 @@ use rtci::rtp_transceiver::rtp_sender::{
 };
 use rtci::rtp_transceiver::{RTCRtpTransceiverDirection, RTCRtpTransceiverInit, SSRC};
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::Arc;
@@ -124,7 +124,7 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for DropFilter {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
     fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), Self::Error> {
@@ -209,7 +209,7 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for RecoveryRecorder {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
     fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), Self::Error> {

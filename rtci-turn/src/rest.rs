@@ -14,9 +14,9 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::error::Result;
 use base64::Engine as _;
 use crypto::{HmacAlgorithm, RTCCrypto, SecretVec};
-use shared::error::{Error, Result};
 
 /// The password of the REST username `username` under the shared secret `secret`:
 /// base64(HMAC-SHA1(secret, username)), coturn's `use-auth-secret` (the draft's section 2.2).
@@ -37,17 +37,13 @@ use shared::error::{Error, Result};
 ///
 /// Fails when the provider has no HMAC-SHA1.
 pub fn rest_password(secret: &[u8], username: &str, crypto: &dyn RTCCrypto) -> Result<SecretVec> {
-    let mut mac = crypto
-        .new_hmac(HmacAlgorithm::Sha1, secret)
-        .map_err(|e| Error::Crypto(e.to_string()))?;
+    let mut mac = crypto.new_hmac(HmacAlgorithm::Sha1, secret)?;
     let mut tag = SecretVec::new(vec![0u8; mac.output_len()]);
-    mac.sign(&[username.as_bytes()], tag.as_mut())
-        .map_err(|e| Error::Crypto(e.to_string()))?;
+    mac.sign(&[username.as_bytes()], tag.as_mut())?;
     // Encoded straight into a buffer sized up front, so no unerased copy is left behind.
     let mut password = SecretVec::new(vec![0u8; tag.len().div_ceil(3) * 4]);
-    let written = base64::engine::general_purpose::STANDARD
-        .encode_slice(tag.as_ref(), password.as_mut())
-        .map_err(|e| Error::Other(e.to_string()))?;
+    let written =
+        base64::engine::general_purpose::STANDARD.encode_slice(tag.as_ref(), password.as_mut())?;
     debug_assert_eq!(written, password.len());
     Ok(password)
 }

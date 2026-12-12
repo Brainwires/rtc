@@ -55,7 +55,7 @@ fn test_ogg_reader_parse_errors() -> Result<()> {
         let result = OggReader::new(Cursor::new(ogg), false);
         assert!(result.is_err());
         if let Err(err) = result {
-            assert_eq!(err, Error::ErrBadIDPageSignature);
+            assert!(matches!(err, Error::ErrBadIDPageSignature));
         }
     }
 
@@ -67,7 +67,7 @@ fn test_ogg_reader_parse_errors() -> Result<()> {
         let result = OggReader::new(Cursor::new(ogg), false);
         assert!(result.is_err());
         if let Err(err) = result {
-            assert_eq!(err, Error::ErrBadIDPageType);
+            assert!(matches!(err, Error::ErrBadIDPageType));
         }
     }
 
@@ -79,7 +79,7 @@ fn test_ogg_reader_parse_errors() -> Result<()> {
         let result = OggReader::new(Cursor::new(ogg), false);
         assert!(result.is_err());
         if let Err(err) = result {
-            assert_eq!(err, Error::ErrBadIDPageLength);
+            assert!(matches!(err, Error::ErrBadIDPageLength));
         }
     }
 
@@ -91,7 +91,7 @@ fn test_ogg_reader_parse_errors() -> Result<()> {
         let result = OggReader::new(Cursor::new(ogg), false);
         assert!(result.is_err());
         if let Err(err) = result {
-            assert_eq!(err, Error::ErrBadIDPagePayloadSignature);
+            assert!(matches!(err, Error::ErrBadIDPagePayloadSignature));
         }
     }
 
@@ -103,7 +103,7 @@ fn test_ogg_reader_parse_errors() -> Result<()> {
         let result = OggReader::new(Cursor::new(ogg), true);
         assert!(result.is_err());
         if let Err(err) = result {
-            assert_eq!(err, Error::ErrChecksumMismatch);
+            assert!(matches!(err, Error::ErrChecksumMismatch));
         }
     }
 

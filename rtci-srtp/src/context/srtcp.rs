@@ -1,6 +1,7 @@
 use super::*;
+use crate::error::Result;
 use crate::key_derivation::SRTCP_INDEX_SIZE;
-use shared::{error::Result, marshal::Unmarshal};
+use shared::marshal::Unmarshal;
 
 use bytes::BytesMut;
 

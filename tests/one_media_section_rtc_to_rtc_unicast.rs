@@ -12,6 +12,7 @@
 /// 6. Test verifies answerer received packets from all 3 simulcast layers
 use anyhow::Result;
 use bytes::BytesMut;
+use rtci::Error;
 use rtci::media_stream::MediaStreamTrack;
 use rtci::peer_connection::RTCPeerConnectionBuilder;
 use rtci::peer_connection::configuration::RTCConfigurationBuilder;
@@ -29,7 +30,6 @@ use rtci::rtp_transceiver::rtp_sender::{
     RTCRtpCodecParameters, RTCRtpCodingParameters, RTCRtpEncodingParameters,
 };
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::collections::HashMap;
 use std::sync::Arc;

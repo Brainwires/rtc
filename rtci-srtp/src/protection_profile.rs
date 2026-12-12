@@ -1,8 +1,8 @@
+use crate::error::{Error, Result};
 use crypto::{
     AeadAlgorithm, BlockCipherAlgorithm, CryptoAlgorithm, HmacAlgorithm, RTCCrypto,
     StreamCipherAlgorithm,
 };
-use shared::error::{Error, Result};
 
 use crate::key_derivation::Prf;
 use crate::keying::KeyLifetime;
@@ -104,9 +104,10 @@ impl ProtectionProfile {
     pub fn ensure_crypto_supported(self, crypto: &dyn RTCCrypto) -> Result<()> {
         for algorithm in self.required_crypto_algorithms() {
             if !crypto.supports(*algorithm) {
-                return Err(Error::Crypto(format!(
-                    "SRTP protection profile {self:?} requires unsupported algorithm {algorithm:?}"
-                )));
+                return Err(Error::UnsupportedProfileAlgorithms {
+                    profile: format!("{self:?}"),
+                    algorithms: format!("{algorithm:?}"),
+                });
             }
         }
         Ok(())

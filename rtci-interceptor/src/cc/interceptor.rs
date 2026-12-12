@@ -10,6 +10,7 @@ use super::tmmbr::{self, TmmbrState};
 use super::tmmbr_request::{TmmbrControl, TmmbrRequester};
 use crate::Interceptor;
 use crate::circuit_breaker::CircuitBreakerHandle;
+use crate::error::Error;
 use crate::never_sent::NeverSent;
 use crate::rtcp_session::RegularTiming;
 use crate::rtpfb::acknowledgement::PacketReport;
@@ -22,7 +23,6 @@ use rtcp::transport_feedbacks::tmmb::{
     TemporaryMaximumBitrateNotification, TemporaryMaximumBitrateRequest,
 };
 use sansio::Protocol;
-use shared::error::Error;
 use shared::marshal::{MarshalSize, Unmarshal};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};

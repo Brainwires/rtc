@@ -212,24 +212,3 @@ pub enum Error {
     #[error("io error: {0}")]
     Io(#[from] io::Error),
 }
-
-// Temporary PR 1->PR 2 bridge; removed when rtci::Error lands
-impl From<Error> for shared::error::Error {
-    fn from(err: Error) -> Self {
-        match err {
-            Error::ErrAttributeNotFound => shared::error::Error::ErrAttributeNotFound,
-            Error::ErrAttributeSizeOverflow => shared::error::Error::ErrAttributeSizeOverflow,
-            Error::ErrFingerprintMismatch => shared::error::Error::ErrFingerprintMismatch,
-            Error::ErrHost => shared::error::Error::ErrHost,
-            Error::ErrIntegrityMismatch => shared::error::Error::ErrIntegrityMismatch,
-            Error::ErrInvalidUrl => shared::error::Error::ErrInvalidUrl,
-            Error::ErrPacketTooBig => shared::error::Error::ErrPacketTooBig,
-            Error::ErrSchemeType => shared::error::Error::ErrSchemeType,
-            Error::ErrUnexpectedEof => shared::error::Error::ErrUnexpectedEof,
-            Error::Url(e) => shared::error::Error::Url(e),
-            Error::FromUtf8(e) => shared::error::Error::Utf8(e),
-            Error::Io(e) => shared::error::Error::Io(shared::error::IoError(e)),
-            other => shared::error::Error::Stun(shared::error::StdError(Box::new(other))),
-        }
-    }
-}

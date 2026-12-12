@@ -22,17 +22,23 @@ const RETAINED_RECOVERED_PACKETS: usize = 192;
 const STALE_SEQUENCE_DISTANCE: u16 = 0x3FFF;
 
 /// Why a repair packet could not be used.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum ParseError {
     /// Shorter than the fields it claims to carry.
+    #[error("FlexFEC draft-03 header is truncated")]
     Truncated,
     /// The retransmission bit is set; this scheme does not carry retransmissions.
+    #[error("FlexFEC draft-03 retransmission bit is set")]
     RetransmissionBitSet,
     /// The F bit selects the inflexible generator matrix, which draft-03 does not define here.
+    #[error("FlexFEC draft-03 inflexible generator matrix is unsupported")]
     InflexibleGeneratorMatrix,
     /// Draft-03 protects exactly one stream per repair packet.
+    #[error("FlexFEC draft-03 does not support multi-SSRC protection")]
     MultipleSsrcProtection,
     /// The last packet mask did not set its k-bit, so the header never terminates.
+    #[error("FlexFEC draft-03 packet mask is unterminated")]
     UnterminatedPacketMask,
 }
 

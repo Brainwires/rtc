@@ -36,7 +36,6 @@ use rtci::rtp_transceiver::rtp_sender::{
     RTCRtpCodec, RTCRtpCodecParameters, RTCRtpCodingParameters, RTCRtpEncodingParameters,
     RtpCodecKind,
 };
-use rtci::shared::error::Error;
 
 use webrtc::api::APIBuilder;
 // webrtc links its own `rtcp`, so the type it is handed is not the one this crate parses with.
@@ -123,7 +122,7 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for DeliverAllRtcp {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
     fn handle_read(&mut self, mut msg: TaggedPacket) -> Result<(), Self::Error> {
@@ -174,7 +173,7 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for RtcpForwarderInterceptor {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
     fn handle_read(&mut self, mut msg: TaggedPacket) -> Result<(), Self::Error> {

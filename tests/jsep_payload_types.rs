@@ -11,10 +11,10 @@ use std::time::Instant;
 use jsep_common::{
     SESSION, TRANSPORT, TestResult, crlf, default_peer, media_sections, port_of, vp8,
 };
+use rtci::Error;
 use rtci::peer_connection::configuration::media_engine::MediaEngine;
 use rtci::peer_connection::sdp::RTCSessionDescription;
 use rtci::rtp_transceiver::rtp_sender::{RTCRtpCodecParameters, RtpCodecKind};
-use rtci::shared::error::Error;
 
 #[test]
 fn a_codec_is_not_registered_with_a_payload_type_of_64_to_95() {

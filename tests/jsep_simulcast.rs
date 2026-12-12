@@ -9,6 +9,7 @@ use std::time::Instant;
 use jsep_common::{
     SESSION, TRANSPORT, TestResult, crlf, default_peer, exchange, media_sections, mid_of, vp8,
 };
+use rtci::Error;
 use rtci::media_stream::MediaStreamTrack;
 use rtci::peer_connection::configuration::media_engine::MediaEngine;
 use rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder;
@@ -18,7 +19,6 @@ use rtci::rtp_transceiver::RTCRtpSenderId;
 use rtci::rtp_transceiver::rtp_sender::{
     RTCRtpCodingParameters, RTCRtpEncodingParameters, RTCRtpRidRestrictions, RtpCodecKind,
 };
-use rtci::shared::error::Error;
 
 /// A track with one VP8 encoding per `(rid, max-width)`.
 fn simulcast_track(layers: &[(&str, Option<u64>)]) -> MediaStreamTrack {
@@ -1181,7 +1181,7 @@ fn with_the_setting_a_remote_offer_that_adds_a_rid_is_an_invalid_access_error() 
             "a=rid:f recv\na=rid:h recv\na=rid:x recv\na=simulcast:recv f;h;x\n",
         )?,
     );
-    assert_eq!(expanded.err(), Some(Error::InvalidAccessError));
+    assert!(matches!(expanded.err(), Some(Error::InvalidAccessError)));
     assert_eq!(
         pc.signaling_state(),
         rtci::peer_connection::state::RTCSignalingState::Stable

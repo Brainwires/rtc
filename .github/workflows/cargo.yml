@@ -378,6 +378,8 @@ jobs:
         run: python3 scripts/test_check_unsafe.py && python3 scripts/check-unsafe.py
       - name: Video codec pins match reviewed versions and checksums (docs/video-pipeline.md 4.7)
         run: python3 scripts/check-video-codec-pins.py
+      - name: No public error enum defines a catch-all Other variant (scripts/check-no-other-errors.py)
+        run: python3 scripts/check-no-other-errors.py
       # Its own workspace (libc, serde_json; no WebRTC stack): a few seconds of build on the
       # runner's preinstalled cargo, only when a pull request touches it (always on a push).
       - name: The comparison harness's shared code, unit tests (benchmarks/compare/common)

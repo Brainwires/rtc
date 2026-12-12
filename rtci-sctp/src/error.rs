@@ -272,22 +272,3 @@ pub enum Error {
     #[error("crypto: {0}")]
     Crypto(#[from] CryptoError),
 }
-
-// Temporary PR 1->PR 2 bridge; removed when rtci::Error lands
-impl From<Error> for ::shared::error::Error {
-    fn from(err: Error) -> Self {
-        match err {
-            Error::ErrBufferFull => ::shared::error::Error::ErrBufferFull,
-            Error::ErrChecksumMismatch => ::shared::error::Error::ErrChecksumMismatch,
-            Error::ErrInitAdvertisedReceiver1500 => {
-                ::shared::error::Error::ErrInitAdvertisedReceiver1500
-            }
-            Error::ErrOutboundPacketTooLarge => ::shared::error::Error::ErrOutboundPacketTooLarge,
-            Error::ErrShortBuffer => ::shared::error::Error::ErrShortBuffer,
-            Error::ErrStreamAlreadyExist => ::shared::error::Error::ErrStreamAlreadyExist,
-            Error::ErrStreamClosed => ::shared::error::Error::ErrStreamClosed,
-            Error::ErrStreamNotExisted => ::shared::error::Error::ErrStreamNotExisted,
-            other => ::shared::error::Error::Sctp(::shared::error::StdError(Box::new(other))),
-        }
-    }
-}

@@ -7,8 +7,8 @@ mod jsep_common;
 use std::time::Instant;
 
 use jsep_common::{SESSION, TRANSPORT, TestResult, crlf, default_peer};
+use rtci::Error;
 use rtci::peer_connection::sdp::RTCSessionDescription;
-use rtci::shared::error::Error;
 
 fn offer(first: &str, second: &str) -> String {
     crlf(&format!(

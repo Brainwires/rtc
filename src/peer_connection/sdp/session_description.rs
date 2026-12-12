@@ -4,7 +4,7 @@ use sdp::description::session::SessionDescription;
 use serde::{Deserialize, Serialize};
 
 use super::sdp_type::RTCSdpType;
-use shared::error::{Error, Result};
+use crate::error::{Error, Result};
 
 /// Represents a session description in the SDP offer/answer model.
 ///

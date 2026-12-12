@@ -1,9 +1,9 @@
 //! Where the inbound RTCP path ends.
 
 use crate::Interceptor;
+use crate::error::Error;
 use crate::{Attribute, Packet, RtpSession, StreamInfo, TaggedPacket};
 use sansio::Protocol;
-use shared::error::Error;
 use std::collections::VecDeque;
 use std::time::Instant;
 
@@ -146,10 +146,10 @@ impl Interceptor for NoopInterceptor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::Error;
     use crate::{AttributedPacket, Registry, Slot, StreamInfo};
     use sansio::Protocol;
     use shared::TransportContext;
-    use shared::error::Error;
     use std::collections::VecDeque;
     use std::time::Instant;
 

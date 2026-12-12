@@ -5,6 +5,7 @@
 
 use std::time::Instant;
 
+use crate::error::Result;
 use crate::peer_connection::configuration::media_engine::MediaEngine;
 use crate::peer_connection::configuration::setting_engine::SettingEngineBuilder;
 use crate::peer_connection::configuration::{RTCBundlePolicy, RTCConfigurationBuilder};
@@ -17,7 +18,6 @@ use crate::peer_connection::transport::{
 use crate::peer_connection::{RTCPeerConnection, RTCPeerConnectionBuilder};
 use crate::rtp_transceiver::RTCRtpTransceiverId;
 use crate::rtp_transceiver::rtp_sender::RtpCodecKind;
-use shared::error::Result;
 
 fn peer(policy: RTCBundlePolicy, discard_candidates: bool) -> Result<RTCPeerConnection> {
     peer_with(policy, discard_candidates, false)

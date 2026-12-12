@@ -414,8 +414,8 @@ fn a_rollback_ends_the_track_of_a_transceiver_it_removes_and_restores_streams() 
 /// as they were; a local track takes them.
 #[test]
 fn a_remote_track_refuses_constraints_on_its_video_properties() -> TestResult {
+    use rtci::Error;
     use rtci::media_stream::{Constrain, MediaTrackConstraintSet, MediaTrackConstraints};
-    use rtci::shared::error::Error;
     let (_offerer, mut answerer, _) = negotiated(&["s"])?;
     let id = answerer.get_transceivers().next().expect("a transceiver");
     let mut receiver = answerer.rtp_receiver(id.into()).expect("receiver");
@@ -452,12 +452,12 @@ fn a_remote_track_refuses_constraints_on_its_video_properties() -> TestResult {
         ),
     ];
     for (constraints, property) in cases {
-        assert_eq!(
+        assert!(matches!(
             receiver
                 .track_mut()
                 .apply_constraints(Some(constraints.clone())),
-            Err(Error::OverconstrainedError(property.to_owned()))
-        );
+            Err(Error::OverconstrainedError(ref p)) if p == property
+        ));
         assert!(receiver.track().get_constraints().basic().width().is_none());
 
         let mut local = video_track("local", 0x0f09_0909);

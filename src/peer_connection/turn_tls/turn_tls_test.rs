@@ -86,7 +86,7 @@ impl Pipe {
 
     /// Moves bytes both ways, cut into random pieces, until nothing moves. Returns the
     /// messages the client got and the plaintext the server got.
-    fn pump(&mut self) -> shared::error::Result<(Vec<Vec<u8>>, Vec<u8>)> {
+    fn pump(&mut self) -> crate::Result<(Vec<Vec<u8>>, Vec<u8>)> {
         let mut client_got = vec![];
         let mut server_got = vec![];
         for _ in 0..200 {

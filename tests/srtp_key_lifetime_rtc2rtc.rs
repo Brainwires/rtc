@@ -6,6 +6,7 @@
 
 use anyhow::Result;
 use bytes::Bytes;
+use rtci::Error;
 use rtci::media_stream::MediaStreamTrack;
 use rtci::peer_connection::configuration::RTCConfigurationBuilder;
 use rtci::peer_connection::configuration::media_engine::{MIME_TYPE_OPUS, MediaEngine};
@@ -22,7 +23,6 @@ use rtci::rtp_transceiver::rtp_sender::{
     RTCRtpCodec, RTCRtpCodingParameters, RTCRtpEncodingParameters, RtpCodecKind,
 };
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use rtci::srtp::keying::KeyLifetime;
 use std::net::SocketAddr;

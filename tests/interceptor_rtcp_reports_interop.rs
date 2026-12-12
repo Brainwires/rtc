@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 use tokio::net::UdpSocket;
 use tokio::time::timeout;
 
+use rtci::Error;
 use rtci::interceptor::Registry as RtcRegistry;
 use rtci::interceptor::{ReceiverReportBuilder, Registry, SenderReportBuilder, Slot};
 use rtci::media_stream::MediaStreamTrack;
@@ -34,7 +35,6 @@ use rtci::rtp_transceiver::rtp_sender::{RTCRtpCodec, RtpCodecKind};
 use rtci::rtp_transceiver::rtp_sender::{
     RTCRtpCodecParameters, RTCRtpCodingParameters, RTCRtpEncodingParameters,
 };
-use rtci::shared::error::Error;
 
 use webrtc::api::APIBuilder;
 use webrtc::api::interceptor_registry::register_default_interceptors;

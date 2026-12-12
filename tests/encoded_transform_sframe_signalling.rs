@@ -8,10 +8,10 @@ mod jsep_common;
 use std::time::Instant;
 
 use jsep_common::{TestResult, default_peer, media_sections, video_track};
+use rtci::Error;
 use rtci::peer_connection::RTCPeerConnection;
 use rtci::peer_connection::sdp::RTCSessionDescription;
 use rtci::rtp_transceiver::RTCRtpTransceiverId;
-use rtci::shared::error::Error;
 
 fn has_sframe(sdp: &str) -> bool {
     media_sections(sdp)[0].iter().any(|l| l == "a=sframe")
@@ -40,13 +40,13 @@ fn an_sframe_transform_offers_and_answers_sframe() -> TestResult {
         offerer.rtp_transceiver(id).expect("t").use_sframe(),
         Some(true)
     );
-    assert_eq!(
+    assert!(matches!(
         offerer
             .rtp_transceiver(id)
             .expect("t")
             .set_transform_use_sframe(false),
         Err(Error::InvalidModificationError)
-    );
+    ));
 
     let offer = offerer.create_offer(None)?;
     assert!(has_sframe(&offer.sdp), "{}", offer.sdp);
@@ -58,13 +58,13 @@ fn an_sframe_transform_offers_and_answers_sframe() -> TestResult {
         Some(true),
         "from the media description"
     );
-    assert_eq!(
+    assert!(matches!(
         answerer
             .rtp_transceiver(answered)
             .expect("t")
             .set_transform_use_sframe(false),
         Err(Error::InvalidModificationError)
-    );
+    ));
     let answer = answerer.create_answer(None)?;
     assert!(has_sframe(&answer.sdp), "{}", answer.sdp);
     answerer.set_local_description(Instant::now(), answer.clone())?;
@@ -94,13 +94,13 @@ fn without_a_transform_the_transceiver_does_not_use_sframe() -> TestResult {
         offerer.rtp_transceiver(id).expect("t").use_sframe(),
         Some(false)
     );
-    assert_eq!(
+    assert!(matches!(
         offerer
             .rtp_transceiver(id)
             .expect("t")
             .set_transform_use_sframe(true),
         Err(Error::InvalidModificationError)
-    );
+    ));
     offerer
         .rtp_transceiver(id)
         .expect("t")
@@ -140,7 +140,7 @@ fn an_answer_without_sframe_stops_the_offerers_media() -> TestResult {
             payload: bytes::Bytes::from_static(&[0x80, 1, 2, 3]),
         },
     );
-    assert_eq!(refused, Err(Error::ErrSFrameRefused));
+    assert!(matches!(refused, Err(Error::ErrSFrameRefused)));
     Ok(())
 }
 

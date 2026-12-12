@@ -108,7 +108,10 @@ fn test_parse_url_success() -> Result<()> {
 fn test_parse_url_failure() -> Result<()> {
     let tests = vec![
         ("", Error::ErrSchemeType),
-        (":::", Error::ErrUrlParse),
+        (
+            ":::",
+            Error::UrlParse(url::ParseError::RelativeUrlWithoutBase),
+        ),
         ("stun:[::1]:123:", Error::ErrPort),
         ("stun:[::1]:123a", Error::ErrPort),
         ("google.de", Error::ErrSchemeType),

@@ -7,8 +7,8 @@
 //! request was signed with, whatever the server has asked for since.
 use std::sync::Arc;
 
+use crate::error::Result;
 use crypto::{RTCCrypto, SecretVec};
-use shared::error::Result;
 use stun::Error as ChallengeError;
 use stun::attributes::{
     ATTR_MESSAGE_INTEGRITY, ATTR_MESSAGE_INTEGRITY_SHA256, ATTR_NONCE, ATTR_PASSWORD_ALGORITHMS,
@@ -205,7 +205,7 @@ impl Credential {
             None,
             crypto,
         )
-        .map_err(|err| shared::error::Error::Other(err.to_string()))
+        .map_err(crate::Error::from)
     }
 
     /// The authentication attributes of a request made with this credential; `None` before

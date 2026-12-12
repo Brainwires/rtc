@@ -66,7 +66,7 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for WireTap {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = rtci::shared::error::Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
     fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), Self::Error> {

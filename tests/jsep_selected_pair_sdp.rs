@@ -815,7 +815,7 @@ fn a_lite_agent_adds_no_host_candidate_without_an_ice_restart() -> Result<()> {
             assert!(added.is_ok(), "a full agent: {added:?}");
             continue;
         }
-        assert_eq!(added, Err(rtci::shared::error::Error::InvalidStateError));
+        assert!(matches!(added, Err(rtci::Error::InvalidStateError)));
         world.peers[0].pc.restart_ice();
         world.peers[0].pc.add_local_candidate(another)?;
     }

@@ -23,6 +23,7 @@ use bytes::BytesMut;
 use clap::Parser;
 use env_logger::Target;
 use log::{error, trace};
+use rtci::Error;
 use rtci::interceptor::{BandwidthEstimator, EstimatorStats, Gcc, PacketReport, Registry};
 use rtci::media::io::ivf_reader::IVFReader;
 use rtci::media_stream::MediaStreamTrack;
@@ -47,7 +48,6 @@ use rtci::rtp_transceiver::rtp_sender::{
 };
 use rtci::rtp_transceiver::{RTCRtpSenderId, SSRC};
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::io::{Seek, SeekFrom};
 use std::path::Path;

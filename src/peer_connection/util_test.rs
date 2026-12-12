@@ -9,8 +9,8 @@
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
+use crate::error::Result;
 use sansio::Protocol;
-use shared::error::Result;
 use shared::{TaggedBytesMut, TransportContext};
 
 use crate::peer_connection::configuration::media_engine::MediaEngine;
@@ -354,10 +354,10 @@ impl Protocol<interceptor::TaggedPacket, interceptor::TaggedPacket, ()> for Reco
     type Rout = interceptor::TaggedPacket;
     type Wout = interceptor::TaggedPacket;
     type Eout = ();
-    type Error = shared::error::Error;
+    type Error = interceptor::Error;
     type Time = Instant;
 
-    fn handle_read(&mut self, msg: interceptor::TaggedPacket) -> Result<()> {
+    fn handle_read(&mut self, msg: interceptor::TaggedPacket) -> interceptor::Result<()> {
         self.read_queue.push_back(msg);
         Ok(())
     }
@@ -366,7 +366,7 @@ impl Protocol<interceptor::TaggedPacket, interceptor::TaggedPacket, ()> for Reco
         self.read_queue.pop_front()
     }
 
-    fn handle_write(&mut self, msg: interceptor::TaggedPacket) -> Result<()> {
+    fn handle_write(&mut self, msg: interceptor::TaggedPacket) -> interceptor::Result<()> {
         self.write_queue.push_back(msg);
         Ok(())
     }

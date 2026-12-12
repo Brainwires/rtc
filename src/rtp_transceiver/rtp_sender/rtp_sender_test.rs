@@ -280,14 +280,14 @@ fn test_rtp_sender_replace_track_invalid_track_kind_change() -> Result<()> {
         RtpCodecKind::Audio,
         vec![encoding(MIME_TYPE_OPUS, "", None)],
     );
-    assert_eq!(
+    assert!(matches!(
         sender
             .rtp_sender(sender_id)
             .expect("sender")
             .replace_track(Some(audio_track))
             .unwrap_err(),
         Error::ErrRTPSenderNewTrackHasIncorrectKind
-    );
+    ));
 
     sender.close()?;
     receiver.close()
@@ -378,7 +378,7 @@ fn test_rtp_sender_replace_track_invalid_codec_change() -> Result<()> {
         .rtp_sender(sender_id)
         .expect("sender")
         .replace_track(Some(track(MIME_TYPE_VP9, "", Some(ssrc))));
-    assert_eq!(refused, Err(Error::InvalidModificationError));
+    assert!(matches!(refused, Err(Error::InvalidModificationError)));
     assert_eq!(
         refused.err().and_then(|e| e.dom_exception_name()),
         Some("InvalidModificationError")
@@ -466,7 +466,7 @@ fn test_rtp_sender_replace_track_with_another_channel_count_is_refused() -> Resu
         0,
         "the sender negotiated PCMU"
     );
-    assert_eq!(
+    assert!(matches!(
         rtp_sender.replace_track(Some(track_with(
             "webrtc-rs",
             "stereo",
@@ -474,7 +474,7 @@ fn test_rtp_sender_replace_track_with_another_channel_count_is_refused() -> Resu
             vec![pcmu(2)],
         ))),
         Err(Error::InvalidModificationError)
-    );
+    ));
     rtp_sender.replace_track(Some(track_with(
         "webrtc-rs",
         "mono",
@@ -630,10 +630,10 @@ fn test_rtp_sender_send_track_removed() -> Result<()> {
         ..Default::default()
     };
     let mut rtp_sender = sender.rtp_sender(sender_id).expect("sender");
-    assert_eq!(
+    assert!(matches!(
         rtp_sender.write_rtp(Instant::now(), packet.clone()),
         Err(Error::ErrRTPSenderTrackRemoved)
-    );
+    ));
     // With a track again the sender sends, on the SSRC it had, without negotiation.
     rtp_sender.replace_track(Some(track(MIME_TYPE_VP8, "", None)))?;
     assert_eq!(rtp_sender.ssrcs().collect::<Vec<_>>(), vec![ssrc]);
@@ -645,10 +645,10 @@ fn test_rtp_sender_send_track_removed() -> Result<()> {
             .collect::<Vec<_>>(),
         vec![ssrc]
     );
-    assert_ne!(
+    assert!(!matches!(
         rtp_sender.write_rtp(Instant::now(), packet),
         Err(Error::ErrRTPSenderTrackRemoved)
-    );
+    ));
     let before = unbound(&log);
     sender
         .rtp_transceiver(sender_id.0)
@@ -688,15 +688,15 @@ fn test_rtp_sender_add_encoding() -> Result<()> {
         )
     };
 
-    assert_eq!(
+    assert!(matches!(
         sender.add_track(simulcast(&["f", ""])).unwrap_err(),
         Error::ErrRTPSenderRidNil
-    );
+    ));
 
-    assert_eq!(
+    assert!(matches!(
         sender.add_track(simulcast(&["f", "f"])).unwrap_err(),
         Error::ErrRTPSenderRIDCollision
-    );
+    ));
 
     // A layer whose codec is not the track's kind is refused too (the old
     // `ErrRTPSenderBaseEncodingMismatch` for an Opus layer on a video sender).
@@ -734,10 +734,10 @@ fn test_rtp_sender_add_encoding() -> Result<()> {
     }
 
     sender.close()?;
-    assert_eq!(
+    assert!(matches!(
         sender.add_track(simulcast(&["f", "h"])).unwrap_err(),
         Error::ErrConnectionClosed
-    );
+    ));
 
     receiver.close()
 }
@@ -754,15 +754,15 @@ fn test_rtp_sender_duplicate_rid_is_refused() -> Result<()> {
     };
 
     let track = track_with("webrtc-rs", "video", RtpCodecKind::Video, layers());
-    assert_eq!(
+    assert!(matches!(
         pc.add_track(track.clone()).unwrap_err(),
         Error::ErrRTPSenderRIDCollision
-    );
-    assert_eq!(
+    ));
+    assert!(matches!(
         pc.add_transceiver_from_track(track, None).unwrap_err(),
         Error::ErrRTPSenderRIDCollision
-    );
-    assert_eq!(
+    ));
+    assert!(matches!(
         pc.add_transceiver_from_kind(
             RtpCodecKind::Video,
             Some(RTCRtpTransceiverInit {
@@ -773,7 +773,7 @@ fn test_rtp_sender_duplicate_rid_is_refused() -> Result<()> {
         )
         .unwrap_err(),
         Error::ErrRTPSenderRIDCollision
-    );
+    ));
     assert_eq!(pc.get_transceivers().count(), 0);
 
     pc.close()

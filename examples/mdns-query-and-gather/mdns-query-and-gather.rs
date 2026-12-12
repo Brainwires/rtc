@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use std::{fs, io::Write, str::FromStr};
 use tokio::{net::UdpSocket, sync::broadcast};
 
+use rtci::Error;
 use rtci::ice::mdns::MulticastDnsMode;
 use rtci::mdns::{MDNS_PORT, MulticastSocket};
 use rtci::peer_connection::RTCPeerConnectionBuilder;
@@ -22,7 +23,6 @@ use rtci::peer_connection::state::RTCIceConnectionState;
 use rtci::peer_connection::state::RTCPeerConnectionState;
 use rtci::peer_connection::transport::RTCDtlsRole;
 use rtci::peer_connection::transport::{CandidateConfig, CandidateHostConfig, RTCIceCandidate};
-use rtci::shared::error::Error;
 use rtci::{peer_connection::sdp::RTCSessionDescription, peer_connection::transport::RTCIceServer};
 
 const DEFAULT_TIMEOUT_DURATION: Duration = Duration::from_secs(86400); // 1 day duration

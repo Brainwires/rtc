@@ -569,17 +569,17 @@ impl sansio::Protocol<interceptor::TaggedPacket, interceptor::TaggedPacket, ()>
     type Rout = interceptor::TaggedPacket;
     type Wout = interceptor::TaggedPacket;
     type Eout = ();
-    type Error = shared::error::Error;
+    type Error = interceptor::Error;
     type Time = Instant;
 
-    fn handle_read(&mut self, msg: interceptor::TaggedPacket) -> shared::error::Result<()> {
+    fn handle_read(&mut self, msg: interceptor::TaggedPacket) -> interceptor::Result<()> {
         self.reads.push_back(msg);
         Ok(())
     }
     fn poll_read(&mut self) -> Option<interceptor::TaggedPacket> {
         self.reads.pop_front()
     }
-    fn handle_write(&mut self, msg: interceptor::TaggedPacket) -> shared::error::Result<()> {
+    fn handle_write(&mut self, msg: interceptor::TaggedPacket) -> interceptor::Result<()> {
         if let Some(priorities) = msg.message.custom::<interceptor::PacerPriorities>() {
             self.weights
                 .lock()

@@ -102,8 +102,8 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
+use crate::error::{Error, Result};
 use crypto::{HmacAlgorithm, RTCCryptoProvider, SecretVec, constant_time_eq};
-use shared::error::{Error, Result};
 use stun::attributes::*;
 use stun::error_code::*;
 use stun::fingerprint::FINGERPRINT;
@@ -870,7 +870,7 @@ impl Server {
         unix_time: SystemTime,
     ) -> Result<Self> {
         if !config.relay_ipv4 && !config.relay_ipv6 {
-            return Err(Error::Other("no relay address family is enabled".into()));
+            return Err(Error::NoRelayAddressFamilyEnabled);
         }
         let mut probe = Message::new();
         probe.write_header();
@@ -886,8 +886,7 @@ impl Server {
                     sha256: None,
                 },
                 UserSecret::Password(password) => {
-                    let password = std::str::from_utf8(password.as_ref())
-                        .map_err(|_| Error::Other("a password is not UTF-8".into()))?;
+                    let password = std::str::from_utf8(password.as_ref())?;
                     let md5 = SecretVec::new(long_term_key(
                         PASSWORD_ALGORITHM_MD5,
                         name,
@@ -915,10 +914,7 @@ impl Server {
         }
 
         let mut nonce_key = SecretVec::new(vec![0u8; 32]);
-        provider
-            .random()
-            .fill_secret(nonce_key.as_mut())
-            .map_err(|e| Error::Crypto(e.to_string()))?;
+        provider.random().fill_secret(nonce_key.as_mut())?;
 
         let known = [
             &STUN_ATTRIBUTES[..],

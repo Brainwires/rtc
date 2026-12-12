@@ -162,7 +162,7 @@ pub(crate) fn ice_agent_config(
         && (software.len() > stun::textattrs::MAX_TEXT_B
             || software.chars().count() >= stun::textattrs::MAX_TEXT_CHARS)
     {
-        return Err(Error::ErrAttributeSizeOverflow);
+        return Err(stun::Error::ErrAttributeSizeOverflow.into());
     }
 
     let network_types = if setting_engine.candidates.ice_network_types.is_empty() {
@@ -328,11 +328,7 @@ impl RTCPeerConnection {
         // reaches for a default behind the caller's back.
         let crypto_provider = match setting_engine.crypto_provider.clone() {
             Some(crypto_provider) => crypto_provider,
-            None => crypto::default_provider().map_err(|error| {
-                Error::Crypto(format!(
-                    "peer connection requires a crypto provider: {error}; configure one with SettingEngineBuilder::with_crypto_provider"
-                ))
-            })?,
+            None => crypto::default_provider()?,
         };
         // The `o=` line of every description this peer connection generates (RFC 9429 section
         // 5.2.1): its version the time the peer connection is built, on the wall clock the
@@ -4422,7 +4418,7 @@ impl RTCPeerConnection {
         if new_association {
             self.reallocate_turn_links_of_active_transport();
         }
-        applied
+        Ok(applied?)
     }
 
     /// The answer to the local offer arrived: its ICE restart is kept.
@@ -4785,9 +4781,7 @@ impl RTCPeerConnection {
                 .map(RTCIceCandidate::from)
                 .collect();
             if added.is_empty() {
-                return Err(Error::Other(
-                    "local candidate missing after registration".to_owned(),
-                ));
+                return Err(Error::LocalCandidateMissingAfterRegistration);
             }
             added
         } else {

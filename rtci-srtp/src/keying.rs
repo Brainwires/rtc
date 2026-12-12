@@ -4,7 +4,7 @@
 //!
 //! [RFC 3711]: https://www.rfc-editor.org/rfc/rfc3711
 
-use shared::error::{Error, Result};
+use crate::error::{Error, Result};
 
 /// The most SRTP packets one master key may protect (RFC 3711 section 9.2, RFC 7714
 /// section 10): 2^48.
@@ -37,9 +37,7 @@ impl KeyDerivationRate {
             return Ok(Self::ZERO);
         }
         if !rate.is_power_of_two() || rate > (1 << 24) {
-            return Err(Error::Other(format!(
-                "SRTP key derivation rate {rate} is not zero or a power of two up to 2^24"
-            )));
+            return Err(Error::InvalidKeyDerivationRate(rate));
         }
         Ok(Self(Some(rate.trailing_zeros() as u8)))
     }
@@ -94,7 +92,7 @@ pub struct KeyLifetime {
 /// # Errors
 ///
 /// For a lifetime outside those bounds.
-pub fn validate_key_lifetime(lifetime: KeyLifetime) -> shared::error::Result<()> {
+pub fn validate_key_lifetime(lifetime: KeyLifetime) -> crate::Result<()> {
     lifetime.validate()
 }
 
@@ -111,9 +109,7 @@ impl KeyLifetime {
             || self.srtp_packets > MAX_SRTP_PACKETS_PER_KEY
             || self.srtcp_packets > MAX_SRTCP_PACKETS_PER_KEY
         {
-            return Err(Error::Other(format!(
-                "SRTP key lifetime {self:?} is outside 1..=2^48 SRTP and 1..=2^31 SRTCP packets"
-            )));
+            return Err(Error::InvalidKeyLifetime(format!("{self:?}")));
         }
         Ok(())
     }

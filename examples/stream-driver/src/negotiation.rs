@@ -21,11 +21,11 @@
 //! candidates the impolite side drops with an ignored offer reach it again in the polite
 //! side's answer, which carries them.
 
+use rtci::Result;
 use rtci::peer_connection::RTCPeerConnection;
 use rtci::peer_connection::sdp::{RTCSdpType, RTCSessionDescription};
 use rtci::peer_connection::state::RTCSignalingState;
 use rtci::peer_connection::transport::RTCIceCandidateInit;
-use rtci::shared::error::Result;
 use std::time::Instant;
 
 /// The perfect negotiation state of one side (see the [module documentation](self)).

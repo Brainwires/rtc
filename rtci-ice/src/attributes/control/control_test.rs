@@ -1,5 +1,5 @@
 use super::*;
-use shared::error::Result;
+use crate::error::Result;
 
 #[test]
 fn test_controlled_get_from() -> Result<()> {

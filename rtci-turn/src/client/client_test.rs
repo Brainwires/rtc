@@ -347,7 +347,7 @@ fn test_turn_server_addr_or_err_returns_err_when_not_configured() -> Result<()> 
         result.is_err(),
         "turn_server_addr_or_err should return Err when not configured"
     );
-    assert_eq!(result.unwrap_err(), Error::ErrNilTurnSocket);
+    assert!(matches!(result.unwrap_err(), Error::ErrNilTurnSocket));
     client.close()
 }
 

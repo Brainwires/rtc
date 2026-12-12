@@ -79,14 +79,3 @@ pub enum Error {
     #[error("mDNS: invalid UTF-8: {0}")]
     Utf8(#[from] std::string::FromUtf8Error),
 }
-
-// Temporary PR 1->PR 2 bridge; removed when rtci::Error lands
-impl From<Error> for shared::error::Error {
-    fn from(err: Error) -> Self {
-        match err {
-            Error::ErrConnectionClosed => shared::error::Error::ErrConnectionClosed,
-            Error::Utf8(e) => shared::error::Error::Utf8(e),
-            other => shared::error::Error::Mdns(shared::error::StdError(Box::new(other))),
-        }
-    }
-}

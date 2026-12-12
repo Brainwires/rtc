@@ -8,11 +8,11 @@ use rtcp::header::{HEADER_LENGTH, SSRC_LENGTH};
 
 use super::{Cipher, Epochs, KeySource, PacketOptions, RtpHeaderMeta, crypto_error, new_aes_cm};
 use crate::cryptex::CryptexLayout;
+use crate::error::{Error, Result};
 use crate::header_extension::HeaderExtensionKeys;
 use crate::key_derivation::*;
 use crate::keying::KeyDerivationRate;
 use crate::protection_profile::*;
-use shared::error::{Error, Result};
 
 pub const CIPHER_AES_CM_HMAC_SHA1AUTH_TAG_LEN: usize = 10;
 
@@ -30,10 +30,10 @@ fn apply_keystream(
     data: &mut [u8],
 ) -> Result<()> {
     if data.len() > MAX_KEYSTREAM_LEN {
-        return Err(Error::Other(format!(
-            "{} octets to encrypt with one SRTP IV: AES-CM allows {MAX_KEYSTREAM_LEN}",
-            data.len()
-        )));
+        return Err(Error::KeystreamLengthExceeded {
+            actual: data.len(),
+            max: MAX_KEYSTREAM_LEN,
+        });
     }
     cipher.apply_keystream(counter, data).map_err(crypto_error)
 }
@@ -191,9 +191,7 @@ impl CipherAesCmHmacSha1 {
         provider: Option<Arc<dyn RTCCryptoProvider>>,
     ) -> Result<Self> {
         if !profile.is_aes_cm_or_null() {
-            return Err(Error::Other(String::from(
-                "no AES protection profile passed to CipherAesCmHmacSha1",
-            )));
+            return Err(Error::IncompatibleAesCmProfile);
         }
         let source = KeySource::new(profile.prf(), rate, master_key, master_salt, provider)?;
         // Everything here is per-context setup; a packet then costs only the keystream and the

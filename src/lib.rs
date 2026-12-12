@@ -879,6 +879,8 @@ pub use {
 };
 
 pub mod data_channel;
+/// Top-level error type and result alias for the `rtci` engine.
+pub mod error;
 pub mod frame;
 /// Entry points for stateful fuzz targets. Gated behind `cfg(fuzzing)`; not part of the
 /// supported API.
@@ -889,6 +891,8 @@ pub mod observability;
 pub mod peer_connection;
 pub mod rtp_transceiver;
 pub mod statistics;
+
+pub use error::{Error, Result};
 
 // The README's Rust examples are doctests: CI compiles them (they are `no_run`, they bind
 // sockets), so the README cannot drift from the API.

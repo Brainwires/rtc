@@ -6,6 +6,7 @@ mod ecn;
 pub(crate) mod identity;
 pub(crate) mod scheduler;
 
+use crate::error::Error;
 use crate::nack::{NackControl, older_than};
 use crate::report::receiver_stream::ReceiverStream;
 use crate::report::sender_stream::SenderStream;
@@ -46,7 +47,6 @@ use scheduler::{
     regular_decision, seconds_between, update_avg_rtcp_size,
 };
 use shared::TransportContext;
-use shared::error::Error;
 use shared::marshal::MarshalSize;
 use shared::time::{SystemInstant, near_leap_second};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};

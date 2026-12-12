@@ -145,8 +145,8 @@ use rtci::peer_connection::transport::{
     RTCIceTransportState, RTCTransportId,
 };
 use rtci::sansio::Protocol;
-use rtci::shared::error::{Error, IoError, Result};
 use rtci::shared::{EcnCodepoint, TaggedBytesMut, TransportContext, TransportProtocol};
+use rtci::{Error, Result};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io;
 use std::net::{IpAddr, SocketAddr};
@@ -2429,7 +2429,7 @@ fn names_socket(address: &str, port: u16, local: SocketAddr) -> bool {
 }
 
 fn io_error(e: io::Error) -> Error {
-    Error::Io(IoError(e))
+    Error::Io(e)
 }
 
 /// The host candidate of `local` for section `mid`.

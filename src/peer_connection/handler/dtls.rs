@@ -1,3 +1,4 @@
+use crate::error::{Error, Result};
 use crate::peer_connection::configuration::setting_engine::ReplayProtection;
 use crate::peer_connection::event::{
     DeferredSrtpKeys, RTCEventInternal, SrtpKeyMaterial, TaggedRTCEventInternal,
@@ -18,7 +19,6 @@ use dtls::extension::extension_use_srtp::SrtpProtectionProfile;
 use dtls::state::State;
 use log::{debug, warn};
 use shared::TransportContext;
-use shared::error::{Error, Result};
 use srtp::option::{srtcp_replay_protection, srtp_replay_protection};
 use srtp::protection_profile::ProtectionProfile;
 use std::collections::VecDeque;
@@ -622,9 +622,7 @@ impl<'a> DtlsHandler<'a> {
 
     /// The SHA-256 fingerprint of a DER certificate, as RFC 8122 writes one (lower case here).
     fn sha256_fingerprint(crypto: &dyn crypto::RTCCrypto, der: &[u8]) -> Result<String> {
-        let hash = crypto
-            .hash(crypto::HashAlgorithm::Sha256, der)
-            .map_err(|error| Error::Crypto(error.to_string()))?;
+        let hash = crypto.hash(crypto::HashAlgorithm::Sha256, der)?;
         const HEX: &[u8; 16] = b"0123456789abcdef";
         let mut out = String::with_capacity(hash.len().saturating_mul(3).saturating_sub(1));
         for (i, &b) in hash.iter().enumerate() {
@@ -1407,12 +1405,12 @@ mod tests {
             }
             if seq == REPAIRED + WINDOW - 1 {
                 let retransmission = repaired.as_ref().expect("protected above");
-                receiver.decrypt_rtp(retransmission).map_err(|e| {
-                    Error::Other(format!(
+                receiver.decrypt_rtp(retransmission).unwrap_or_else(|e| {
+                    panic!(
                         "a retransmission {} packets late was refused: {e}",
                         WINDOW - 1
-                    ))
-                })?;
+                    )
+                });
                 assert!(
                     receiver.decrypt_rtp(retransmission).is_err(),
                     "a replayed packet inside the window is refused"
@@ -2320,9 +2318,8 @@ mod tests {
     fn a_peer_without_use_srtp_fails_a_session_with_media() -> Result<()> {
         for role in [RTCDtlsRole::Server, RTCDtlsRole::Client] {
             let mut pair = HandlerAndPeer::new(role, vec![], true)?;
-            assert_eq!(
-                pair.run(),
-                Some(Error::ErrRequestedButNoSrtpExtension),
+            assert!(
+                matches!(pair.run(), Some(Error::ErrRequestedButNoSrtpExtension)),
                 "{role}"
             );
             assert_eq!(

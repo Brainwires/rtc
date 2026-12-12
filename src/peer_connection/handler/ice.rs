@@ -1,3 +1,4 @@
+use crate::error::{Error, Result};
 use crate::peer_connection::event::RTCPeerConnectionEvent;
 use crate::peer_connection::event::{RTCEventInternal, TaggedRTCEventInternal, queue_event};
 use crate::peer_connection::handler::previous_association_path::{
@@ -12,7 +13,6 @@ use crate::statistics::accumulator::{
 };
 use crate::statistics::stats::ice_candidate_pair::RTCStatsIceCandidatePairState;
 use log::{debug, trace};
-use shared::error::{Error, Result};
 use shared::{TransportContext, TransportMessage};
 use std::collections::VecDeque;
 use std::time::Instant;
@@ -807,7 +807,7 @@ impl<'a>
     }
 
     fn handle_timeout(&mut self, now: Instant) -> Result<()> {
-        self.ctx.ice_transport.agent.handle_timeout(now)
+        Ok(self.ctx.ice_transport.agent.handle_timeout(now)?)
     }
 
     fn poll_timeout(&mut self) -> Option<Instant> {
@@ -815,6 +815,6 @@ impl<'a>
     }
 
     fn close(&mut self) -> Result<()> {
-        self.ctx.ice_transport.agent.close()
+        Ok(self.ctx.ice_transport.agent.close()?)
     }
 }

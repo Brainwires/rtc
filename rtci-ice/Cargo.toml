@@ -33,6 +33,7 @@ serde.workspace = true
 url.workspace = true
 uuid.workspace = true
 bytes.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
 regex.workspace = true

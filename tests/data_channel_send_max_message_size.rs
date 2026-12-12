@@ -9,6 +9,7 @@
 
 use anyhow::Result;
 use bytes::BytesMut;
+use rtci::Error;
 use rtci::data_channel::RTCDataChannelInit;
 use rtci::peer_connection::configuration::RTCConfigurationBuilder;
 use rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder;
@@ -20,7 +21,6 @@ use rtci::peer_connection::transport::{
 };
 use rtci::peer_connection::{RTCPeerConnection, RTCPeerConnectionBuilder};
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
@@ -185,14 +185,14 @@ async fn send_larger_than_max_message_size_is_rejected() -> Result<()> {
             max_message_size = Some(max);
 
             let mut dc = offer.pc.data_channel(offer_dc).expect("channel is open");
-            assert_eq!(
+            assert!(matches!(
                 dc.send(Instant::now(), BytesMut::zeroed(max + 1)),
                 Err(Error::ErrOutboundPacketTooLarge)
-            );
-            assert_eq!(
+            ));
+            assert!(matches!(
                 dc.send_text(Instant::now(), "a".repeat(max + 1)),
                 Err(Error::ErrOutboundPacketTooLarge)
-            );
+            ));
             assert_eq!(
                 dc.outstanding_bytes(),
                 0,

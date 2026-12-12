@@ -85,7 +85,7 @@ fn assert_refused(offerer: &mut RTCPeerConnection, answer: String, what: &str) -
     assert!(
         matches!(
             refused,
-            Err(rtci::shared::error::Error::ErrAnswerDoesNotMatchOffer(ref reason))
+            Err(rtci::Error::ErrAnswerDoesNotMatchOffer(ref reason))
                 if reason.contains("made-up") && reason.contains("RFC 9429 section 5.11")
         ),
         "{what}: {refused:?}"

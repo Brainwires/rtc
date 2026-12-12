@@ -82,13 +82,13 @@ use crate::cc::estimator::EstimatorStats;
 use crate::cc::interceptor::{
     CongestionControlBuilder, CongestionControlHandle, CongestionControlInterceptor,
 };
+use crate::error::Error;
 use crate::gcc::estimator::{DEFAULT_INITIAL_BITRATE, Gcc};
 use crate::gcc::rate_control::ReceivedRateBound;
 use crate::stream_info::StreamInfo;
 use crate::{Interceptor, Packet, TaggedPacket, interceptor};
 use rtcp::transport_feedbacks::transport_layer_cc::TransportLayerCc;
 use sansio::Protocol;
-use shared::error::Error;
 use std::marker::PhantomData;
 use std::sync::{Arc, Mutex};
 
@@ -1148,7 +1148,7 @@ mod tests {
         type Rout = TaggedPacket;
         type Wout = TaggedPacket;
         type Eout = ();
-        type Error = shared::error::Error;
+        type Error = crate::Error;
         type Time = Instant;
 
         fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), Self::Error> {

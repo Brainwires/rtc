@@ -18,6 +18,7 @@
 /// 6. Test verifies webrtc received packets from all 3 simulcast layers
 use anyhow::Result;
 use bytes::BytesMut;
+use rtci::Error;
 use rtci::interceptor::Registry as RtcRegistry;
 use rtci::media_stream::MediaStreamTrack;
 use rtci::peer_connection::RTCPeerConnectionBuilder;
@@ -40,7 +41,6 @@ use rtci::rtp_transceiver::rtp_sender::{
     RTCRtpHeaderExtensionCapability,
 };
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::collections::HashMap;
 use std::sync::Arc;

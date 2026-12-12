@@ -275,13 +275,14 @@ impl AudioDuplex {
 
 /// Which device failed in [`AudioDuplex::pump`].
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum DuplexError {
     /// Failure while reading from the capture source.
     #[error("microphone: {0}")]
-    Source(MediaError),
+    Source(#[source] MediaError),
     /// Failure while writing to the playback sink.
     #[error("speakers: {0}")]
-    Sink(MediaError),
+    Sink(#[source] MediaError),
 }
 
 #[cfg(test)]

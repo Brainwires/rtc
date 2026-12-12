@@ -13,13 +13,13 @@ use std::time::Instant;
 
 use anyhow::Result;
 use dtls_sdp_common::{Peer, World, keep};
+use rtci::Error;
 use rtci::peer_connection::certificate::{CertificateParams, RTCCertificate};
 use rtci::peer_connection::configuration::RTCConfigurationBuilder;
 use rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder;
 use rtci::peer_connection::sdp::RTCSessionDescription;
 use rtci::rtp_transceiver::RTCRtpTransceiverInit;
 use rtci::rtp_transceiver::rtp_sender::RtpCodecKind;
-use rtci::shared::error::Error;
 
 /// The text with the `a=fingerprint` lines of m= section `index` replaced by a well-formed
 /// fingerprint of no certificate this test has.
@@ -128,13 +128,13 @@ fn with_the_hardening_bundled_sections_that_disagree_refuse_the_description() ->
         .pc
         .set_local_description(now, offer.clone())?;
     let munged = RTCSessionDescription::offer(other_fingerprint_in_section(&offer.sdp, 1))?;
-    assert_eq!(
+    assert!(matches!(
         world.peers[1]
             .pc
             .set_remote_description(now, munged)
             .unwrap_err(),
         Error::ErrSessionDescriptionConflictingFingerprints
-    );
+    ));
     // The same offer unchanged is applied.
     world.peers[1]
         .pc

@@ -6,6 +6,7 @@
 
 use std::time::Instant;
 
+use crate::error::{Error, Result};
 use crate::peer_connection::configuration::media_engine::MediaEngine;
 use crate::peer_connection::configuration::offer_answer_options::RTCOfferOptions;
 use crate::peer_connection::event::RTCPeerConnectionEvent;
@@ -15,7 +16,6 @@ use crate::peer_connection::state::RTCSignalingState;
 use crate::peer_connection::{RTCPeerConnection, RTCPeerConnectionBuilder};
 use crate::rtp_transceiver::rtp_sender::RtpCodecKind;
 use crate::rtp_transceiver::{RTCRtpTransceiverDirection, RTCRtpTransceiverInit};
-use shared::error::{Error, Result};
 
 const SESSION: &str = "v=0\r\n\
 o=- 4215775240449105457 2 IN IP4 127.0.0.1\r\n\

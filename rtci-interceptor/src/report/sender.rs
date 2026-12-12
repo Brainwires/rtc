@@ -2,12 +2,12 @@
 
 use super::sender_stream::SenderStream;
 use crate::Interceptor;
+use crate::error::Error;
 use crate::stream_info::StreamInfo;
 use crate::{AttributedPacket, Packet, TaggedPacket};
 use rtcp::header::PacketType;
 use sansio::Protocol;
 use shared::TransportContext;
-use shared::error::Error;
 use shared::time::SystemInstant;
 use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};

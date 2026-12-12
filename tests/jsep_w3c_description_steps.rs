@@ -7,6 +7,7 @@ mod jsep_common;
 use std::time::Instant;
 
 use jsep_common::{SESSION, TRANSPORT, TestResult, crlf, default_peer};
+use rtci::Error;
 use rtci::media_stream::MediaStreamTrack;
 use rtci::peer_connection::RTCPeerConnection;
 use rtci::peer_connection::configuration::media_engine::{
@@ -20,7 +21,6 @@ use rtci::rtp_transceiver::rtp_sender::{
     RTCRtpCodec, RTCRtpCodecParameters, RTCRtpCodingParameters, RTCRtpEncodingParameters,
     RtpCodecKind,
 };
-use rtci::shared::error::Error;
 use sansio::Protocol;
 
 /// W3C 4.4.1.6: applying a local description "set[s] the transceiver's [[Mid]] slot to
@@ -240,22 +240,26 @@ fn codec_preferences_match_capabilities_by_their_format_parameters() -> TestResu
             .expect("t")
             .set_codec_preferences(codecs)
     };
-    assert_eq!(
-        set(video, vec![codec(MIME_TYPE_VP9, 90000, 0, "")]),
-        Err(Error::InvalidModificationError),
+    assert!(
+        matches!(
+            set(video, vec![codec(MIME_TYPE_VP9, 90000, 0, "")]),
+            Err(Error::InvalidModificationError)
+        ),
         "an sdpFmtpLine on one side only"
     );
     set(video, vec![codec(MIME_TYPE_VP9, 90000, 0, "profile-id=0")])?;
     let opus = codec(MIME_TYPE_OPUS, 48000, 2, "minptime=10;useinbandfec=1");
-    assert_eq!(
-        set(
-            audio,
-            vec![
-                opus.clone(),
-                codec(MIME_TYPE_TELEPHONE_EVENT, 48000, 0, "0-16")
-            ]
+    assert!(
+        matches!(
+            set(
+                audio,
+                vec![
+                    opus.clone(),
+                    codec(MIME_TYPE_TELEPHONE_EVENT, 48000, 0, "0-16")
+                ]
+            ),
+            Err(Error::InvalidModificationError)
         ),
-        Err(Error::InvalidModificationError),
         "a line that is not key-value is compared by equality"
     );
     set(

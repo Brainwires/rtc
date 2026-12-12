@@ -26,6 +26,7 @@ use tokio::net::UdpSocket;
 use tokio::sync::{Mutex, mpsc::channel};
 use tokio::time::timeout;
 
+use rtci::Error;
 use rtci::interceptor::Registry as RtcRegistry;
 use rtci::peer_connection::RTCPeerConnectionBuilder;
 use rtci::peer_connection::configuration::RTCConfigurationBuilder;
@@ -40,7 +41,6 @@ use rtci::peer_connection::transport::{CandidateConfig, CandidateHostConfig, RTC
 use rtci::rtp_transceiver::rtp_sender::{
     RTCRtpCodec, RTCRtpCodecParameters, RTCRtpHeaderExtensionCapability, RtpCodecKind,
 };
-use rtci::shared::error::Error;
 
 use webrtc::api::APIBuilder;
 use webrtc::api::interceptor_registry::register_default_interceptors;

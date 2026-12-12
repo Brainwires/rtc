@@ -98,10 +98,3 @@ pub enum Error {
     #[error(transparent)]
     Marshal(#[from] MarshalError),
 }
-
-// Temporary PR 1->PR 2 bridge; removed when rtci::Error lands
-impl From<Error> for shared::error::Error {
-    fn from(err: Error) -> Self {
-        shared::error::Error::Rtcp(shared::error::StdError(Box::new(err)))
-    }
-}

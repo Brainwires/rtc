@@ -21,6 +21,7 @@ sctp.workspace = true
 
 bytes.workspace = true
 log.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
 env_logger.workspace = true

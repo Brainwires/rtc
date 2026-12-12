@@ -1051,10 +1051,10 @@ fn test_connection_bind_carries_the_sha256_credential_of_the_control_connection(
         },
         message: BytesMut::from(&success[..]),
     })?;
-    assert_eq!(
+    assert!(matches!(
         connection.poll_event(),
         Some(data_connection::DataConnectionEvent::Bound)
-    );
+    ));
     client.close()
 }
 

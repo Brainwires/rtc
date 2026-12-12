@@ -2273,9 +2273,7 @@ impl RTCPeerConnection {
                             debug!("TURN allocation on {} timed out", link.url);
                             refused.push((
                                 index,
-                                turn::client::RequestError::Failed(
-                                    shared::error::Error::ErrTimeout,
-                                ),
+                                turn::client::RequestError::Failed(turn::Error::ErrTimeout),
                             ));
                         }
                         turn::client::Event::AllocationLost(_, err) => {
@@ -2569,6 +2567,7 @@ impl RTCPeerConnection {
                 ..Default::default()
             }
             .new_candidate_relay()
+            .map_err(crate::Error::from)
             .and_then(|mut c| {
                 if let Some(tcp_type) = tcp_type {
                     c.set_tcp_type(tcp_type);
@@ -2644,7 +2643,7 @@ impl RTCPeerConnection {
         }
         match sent {
             Ok(()) => {}
-            Err(shared::error::Error::ErrNoPermission) => {
+            Err(turn::Error::ErrNoPermission) => {
                 let first = !link.held.contains_key(&peer.ip());
                 let held = link.held.entry(peer.ip()).or_default();
                 if held.len() < MAX_HELD_PER_PEER {

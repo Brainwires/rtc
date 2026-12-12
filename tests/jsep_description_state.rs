@@ -7,9 +7,9 @@ mod jsep_common;
 use std::time::Instant;
 
 use jsep_common::{TestResult, default_peer, video_track};
+use rtci::Error;
 use rtci::peer_connection::sdp::RTCSessionDescription;
 use rtci::peer_connection::state::RTCSignalingState;
-use rtci::shared::error::Error;
 use sansio::Protocol;
 
 #[test]

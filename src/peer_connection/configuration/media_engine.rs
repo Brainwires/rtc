@@ -436,6 +436,7 @@ mod media_engine_test;
 #[cfg(test)]
 mod multi_codec_test;
 
+use crate::error::{Error, Result};
 use crate::peer_connection::configuration::behaviour_profile::BehaviourProfile;
 use crate::peer_connection::sdp::{
     ATTR_KEY_SFRAME, ENCRYPT_URI, MediaDescriptionExt, SectionExtension,
@@ -462,7 +463,6 @@ use crate::rtp_transceiver::{
 };
 use sdp::MediaDescription;
 use sdp::description::session::SessionDescription;
-use shared::error::{Error, Result};
 use unicase::UniCase;
 
 /// H.264 video codec MIME type.

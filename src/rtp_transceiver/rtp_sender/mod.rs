@@ -88,7 +88,7 @@
 //! # use rtci::peer_connection::RTCPeerConnectionBuilder;
 //! # use rtci::rtp_transceiver::RTCRtpSenderId;
 //! # use rtp::packet::Packet;
-//! # use shared::error::Error;
+//! # use rtci::Error;
 //! # fn example(
 //! #     sender_id: RTCRtpSenderId,
 //! #     mut rtp_packet: Packet
@@ -188,6 +188,7 @@ pub(crate) mod rtp_receiver_parameters;
 pub(crate) mod rtp_send_parameters;
 pub(crate) mod set_parameter_options;
 
+use crate::error::{Error, Result};
 use crate::media_stream::MediaStreamId;
 use crate::media_stream::track::MediaStreamTrack;
 use crate::peer_connection::RTCPeerConnection;
@@ -197,7 +198,6 @@ use crate::rtp_transceiver::RTCRtpSenderId;
 use crate::rtp_transceiver::rtp_sender::rtp_codec::encoding_send_codec;
 use log::trace;
 use sansio::Protocol;
-use shared::error::{Error, Result};
 use std::time::Instant;
 
 pub(crate) use rtcp_parameters::negotiates_ccfb;

@@ -7,6 +7,7 @@
 use super::{
     add_candidates_to_media_descriptions, get_mid_value, is_rejected_media, is_rtp_profile,
 };
+use crate::error::Result;
 use crate::peer_connection::state::ice_gathering_state::RTCIceGatheringState;
 use crate::peer_connection::transport::dtls::fingerprint::RTCDtlsFingerprint;
 use crate::peer_connection::transport::ice::candidate::RTCIceCandidate;
@@ -18,7 +19,6 @@ use sdp::description::media::MediaDescription;
 use sdp::description::session::{ATTR_KEY_CONNECTION_SETUP, ATTR_KEY_GROUP, ATTR_KEY_MID};
 use sdp::description::session::{ATTR_KEY_RTCPMUX, SessionDescription};
 use sdp::util::ConnectionRole;
-use shared::error::Result;
 
 /// The encoding name of RFC 5109 (section 14.1: "The name used in this binding is "ulpfec"").
 const ULPFEC: &str = "ulpfec";

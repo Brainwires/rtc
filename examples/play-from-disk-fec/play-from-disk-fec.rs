@@ -19,6 +19,7 @@ use bytes::BytesMut;
 use clap::Parser;
 use env_logger::Target;
 use log::{error, trace};
+use rtci::Error;
 use rtci::interceptor::{
     FlexFec03SendBuilder, Interceptor, Packet, Registry, Slot, StreamInfo, TaggedPacket,
 };
@@ -45,7 +46,6 @@ use rtci::rtp_transceiver::rtp_sender::{
 };
 use rtci::rtp_transceiver::{RTCRtpSenderId, SSRC};
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::collections::VecDeque;
 use std::path::Path;
@@ -177,7 +177,7 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for DropFilter {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
     fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), Self::Error> {

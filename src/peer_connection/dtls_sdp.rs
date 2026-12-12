@@ -2,6 +2,7 @@
 //! top of `a=setup` and `a=fingerprint`: `a=tls-id` (RFC 8842 section 4) and `a=identity`
 //! (RFC 8827 section 5).
 
+use crate::error::{Error, Result};
 use crate::peer_connection::RTCPeerConnection;
 use crate::peer_connection::sdp::get_mid_value;
 use crate::peer_connection::sdp::{
@@ -10,7 +11,6 @@ use crate::peer_connection::sdp::{
 use crate::peer_connection::transport_layout::description_for;
 use sdp::description::common::Attribute;
 use sdp::description::session::{ATTR_KEY_IDENTITY, SessionDescription};
-use shared::error::{Error, Result};
 
 /// RFC 8827 section 5:
 ///

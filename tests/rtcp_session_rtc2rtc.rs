@@ -41,7 +41,6 @@ use rtci::rtp_transceiver::{
     RTCRtpTransceiverInit,
 };
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::time::SystemInstant;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::collections::VecDeque;
@@ -89,17 +88,17 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for TapInterceptor {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
-    fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), Error> {
+    fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), rtci::interceptor::Error> {
         self.read_queue.push_back(msg);
         Ok(())
     }
     fn poll_read(&mut self) -> Option<TaggedPacket> {
         self.read_queue.pop_front()
     }
-    fn handle_write(&mut self, msg: TaggedPacket) -> Result<(), Error> {
+    fn handle_write(&mut self, msg: TaggedPacket) -> Result<(), rtci::interceptor::Error> {
         match &msg.message.packet {
             Packet::Rtp(packet) => self
                 .tap
@@ -1105,10 +1104,10 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for DeliverExtendedReports {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
-    fn handle_read(&mut self, mut msg: TaggedPacket) -> Result<(), Error> {
+    fn handle_read(&mut self, mut msg: TaggedPacket) -> Result<(), rtci::interceptor::Error> {
         if let Packet::Rtcp(packets) = &msg.message.packet
             && packets.iter().any(|p| {
                 p.as_any()
@@ -1123,7 +1122,7 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for DeliverExtendedReports {
     fn poll_read(&mut self) -> Option<TaggedPacket> {
         self.read_queue.pop_front()
     }
-    fn handle_write(&mut self, msg: TaggedPacket) -> Result<(), Error> {
+    fn handle_write(&mut self, msg: TaggedPacket) -> Result<(), rtci::interceptor::Error> {
         self.write_queue.push_back(msg);
         Ok(())
     }
@@ -3107,17 +3106,17 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for Impersonator {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
-    fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), Error> {
+    fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), rtci::interceptor::Error> {
         self.read_queue.push_back(msg);
         Ok(())
     }
     fn poll_read(&mut self) -> Option<TaggedPacket> {
         self.read_queue.pop_front()
     }
-    fn handle_write(&mut self, mut msg: TaggedPacket) -> Result<(), Error> {
+    fn handle_write(&mut self, mut msg: TaggedPacket) -> Result<(), rtci::interceptor::Error> {
         let target = *self.target.lock().expect("target");
         if let (Some(target), Packet::Rtcp(packets)) = (target, &mut msg.message.packet) {
             for packet in packets.iter_mut() {

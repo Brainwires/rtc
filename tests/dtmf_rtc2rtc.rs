@@ -7,6 +7,7 @@
 
 use anyhow::Result;
 use bytes::Bytes;
+use rtci::Error;
 use rtci::interceptor::AudioRedundancy;
 use rtci::media_stream::MediaStreamTrack;
 use rtci::peer_connection::configuration::RTCConfigurationBuilder;
@@ -31,7 +32,6 @@ use rtci::rtp_transceiver::rtp_sender::{
 };
 use rtci::rtp_transceiver::{RTCRtpSenderId, RTCRtpTransceiverDirection, RTCRtpTransceiverId};
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::marshal::Unmarshal;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::net::SocketAddr;
@@ -271,7 +271,7 @@ impl Call {
         tones: &str,
         duration: Option<Duration>,
         gap: Option<Duration>,
-    ) -> rtci::shared::error::Result<()> {
+    ) -> rtci::Result<()> {
         let now = self.now;
         let mut sender = self.caller.pc.rtp_sender(self.sender).expect("sender");
         sender

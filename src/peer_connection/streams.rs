@@ -16,6 +16,7 @@
 //! application), as before.
 
 use super::RTCPeerConnection;
+use crate::error::{Error, Result};
 use crate::peer_connection::handler::transport_set::TransportId;
 use crate::peer_connection::transport::ice::candidate::RTCIceServerTransportProtocol;
 use bytes::BytesMut;
@@ -26,7 +27,6 @@ use ice::candidate::{
 use ice::network_type::NetworkType;
 use ice::tcp_type::TcpType;
 use log::{debug, trace};
-use shared::error::{Error, Result};
 use shared::stream::{
     Framing, ListenerId, StreamCommand, StreamConfig, StreamEvent, StreamId, StreamNotice,
     StreamOrigin, StreamState, StreamTable, StreamTransmit,
@@ -1129,6 +1129,7 @@ impl RTCPeerConnection {
         }
         .new_candidate_host();
         let value = candidate
+            .map_err(crate::Error::from)
             .and_then(|c| crate::peer_connection::transport::RTCIceCandidate::from(&c).to_json())
             .map(|init| {
                 init.candidate

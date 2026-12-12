@@ -106,9 +106,9 @@ impl DtmfState {
         tones: &str,
         duration: Duration,
         inter_tone_gap: Duration,
-    ) -> shared::error::Result<()> {
+    ) -> crate::Result<()> {
         if let Some(c) = tones.chars().find(|c| !recognized(*c)) {
-            return Err(shared::error::Error::ErrDtmfInvalidCharacter(c));
+            return Err(crate::Error::ErrDtmfInvalidCharacter(c));
         }
         self.tone_buffer = tones.to_ascii_uppercase();
         self.duration = duration.clamp(DTMF_MIN_DURATION, DTMF_MAX_DURATION);
@@ -332,7 +332,7 @@ impl RTCDTMFSender<'_> {
     /// # Errors
     ///
     /// `InvalidStateError` when DTMF cannot be sent ([`Self::can_insert_dtmf`]);
-    /// [`Error::ErrDtmfInvalidCharacter`](shared::error::Error::ErrDtmfInvalidCharacter)
+    /// [`Error::ErrDtmfInvalidCharacter`](crate::Error::ErrDtmfInvalidCharacter)
     /// (W3C `InvalidCharacterError`) for a character other than those.
     pub fn insert_dtmf(
         &mut self,
@@ -340,9 +340,9 @@ impl RTCDTMFSender<'_> {
         tones: &str,
         duration: Option<Duration>,
         inter_tone_gap: Option<Duration>,
-    ) -> shared::error::Result<()> {
+    ) -> crate::Result<()> {
         if !self.can_insert_dtmf() {
-            return Err(shared::error::Error::InvalidStateError);
+            return Err(crate::Error::InvalidStateError);
         }
         let sender = self.peer_connection.rtp_transceivers[self.id.0]
             .sender_mut()
@@ -426,7 +426,7 @@ impl crate::peer_connection::RTCPeerConnection {
 
     /// Runs every DTMF sender's playout up to `now`: sends the telephone-event packets that are
     /// due and announces the tone changes.
-    pub(crate) fn run_dtmf(&mut self, now: Instant) -> shared::error::Result<()> {
+    pub(crate) fn run_dtmf(&mut self, now: Instant) -> crate::Result<()> {
         for index in 0..self.rtp_transceivers.len() {
             let due = self.rtp_transceivers[index]
                 .sender()

@@ -71,7 +71,6 @@ use rtci::rtp::header::Header;
 use rtci::rtp_transceiver::rtp_sender::{RTCRtpEncodingParameters, RtpCodecKind};
 use rtci::rtp_transceiver::{RTCRtpSenderId, RTCRtpTransceiverDirection, RTCRtpTransceiverInit};
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::time::SystemInstant;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::collections::VecDeque;
@@ -92,17 +91,17 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for TapInterceptor {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
-    fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), Error> {
+    fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), rtci::interceptor::Error> {
         self.read_queue.push_back(msg);
         Ok(())
     }
     fn poll_read(&mut self) -> Option<TaggedPacket> {
         self.read_queue.pop_front()
     }
-    fn handle_write(&mut self, msg: TaggedPacket) -> Result<(), Error> {
+    fn handle_write(&mut self, msg: TaggedPacket) -> Result<(), rtci::interceptor::Error> {
         if let Packet::Rtcp(packets) = &msg.message.packet
             && !packets.is_empty()
         {

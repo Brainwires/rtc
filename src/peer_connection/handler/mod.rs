@@ -11,6 +11,7 @@ pub(crate) mod sdes_send_policy;
 pub(crate) mod srtp;
 pub(crate) mod transport_set;
 
+use crate::error::{Error, flatten_errs};
 use crate::peer_connection::RTCPeerConnection;
 use crate::peer_connection::event::{RTCEventInternal, TaggedRTCEvent};
 use crate::peer_connection::event::{
@@ -42,7 +43,6 @@ use crate::statistics::accumulator::RTCStatsAccumulator;
 use ::interceptor::Packet;
 use log::{debug, warn};
 use shared::TaggedBytesMut;
-use shared::error::{Error, flatten_errs};
 use std::collections::VecDeque;
 use std::time::Instant;
 
@@ -3729,7 +3729,7 @@ mod write_pass_tests {
     /// find nothing, not once per datagram (issue #121): twenty data channel messages written
     /// at once leave as several datagrams after two passes.
     #[test]
-    fn draining_writes_runs_the_write_pipeline_once_per_drain() -> shared::error::Result<()> {
+    fn draining_writes_runs_the_write_pipeline_once_per_drain() -> crate::Result<()> {
         let (mut offerer, mut answerer) = new_pair()?;
         let id = offerer.create_data_channel("passes", None)?.id();
         signal_pair(&mut offerer, &mut answerer)?;
@@ -3824,7 +3824,7 @@ mod write_pass_tests {
     /// anyway, hands nothing out; a message written is always due to be written; every
     /// message arrives.
     #[test]
-    fn passes_left_out_would_have_done_nothing() -> shared::error::Result<()> {
+    fn passes_left_out_would_have_done_nothing() -> crate::Result<()> {
         let (mut offerer, mut answerer) = new_pair()?;
         let id = offerer.create_data_channel("quiet", None)?.id();
         signal_pair(&mut offerer, &mut answerer)?;

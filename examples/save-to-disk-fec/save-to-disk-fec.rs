@@ -30,6 +30,7 @@ use bytes::BytesMut;
 use clap::Parser;
 use env_logger::Target;
 use log::{error, trace};
+use rtci::Error;
 use rtci::interceptor::{
     Attribute, FlexFec03ReceiveBuilder, Interceptor, Packet, Registry, Slot, StreamInfo,
     TaggedPacket,
@@ -56,7 +57,6 @@ use rtci::rtp_transceiver::RTCRtpTransceiverDirection;
 use rtci::rtp_transceiver::rtp_sender::{RTCRtpCodec, RTCRtpCodecParameters, RtpCodecKind};
 use rtci::rtp_transceiver::{RTCRtpTransceiverInit, SSRC};
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::collections::{HashMap, VecDeque};
 use std::fs::File;
@@ -162,7 +162,7 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for RecoveryCounter {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
     fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), Self::Error> {
@@ -530,7 +530,7 @@ async fn run(
                                 track
                                     .ssrcs()
                                     .next()
-                                    .ok_or(Error::ErrRTPReceiverForSSRCTrackStreamNotFound)?,
+                                    .ok_or(anyhow::anyhow!("no track stream found for SSRC"))?,
                             )
                             .ok_or(Error::ErrCodecNotFound)?;
                         println!(

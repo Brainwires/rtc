@@ -151,13 +151,13 @@ use interceptor::{
 };
 use std::time::Duration;
 
+use crate::error::{Error, Result};
 /// The chain registry these helpers take and return, and the positions they place interceptors at.
 ///
 /// Re-exported so the helpers and the type they operate on can be named from one path — every
 /// example here reaches for both, and the definitions live in `rtci-interceptor` because the chain
 /// does.
 pub use interceptor::{Registry, Slot};
-use shared::error::{Error, Result};
 
 /// Registers a standard set of interceptors for typical WebRTC usage.
 ///

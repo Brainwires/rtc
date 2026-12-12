@@ -3,6 +3,7 @@ use bytes::BytesMut;
 use clap::Parser;
 use env_logger::Target;
 use log::{debug, error, trace};
+use rtci::Error;
 use rtci::interceptor::Registry;
 use rtci::media_stream::MediaStreamTrack;
 use rtci::peer_connection::RTCPeerConnectionBuilder;
@@ -27,7 +28,6 @@ use rtci::rtp_transceiver::rtp_sender::{
     RTCRtpCodecParameters, RTCRtpCodingParameters, RTCRtpEncodingParameters,
 };
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::collections::HashMap;
 use std::fs::OpenOptions;
@@ -350,7 +350,7 @@ async fn run(
                         let rid = rtp_receiver
                             .track()
                             .rid(rtp_packet.header.ssrc)
-                            .ok_or(Error::ErrRTPReceiverForRIDTrackStreamNotFound)?
+                            .ok_or(anyhow::anyhow!("no track stream found for RID"))?
                             .to_owned();
                         (rid, incoming_codec)
                     };

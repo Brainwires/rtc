@@ -415,24 +415,3 @@ pub enum Error {
     #[error("utf8: {0}")]
     Utf8(#[from] std::string::FromUtf8Error),
 }
-
-// Temporary PR 1->PR 2 bridge; removed when rtci::Error lands
-impl From<Error> for shared::error::Error {
-    fn from(err: Error) -> Self {
-        match err {
-            Error::ErrConnClosed => shared::error::Error::ErrConnClosed,
-            Error::ErrInvalidCipherSuite => shared::error::Error::ErrInvalidCipherSuite,
-            Error::ErrNoAvailableCipherSuites => shared::error::Error::ErrNoAvailableCipherSuites,
-            Error::ErrNoMatchingCertificateFingerprint => {
-                shared::error::Error::ErrNoMatchingCertificateFingerprint
-            }
-            Error::ErrRequestedButNoSrtpExtension => {
-                shared::error::Error::ErrRequestedButNoSrtpExtension
-            }
-            Error::InvalidPEM(s) => shared::error::Error::InvalidPEM(s),
-            Error::Io(e) => shared::error::Error::Io(shared::error::IoError(e)),
-            Error::Utf8(e) => shared::error::Error::Utf8(e),
-            other => shared::error::Error::Dtls(shared::error::StdError(Box::new(other))),
-        }
-    }
-}

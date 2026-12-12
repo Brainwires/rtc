@@ -391,7 +391,7 @@ fn a_rid_outside_the_grammar_never_reaches_the_simulcast_answer_and_the_rejected
     );
     let refused = offerer.set_remote_description(now, RTCSessionDescription::answer(crlf(&named))?);
     assert!(
-        matches!(refused, Err(rtci::shared::error::Error::SdpInvalidValue(ref reason)) if reason.contains("a=simulcast")),
+        matches!(refused, Err(rtci::Error::SdpInvalidValue(ref reason)) if reason.contains("a=simulcast")),
         "an a=simulcast naming a-b refuses the answer: {refused:?}"
     );
     assert_eq!(

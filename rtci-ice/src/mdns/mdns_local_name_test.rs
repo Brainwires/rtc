@@ -6,8 +6,8 @@ use std::time::Instant;
 use super::*;
 use crate::agent::Agent;
 use crate::agent::agent_config::AgentConfig;
+use crate::error::Error;
 use crate::network_type::NetworkType;
-use shared::error::Error;
 
 fn provider() -> Arc<dyn crypto::RTCCryptoProvider> {
     crypto::default_provider().expect("a built-in crypto provider must be enabled for tests")
@@ -24,7 +24,10 @@ fn test_bare_local_is_not_a_host_name() {
             ..Default::default()
         });
         match Agent::new(Instant::now(), config, provider()) {
-            Err(err) => assert_eq!(err, Error::ErrInvalidMulticastDnshostName, "{invalid}"),
+            Err(err) => assert!(
+                matches!(err, Error::ErrInvalidMulticastDnshostName),
+                "{invalid}: {err}"
+            ),
             Ok(_) => panic!("{invalid}: expected ErrInvalidMulticastDnshostName"),
         }
     }

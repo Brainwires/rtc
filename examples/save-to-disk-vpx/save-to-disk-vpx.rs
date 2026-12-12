@@ -7,6 +7,7 @@ use bytes::BytesMut;
 use clap::Parser;
 use env_logger::Target;
 use log::{error, trace};
+use rtci::Error;
 use rtci::interceptor::Registry;
 use rtci::media::io::Writer;
 use rtci::media::io::ivf_reader::IVFFileHeader;
@@ -32,7 +33,6 @@ use rtci::rtp_transceiver::rtp_sender::RTCRtpCodecParameters;
 use rtci::rtp_transceiver::rtp_sender::{RTCRtpCodec, RtpCodecKind};
 use rtci::rtp_transceiver::{RTCRtpReceiverId, RTCRtpTransceiverInit};
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::{fs, fs::OpenOptions, io::Write as IoWrite, str::FromStr};
 use tokio::net::UdpSocket;
@@ -397,7 +397,7 @@ async fn run(
                                 track
                                     .ssrcs()
                                     .next()
-                                    .ok_or(Error::ErrRTPReceiverForSSRCTrackStreamNotFound)?,
+                                    .ok_or(anyhow::anyhow!("no track stream found for SSRC"))?,
                             )
                             .ok_or(Error::ErrCodecNotFound)?;
                         let mime_type = codec.mime_type.to_lowercase();
@@ -405,7 +405,9 @@ async fn run(
                         if mime_type == MIME_TYPE_OPUS.to_lowercase() {
                             println!(
                                 "Got Opus track, saving to disk as {} (48 kHz, 2 channels)",
-                                audio_file.as_ref().ok_or(Error::ErrFileNotOpened)?
+                                audio_file
+                                    .as_ref()
+                                    .ok_or(anyhow::anyhow!("file not opened"))?
                             );
                         } else if mime_type == MIME_TYPE_VP8.to_lowercase()
                             || mime_type == MIME_TYPE_VP9.to_lowercase()
@@ -413,7 +415,9 @@ async fn run(
                             println!(
                                 "Got {} track, saving to disk as {}",
                                 if is_vp9 { "VP9" } else { "VP8" },
-                                video_file.as_ref().ok_or(Error::ErrFileNotOpened)?
+                                video_file
+                                    .as_ref()
+                                    .ok_or(anyhow::anyhow!("file not opened"))?
                             );
                         }
                     }

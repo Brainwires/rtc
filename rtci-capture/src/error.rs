@@ -2,6 +2,7 @@
 
 /// What can go wrong with video frames, pixel conversion, cameras, and capture devices.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum MediaError {
     /// A capture or playback device failed or went away.
     #[error("device: {0}")]
@@ -19,6 +20,7 @@ pub enum MediaError {
 
 /// Errors from screen capture setup.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum CaptureError {
     /// Screen capture is not supported on this platform or the `screen` feature is disabled.
     #[error("screen capture is not supported on this platform or feature configuration")]

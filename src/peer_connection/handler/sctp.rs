@@ -1,3 +1,4 @@
+use crate::error::{Error, Result};
 use crate::peer_connection::event::{RTCEventInternal, TaggedRTCEventInternal};
 use crate::peer_connection::message::internal::{
     DTLSMessage, RTCMessageInternal, TaggedRTCMessageInternal,
@@ -13,7 +14,6 @@ use sctp::{
     DatagramEvent, EndpointEvent, Event, MessagePart, Payload, PayloadProtocolIdentifier,
     ReadyMessagePart, ReconfigEvent, ReliabilityType, Stream, StreamEvent, StreamId,
 };
-use shared::error::{Error, Result};
 use shared::marshal::Unmarshal;
 use shared::{TransportContext, TransportMessage};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -1265,13 +1265,11 @@ impl<'a> SctpHandler<'a> {
             .ok_or(Error::ErrSCTPNotEstablished)?;
 
         debug!("sctp endpoint initiates the association");
-        let (ch, mut conn) = sctp_endpoint
-            .connect(
-                now,
-                ClientConfig::from_arc(sctp_transport_config),
-                TransportContext::default().peer_addr,
-            )
-            .map_err(|e| Error::Other(e.to_string()))?;
+        let (ch, mut conn) = sctp_endpoint.connect(
+            now,
+            ClientConfig::from_arc(sctp_transport_config),
+            TransportContext::default().peer_addr,
+        )?;
         SctpTransport::size_association(&mut conn, sizes);
         transport.sctp_associations.insert(ch, Box::new(conn));
         transport.lost = false;
@@ -4003,7 +4001,12 @@ mod tests {
         let ack = handler.poll_write().expect("the ACK");
         let written = SctpHandler::new(&mut ctx, 0).handle_write(ack);
         assert!(
-            matches!(written, Ok(()) | Err(Error::ErrStreamNotExisted)),
+            matches!(
+                written,
+                Ok(())
+                    | Err(Error::ErrStreamNotExisted)
+                    | Err(Error::Sctp(sctp::Error::ErrStreamNotExisted))
+            ),
             "{written:?}"
         );
         let close = poll_only_close(&mut ctx, e.client_ch, PEER_STREAM);
@@ -6121,13 +6124,13 @@ mod tests {
         try_client_write(&mut a, now, ch, 4, PayloadProtocolIdentifier::Dcep, &open)
             .expect("a DATA_CHANNEL_OPEN over 16 KB is sent");
         let refused = try_client_write(&mut a, now, ch, 4, binary, &big);
-        assert_eq!(
+        assert!(matches!(
             refused,
             Err(Error::ErrMessageTooLargeWithoutInterleaving {
-                size: 16 * 1024 + 1,
-                limit: 16 * 1024,
+                size: 16385,
+                limit: 16384,
             })
-        );
+        ));
         let text = refused.unwrap_err().to_string();
         assert!(
             text.contains("16384")

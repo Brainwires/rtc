@@ -14,9 +14,9 @@
 
 use anyhow::Result;
 use bytes::BytesMut;
+use rtci::Error;
 use rtci::data_channel::{RTCDataChannelInit, RTCDataChannelState};
 use rtci::peer_connection::RTCPeerConnectionBuilder;
-use rtci::shared::error::Error;
 use std::time::Instant;
 
 #[test]
@@ -30,14 +30,18 @@ fn send_before_the_stream_exists_is_rejected() -> Result<()> {
         "a freshly created channel has no stream yet"
     );
 
-    assert_eq!(
-        dc.send(Instant::now(), BytesMut::from(&b"dropped"[..])),
-        Err(Error::ErrDataChannelNotOpen),
+    assert!(
+        matches!(
+            dc.send(Instant::now(), BytesMut::from(&b"dropped"[..])),
+            Err(Error::ErrDataChannelNotOpen)
+        ),
         "send must not claim success before the channel opens"
     );
-    assert_eq!(
-        dc.send_text(Instant::now(), "dropped"),
-        Err(Error::ErrDataChannelNotOpen),
+    assert!(
+        matches!(
+            dc.send_text(Instant::now(), "dropped"),
+            Err(Error::ErrDataChannelNotOpen)
+        ),
         "send_text must not claim success before the channel opens"
     );
 
@@ -75,9 +79,9 @@ fn send_on_a_closed_channel_reports_closed() -> Result<()> {
     dc.close()?;
 
     let mut dc = pc.data_channel(id).expect("handle survives close");
-    assert_ne!(
-        dc.send(Instant::now(), BytesMut::from(&b"dropped"[..])),
-        Ok(()),
+    assert!(
+        dc.send(Instant::now(), BytesMut::from(&b"dropped"[..]))
+            .is_err(),
         "send on a closed channel must fail"
     );
 

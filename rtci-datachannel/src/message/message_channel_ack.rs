@@ -1,5 +1,5 @@
 use super::*;
-use shared::error::Result;
+use crate::error::Result;
 
 /// The data-part of an data-channel ACK message without the message type.
 ///
@@ -22,7 +22,7 @@ impl MarshalSize for DataChannelAck {
 }
 
 impl Marshal for DataChannelAck {
-    type Error = shared::error::Error;
+    type Error = crate::Error;
 
     fn marshal_to(&self, _buf: &mut [u8]) -> Result<usize> {
         Ok(0)
@@ -30,7 +30,7 @@ impl Marshal for DataChannelAck {
 }
 
 impl Unmarshal for DataChannelAck {
-    type Error = shared::error::Error;
+    type Error = crate::Error;
 
     fn unmarshal<B>(_buf: &mut B) -> Result<Self>
     where

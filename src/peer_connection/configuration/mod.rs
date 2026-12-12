@@ -216,10 +216,10 @@
 //! * [RFC 8834 - WebRTC Transports](https://datatracker.ietf.org/doc/html/rfc8834)
 //! * [RFC 8445 - ICE](https://datatracker.ietf.org/doc/html/rfc8445)
 
+use crate::error::{Error, Result};
 use crate::peer_connection::certificate::RTCCertificate;
 pub use crate::peer_connection::transport::ice::server::RTCIceServer;
 use serde::{Deserialize, Serialize};
-use shared::error::{Error, Result};
 
 pub mod behaviour_profile;
 pub(crate) mod bundle_policy;

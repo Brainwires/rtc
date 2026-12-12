@@ -1100,7 +1100,7 @@ pub(crate) struct DeferredSrtpKeys {
 }
 
 impl DeferredSrtpKeys {
-    pub(crate) fn materialize(self) -> shared::error::Result<(Box<Context>, Box<Context>)> {
+    pub(crate) fn materialize(self) -> crate::Result<(Box<Context>, Box<Context>)> {
         let mut local_context = Context::new(
             &self.config.keys.local_master_key,
             &self.config.keys.local_master_salt,

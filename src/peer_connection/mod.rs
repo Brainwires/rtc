@@ -304,6 +304,7 @@ use crate::data_channel::parameters::DataChannelParameters;
 use crate::data_channel::registry::DataChannelRegistry;
 use crate::data_channel::state::RTCDataChannelState;
 use crate::data_channel::{RTCDataChannel, RTCDataChannelId, internal::RTCDataChannelInternal};
+use crate::error::{Error, Result};
 use crate::media_stream::track::MediaStreamTrack;
 use crate::peer_connection::configuration::media_engine::MediaEngine;
 use crate::peer_connection::configuration::setting_engine::SettingEngine;
@@ -380,7 +381,6 @@ use ::sdp::util::ConnectionRole;
 use ice::AgentConfig;
 use ice::candidate::{Candidate, unmarshal_candidate};
 use interceptor::{Interceptor, Registry};
-use shared::error::{Error, Result};
 use shared::util::math_rand_alpha;
 use std::time::Instant;
 
@@ -755,11 +755,7 @@ impl RTCPeerConnectionBuilder {
                 shared
             } else {
                 let mut custom = (*shared).clone();
-                let provider = crypto::default_provider().map_err(|error| {
-                    Error::Crypto(format!(
-                        "peer connection requires a crypto provider: {error}; configure one with SettingEngineBuilder::with_crypto_provider"
-                    ))
-                })?;
+                let provider = crypto::default_provider()?;
                 custom.crypto_provider = Some(provider);
                 std::sync::Arc::new(custom)
             }
@@ -768,11 +764,7 @@ impl RTCPeerConnectionBuilder {
                 Some(mut custom) => {
                     validate_setting_engine(&custom)?;
                     if custom.crypto_provider.is_none() {
-                        let provider = crypto::default_provider().map_err(|error| {
-                            Error::Crypto(format!(
-                                "peer connection requires a crypto provider: {error}; configure one with SettingEngineBuilder::with_crypto_provider"
-                            ))
-                        })?;
+                        let provider = crypto::default_provider()?;
                         custom.crypto_provider = Some(provider);
                     }
                     std::sync::Arc::new(custom)
@@ -814,11 +806,7 @@ fn default_setting_engine_arc() -> Result<std::sync::Arc<SettingEngine>> {
     if let Some(shared) = DEFAULT.get() {
         return Ok(std::sync::Arc::clone(shared));
     }
-    let provider = crypto::default_provider().map_err(|error| {
-        Error::Crypto(format!(
-            "peer connection requires a crypto provider: {error}; configure one with SettingEngineBuilder::with_crypto_provider"
-        ))
-    })?;
+    let provider = crypto::default_provider()?;
     let engine = SettingEngine {
         crypto_provider: Some(provider),
         ..SettingEngine::default()
@@ -1256,16 +1244,10 @@ impl RTCPeerConnection {
                 let mid = generate(self.greater_mid);
                 // A mid is a token (RFC 5888 section 4, RFC 8866 section 9) and new.
                 if !is_sdp_token(&mid) {
-                    return Err(Error::Other(format!(
-                        "the mid generator returned {mid:?}, which is not an SDP token \
-                         (RFC 5888 section 4)"
-                    )));
+                    return Err(Error::InvalidGeneratedMid(mid));
                 }
                 if !mids_in_use.insert(mid.clone()) {
-                    return Err(Error::Other(format!(
-                        "the mid generator returned {mid:?}, which the session already uses \
-                         (RFC 5888 section 4: a mid is unique within a session description)"
-                    )));
+                    return Err(Error::DuplicateGeneratedMid(mid));
                 }
                 if let Ok(numeric_mid) = mid.parse::<isize>() {
                     self.greater_mid = self.greater_mid.max(numeric_mid);
@@ -1281,8 +1263,9 @@ impl RTCPeerConnection {
                         self.greater_mid = next;
                         next
                     }
-                    None => lowest_unused_numeric_mid(&mids_in_use)
-                        .ok_or_else(|| Error::Other("no numeric mid is left unused".into()))?,
+                    None => {
+                        lowest_unused_numeric_mid(&mids_in_use).ok_or(Error::NoUnusedNumericMid)?
+                    }
                 }
                 .to_string();
                 mids_in_use.insert(mid.clone());
@@ -4810,9 +4793,10 @@ impl RTCPeerConnection {
             return Err(Error::InvalidStateError);
         }
         let (local, remote) = self.listed_candidate_pair(pair)?;
-        self.ice_transport_mut()
+        Ok(self
+            .ice_transport_mut()
             .agent
-            .select_candidate_pair(now, &local, &remote)
+            .select_candidate_pair(now, &local, &remote)?)
     }
 
     /// webrtc-extensions 7: answers the `OnIceCandidatePairNominate` proposal (with
@@ -4849,9 +4833,10 @@ impl RTCPeerConnection {
             return Err(Error::InvalidStateError);
         }
         let (local, remote) = self.listed_candidate_pair(pair)?;
-        self.ice_transport_mut()
+        Ok(self
+            .ice_transport_mut()
             .agent
-            .remove_candidate_pair(now, &local, &remote)
+            .remove_candidate_pair(now, &local, &remote)?)
     }
 
     fn listed_candidate_pair(
@@ -7734,18 +7719,18 @@ a=rtcp-mux\r\n";
         assert!(sdp.ends_with(&format!("a={line}\r\n")));
 
         // The usernameFragment must be its media section's.
-        assert_eq!(
+        assert!(matches!(
             pc.add_remote_candidate(candidate(line, Some("a1"), Some("BGKk"))),
             Err(Error::ErrIceCandidateUsernameFragmentMismatch)
-        );
-        assert_eq!(
+        ));
+        assert!(matches!(
             pc.add_remote_candidate(candidate("", None, Some("no such ufrag"))),
             Err(Error::ErrIceCandidateUsernameFragmentMismatch)
-        );
-        assert_eq!(
+        ));
+        assert!(matches!(
             pc.add_remote_candidate(candidate(line, Some("nope"), None)),
             Err(Error::ErrIceCandidateMediaSectionNotFound)
-        );
+        ));
 
         // End-of-candidates without a media section marks every one, once.
         pc.add_remote_candidate(candidate("", None, None)).unwrap();

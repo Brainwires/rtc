@@ -24,6 +24,7 @@ rand.workspace = true
 log.workspace = true
 interceptor-derive.workspace = true
 bytes.workspace = true
+thiserror.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 criterion.workspace = true

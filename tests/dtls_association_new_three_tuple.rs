@@ -25,6 +25,7 @@ mod dtls_sdp_common;
 
 use anyhow::Result;
 use dtls_sdp_common::{Peer, World};
+use rtci::Error;
 use rtci::peer_connection::RTCPeerConnection;
 use rtci::peer_connection::configuration::setting_engine::{SettingEngine, SettingEngineBuilder};
 use rtci::peer_connection::configuration::{RTCConfigurationBuilder, RTCIceServer};
@@ -34,7 +35,6 @@ use rtci::peer_connection::event::{
 use rtci::peer_connection::state::RTCIceGatheringState;
 use rtci::peer_connection::transport::RTCIceCandidateInit;
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use rtci::stun::message::{BINDING_REQUEST, BINDING_SUCCESS, Message, Setter};
 use rtci::stun::xoraddr::XorMappedAddress;

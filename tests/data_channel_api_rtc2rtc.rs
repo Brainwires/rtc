@@ -8,12 +8,12 @@ mod dc_common;
 use anyhow::Result;
 use bytes::BytesMut;
 use dc_common::Pair;
+use rtci::Error;
 use rtci::data_channel::{RTCDataChannelInit, RTCDataChannelState};
 use rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder;
 use rtci::peer_connection::event::RTCDataChannelEvent;
 use rtci::peer_connection::rtc_error::RTCErrorDetailType;
 use rtci::peer_connection::transport::{RTCDtlsRole, RTCSctpTransportState};
-use rtci::shared::error::Error;
 use rtci::statistics::StatsSelector;
 use std::time::Duration;
 

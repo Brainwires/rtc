@@ -3,6 +3,7 @@
 //! sender, receiver and transceiver objects (webrtc-pc sections 5.1 to 5.4).
 
 use super::RTCPeerConnection;
+use crate::error::{Error, Result};
 use crate::media_stream::track::MediaStreamTrack;
 use crate::peer_connection::event::{RTCPeerConnectionEvent, RTCTrackEvent};
 use crate::peer_connection::state::peer_connection_state::RTCPeerConnectionState;
@@ -10,7 +11,6 @@ use crate::rtp_transceiver::direction::RTCRtpTransceiverDirection;
 use crate::rtp_transceiver::rtp_sender::rtp_encoding_parameters::RTCRtpEncodingParameters;
 use crate::rtp_transceiver::rtp_sender::{RTCRtpCodecParameters, RtpCodecKind};
 use crate::rtp_transceiver::{RTCRtpSenderId, RTCRtpTransceiverId};
-use shared::error::{Error, Result};
 
 impl RTCPeerConnection {
     /// W3C `[[IsClosed]]`.

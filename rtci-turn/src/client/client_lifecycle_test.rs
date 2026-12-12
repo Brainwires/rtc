@@ -91,10 +91,10 @@ fn test_a_437_to_a_refresh_ends_the_allocation() -> Result<()> {
         }
         other => panic!("expected AllocationLost, got {other:?}"),
     }
-    assert_eq!(
+    assert!(matches!(
         client.relay(relayed).err(),
         Some(Error::ErrStreamNotExisted)
-    );
+    ));
     let (requests, _) = drive_until(&server, &mut client, at + Duration::from_secs(3600))?;
     assert!(
         requests.is_empty(),
@@ -113,9 +113,11 @@ fn test_a_lost_release_does_not_revive_the_allocation() -> Result<()> {
     let relayed = server.allocate(&mut client, now)?;
 
     client.relay(relayed)?.close(now)?;
-    assert_eq!(
-        client.relay(relayed)?.send_to(now, b"x", peer()).err(),
-        Some(Error::ErrConnClosed),
+    assert!(
+        matches!(
+            client.relay(relayed)?.send_to(now, b"x", peer()).err(),
+            Some(Error::ErrConnClosed)
+        ),
         "nothing is sent through an allocation that was released"
     );
     let (requests, events) = drive_until(&server, &mut client, now + Duration::from_secs(3600))?;
@@ -194,9 +196,11 @@ fn test_a_permission_whose_refresh_is_refused_ends() -> Result<()> {
     let at = now + Duration::from_secs(120);
     server.reject(&mut client, at, refresh, CODE_FORBIDDEN)?;
 
-    assert_eq!(
-        client.relay(relayed)?.send_to(at, b"x", peer()).err(),
-        Some(Error::ErrNoPermission),
+    assert!(
+        matches!(
+            client.relay(relayed)?.send_to(at, b"x", peer()).err(),
+            Some(Error::ErrNoPermission)
+        ),
         "the client still sends to a peer whose permission the server refused to refresh"
     );
     match client.poll_event() {
@@ -243,9 +247,11 @@ fn test_a_permission_that_is_not_refreshed_expires() -> Result<()> {
     assert!(client.relay(relayed).is_ok(), "the allocation is alive");
     let just_before = now + Duration::from_secs(299);
     client.relay(relayed)?.send_to(just_before, b"x", peer())?;
-    assert_eq!(
-        client.relay(relayed)?.send_to(end, b"x", peer()).err(),
-        Some(Error::ErrNoPermission),
+    assert!(
+        matches!(
+            client.relay(relayed)?.send_to(end, b"x", peer()).err(),
+            Some(Error::ErrNoPermission)
+        ),
         "the client still sends on a permission that lapsed {:?} ago",
         end.saturating_duration_since(now + Duration::from_secs(300))
     );
@@ -649,10 +655,10 @@ fn test_a_refused_refresh_batch_ends_only_the_refused_permission() -> Result<()>
     // 300 s after the first grant the good permission lives on its refresh.
     let later = now + Duration::from_secs(310);
     client.relay(relayed)?.send_to(later, b"x", good)?;
-    assert_eq!(
+    assert!(matches!(
         client.relay(relayed)?.send_to(later, b"x", bad).err(),
         Some(Error::ErrNoPermission)
-    );
+    ));
     client.close()
 }
 

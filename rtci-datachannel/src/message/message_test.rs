@@ -1,7 +1,7 @@
 use bytes::{Bytes, BytesMut};
 
 use super::*;
-use shared::error::Result;
+use crate::error::Result;
 
 #[test]
 fn test_message_unmarshal_open_success() {

@@ -93,22 +93,22 @@ impl sansio::Protocol<TaggedPacket, TaggedPacket, ()> for Recorder {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = Error;
+    type Error = interceptor::Error;
     type Time = Instant;
 
-    fn handle_read(&mut self, _msg: TaggedPacket) -> Result<()> {
+    fn handle_read(&mut self, _msg: TaggedPacket) -> interceptor::Result<()> {
         Ok(())
     }
     fn poll_read(&mut self) -> Option<Self::Rout> {
         None
     }
-    fn handle_write(&mut self, _msg: TaggedPacket) -> Result<()> {
+    fn handle_write(&mut self, _msg: TaggedPacket) -> interceptor::Result<()> {
         Ok(())
     }
     fn poll_write(&mut self) -> Option<Self::Wout> {
         None
     }
-    fn handle_timeout(&mut self, _now: Instant) -> Result<()> {
+    fn handle_timeout(&mut self, _now: Instant) -> interceptor::Result<()> {
         Ok(())
     }
     fn poll_timeout(&mut self) -> Option<Instant> {

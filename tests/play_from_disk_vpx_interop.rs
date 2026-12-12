@@ -17,6 +17,7 @@ use tokio::sync::{
 };
 use tokio::time::timeout;
 
+use rtci::Error;
 use rtci::interceptor::Registry as RtcRegistry;
 use rtci::media::io::ivf_reader::IVFReader;
 use rtci::media::io::ogg_reader::OggReader;
@@ -40,7 +41,6 @@ use rtci::rtp_transceiver::rtp_sender::{
     RTCRtpCodecParameters, RTCRtpCodingParameters, RTCRtpEncodingParameters,
 };
 use rtci::rtp_transceiver::{RTCRtpSenderId, SSRC};
-use rtci::shared::error::Error;
 
 use webrtc::api::APIBuilder;
 use webrtc::api::interceptor_registry::register_default_interceptors;

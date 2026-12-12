@@ -5,6 +5,7 @@ use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use bytes::BytesMut;
+use rtci::Error;
 use rtci::data_channel::{RTCDataChannelInit, RTCDataChannelMessage};
 use rtci::ice::candidate::candidate_host::CandidateHostConfig;
 use rtci::ice::candidate::{Candidate, CandidateConfig};
@@ -27,7 +28,6 @@ use rtci::rtp_transceiver::rtp_sender::{
     RTCPFeedback, RTCRtpCodec, RTCRtpCodecParameters, RTCRtpHeaderExtensionParameters, RtpCodecKind,
 };
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{EcnCodepoint, TaggedBytesMut, TransportContext, TransportProtocol};
 use rtci::statistics::StatsSelector;
 use rtci::statistics::report::RTCStatsReportEntry;
@@ -877,43 +877,43 @@ fn direct_api_mutual_exclusion_and_validation() -> TestResult {
 
     let mut direct_pc = RTCPeerConnectionBuilder::new().build(now)?;
     direct_pc.direct_api().end_of_remote_candidates()?;
-    assert_eq!(
+    assert!(matches!(
         direct_pc.create_offer(None).unwrap_err(),
         Error::InvalidStateError
-    );
-    assert_eq!(
+    ));
+    assert!(matches!(
         direct_pc.create_answer(None).unwrap_err(),
         Error::InvalidStateError
-    );
-    assert_eq!(
+    ));
+    assert!(matches!(
         direct_pc
             .set_local_description(now, valid_offer.clone())
             .unwrap_err(),
         Error::InvalidStateError
-    );
-    assert_eq!(
+    ));
+    assert!(matches!(
         direct_pc
             .set_remote_description(now, valid_offer)
             .unwrap_err(),
         Error::InvalidStateError
-    );
+    ));
 
     // 2. JSEP -> DirectApi rejected with InvalidStateError.
     let mut jsep_pc = RTCPeerConnectionBuilder::new().build(now)?;
     jsep_pc.create_data_channel("dc", None)?;
     let offer = jsep_pc.create_offer(None)?;
     jsep_pc.set_local_description(now, offer)?;
-    assert_eq!(
+    assert!(matches!(
         jsep_pc.direct_api().end_of_remote_candidates().unwrap_err(),
         Error::InvalidStateError
-    );
-    assert_eq!(
+    ));
+    assert!(matches!(
         jsep_pc
             .direct_api()
             .enable_sctp(now, RTCSctpCapabilities::default(), 5000, 5000)
             .unwrap_err(),
         Error::InvalidStateError
-    );
+    ));
 
     // 3. Invalid DirectSendStream / DirectReceiveStream validation.
     let mut val_pc = RTCPeerConnectionBuilder::new().build(now)?;
@@ -939,13 +939,13 @@ fn direct_api_mutual_exclusion_and_validation() -> TestResult {
 
     // 4. Closed PeerConnection returns ErrConnectionClosed.
     val_pc.close()?;
-    assert_eq!(
+    assert!(matches!(
         val_pc.direct_api().local_ice_credentials().unwrap_err(),
         Error::ErrConnectionClosed
-    );
-    assert_eq!(
+    ));
+    assert!(matches!(
         val_pc.direct_api().local_dtls_fingerprints().unwrap_err(),
         Error::ErrConnectionClosed
-    );
+    ));
     Ok(())
 }

@@ -62,12 +62,12 @@
 //! count and repair the RED packets that arrived, and wire-ward of the NACK generator
 //! (10_600), which then does not ask for a packet RED recovered.
 
+use crate::error::Error;
 use crate::stream_info::StreamInfo;
 use crate::{Interceptor, Packet, TaggedPacket};
 use bytes::Bytes;
 use rtp::codec::red::{RedDecoder, RedEncoder, RedPacket, parse_red_fmtp};
 use sansio::Protocol;
-use shared::error::Error;
 use std::collections::{BTreeMap, VecDeque};
 use std::time::Instant;
 

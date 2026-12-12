@@ -1,5 +1,5 @@
 use super::*;
-use shared::error::{Error, Result};
+use crate::error::{Error, Result};
 
 // The first byte in a `Message` that specifies its type:
 pub(crate) const MESSAGE_TYPE_THRESHOLD: u8 = 0x00; // reuse 0x00 for internal usage
@@ -29,7 +29,7 @@ impl MarshalSize for MessageType {
 }
 
 impl Marshal for MessageType {
-    type Error = shared::error::Error;
+    type Error = crate::Error;
 
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         let b = match self {
@@ -46,7 +46,7 @@ impl Marshal for MessageType {
 }
 
 impl Unmarshal for MessageType {
-    type Error = shared::error::Error;
+    type Error = crate::Error;
 
     fn unmarshal<B>(buf: &mut B) -> Result<Self>
     where

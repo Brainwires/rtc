@@ -843,7 +843,7 @@ impl MediaStreamTrack {
     ///
     /// # Errors
     ///
-    /// [`Error::OverconstrainedError`](shared::error::Error::OverconstrainedError), naming
+    /// [`Error::OverconstrainedError`](crate::Error::OverconstrainedError), naming
     /// the property, when the track is a remote one (a receiver's) and the constraints name
     /// `width`, `height`, `frameRate` or `aspectRatio` (webrtc-pc 9.3.1: applyConstraints
     /// "MUST always reject with OverconstrainedError on remote tracks" for them). The
@@ -851,15 +851,13 @@ impl MediaStreamTrack {
     pub fn apply_constraints(
         &mut self,
         constraints: Option<MediaTrackConstraints>,
-    ) -> shared::error::Result<()> {
+    ) -> crate::Result<()> {
         if self.remote
             && let Some(property) = constraints
                 .as_ref()
                 .and_then(MediaTrackConstraints::remote_video_property)
         {
-            return Err(shared::error::Error::OverconstrainedError(
-                property.to_owned(),
-            ));
+            return Err(crate::Error::OverconstrainedError(property.to_owned()));
         }
         if self.ready_state == MediaStreamTrackState::Ended {
             return Ok(());

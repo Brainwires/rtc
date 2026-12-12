@@ -3,12 +3,12 @@
 use super::{flow_ssrcs, stream_supports_twcc};
 use crate::Interceptor;
 use crate::cc::feedback::{CongestionFeedbackFormat, negotiated_congestion_feedback};
+use crate::error::Error;
 use crate::stream_info::StreamInfo;
 use crate::{Attribute, AttributedPacket, Packet, TaggedPacket};
 use rtcp::transport_feedbacks::transport_layer_cc::TransportLayerCc;
 use sansio::Protocol;
 use shared::TransportContext;
-use shared::error::Error;
 use shared::marshal::MarshalSize;
 use std::collections::VecDeque;
 use std::collections::{BTreeMap, BTreeSet};

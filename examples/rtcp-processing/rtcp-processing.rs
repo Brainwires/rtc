@@ -22,6 +22,7 @@ use bytes::BytesMut;
 use clap::Parser;
 use env_logger::Target;
 use log::{error, trace};
+use rtci::Error;
 use rtci::interceptor::{Attribute, Interceptor, Packet, Registry, Slot, StreamInfo, TaggedPacket};
 use rtci::peer_connection::RTCPeerConnectionBuilder;
 use rtci::peer_connection::configuration::RTCConfigurationBuilder;
@@ -39,7 +40,6 @@ use rtci::peer_connection::transport::{CandidateConfig, CandidateHostConfig, RTC
 use rtci::rtp_transceiver::rtp_sender::RtpCodecKind;
 use rtci::rtp_transceiver::rtp_sender::{RTCRtpCodec, RTCRtpCodecParameters};
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::collections::{HashMap, VecDeque};
 use std::fs::OpenOptions;
@@ -68,7 +68,7 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for DeliverRtcp {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
     fn handle_read(&mut self, mut msg: TaggedPacket) -> Result<(), Self::Error> {
@@ -323,7 +323,7 @@ async fn run(input_sdp_file: String) -> Result<()> {
                         let ssrc = track
                             .ssrcs()
                             .next()
-                            .ok_or(Error::ErrRTPReceiverForSSRCTrackStreamNotFound)?;
+                            .ok_or(anyhow::anyhow!("no track stream found for SSRC"))?;
 
                         let codec = track.codec(ssrc).ok_or(Error::ErrCodecNotFound)?;
 

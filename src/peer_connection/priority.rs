@@ -433,7 +433,7 @@ impl crate::peer_connection::RTCPeerConnection {
     /// Writes the encodings' priorities to the pacer ([`pacer_priorities`]), and the codepoints
     /// their packets are marked with to the congestion controller
     /// ([`Self::flow_codepoints`]).
-    pub(crate) fn write_pacer_priorities(&mut self) -> shared::error::Result<()> {
+    pub(crate) fn write_pacer_priorities(&mut self) -> crate::Result<()> {
         let weights = pacer_priorities(&self.rtp_transceivers);
         let now = self.pipeline_context.now;
         self.interceptor
@@ -443,11 +443,12 @@ impl crate::peer_connection::RTCPeerConnection {
 
     /// Writes the codepoints of the streams sent ([`Self::flow_codepoints`]) to the congestion
     /// controller (`interceptor::FlowCodepoints`).
-    pub(crate) fn write_flow_codepoints(&mut self) -> shared::error::Result<()> {
+    pub(crate) fn write_flow_codepoints(&mut self) -> crate::Result<()> {
         let codepoints = self.flow_codepoints();
         let now = self.pipeline_context.now;
-        self.interceptor
-            .handle_write(interceptor::FlowCodepoints::new(codepoints).into_packet(now))
+        Ok(self
+            .interceptor
+            .handle_write(interceptor::FlowCodepoints::new(codepoints).into_packet(now))?)
     }
 
     /// The DSCP each stream the connection sends is marked with, by SSRC: each encoding's

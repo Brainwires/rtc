@@ -65,6 +65,7 @@
 //! What it saves is one signature and one verification per other transport. That is why it
 //! is an opt-in and not the default.
 
+use crate::error::Result;
 use crate::peer_connection::transport::dtls::fingerprint::RTCDtlsFingerprint;
 use crate::peer_connection::transport::dtls::role::RTCDtlsRole;
 use crate::peer_connection::transport::dtls::same_fingerprints;
@@ -72,7 +73,6 @@ use crypto::RTCCryptoProvider;
 use dtls::session::{
     Dtls12Session, MemorySessionStore, SessionStore, SessionTicketIssuer, Tls13Session,
 };
-use shared::error::Result;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};

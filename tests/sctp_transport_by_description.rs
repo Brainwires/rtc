@@ -173,10 +173,7 @@ fn create_data_channel_without_an_available_id_is_refused_and_leaves_nothing() -
 
     let refused = a.create_data_channel("late", None).map(|dc| dc.id());
     assert!(
-        matches!(
-            refused,
-            Err(rtci::shared::error::Error::ErrMaxDataChannelID)
-        ),
+        matches!(refused, Err(rtci::Error::ErrMaxDataChannelID)),
         "{refused:?}"
     );
     assert_eq!(a.data_channel_ids().len(), before, "nothing was added");

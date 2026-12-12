@@ -3,7 +3,6 @@ use clap::Parser;
 use log::trace;
 use rtci_turn::client::*;
 use sansio::Protocol;
-use shared::error::{Error, Result};
 use shared::{TransportContext, TransportMessage, TransportProtocol};
 use std::io::{ErrorKind, Write};
 use std::net::UdpSocket;
@@ -45,7 +44,7 @@ struct Cli {
     log_level: String,
 }
 
-fn main() -> Result<()> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
     if cli.debug {
         let log_level = log::LevelFilter::from_str(&cli.log_level).unwrap();
@@ -97,7 +96,7 @@ fn main() -> Result<()> {
     };
 
     // An application selects the crypto provider; library code never resolves a default.
-    let provider = crypto::default_provider().map_err(|e| Error::Other(e.to_string()))?;
+    let provider = crypto::default_provider()?;
     let mut client = Client::new(cfg, provider)?;
 
     // Allocate a relay socket on the TURN server.
@@ -141,11 +140,11 @@ fn main() -> Result<()> {
 
         while let Some(event) = client.poll_event() {
             match event {
-                Event::TransactionTimeout(_) => return Err(Error::ErrTimeout),
+                Event::TransactionTimeout(_) => return Err(rtci_turn::Error::ErrTimeout.into()),
                 Event::BindingResponse(_, reflexive_addr) => {
                     println!("reflexive address {}", reflexive_addr);
                 }
-                Event::BindingError(_, err) => return Err(err),
+                Event::BindingError(_, err) => return Err(err.into()),
                 Event::AllocateResponse(tid, addr) => {
                     println!("relayed address {}", addr);
                     if relayed_addr.is_none() {
@@ -221,7 +220,8 @@ fn main() -> Result<()> {
         client.handle_timeout(Instant::now())?;
     }
 
-    client.close()
+    client.close()?;
+    Ok(())
 }
 
 fn read_socket_input(socket: &UdpSocket, buf: &mut [u8]) -> Option<TransportMessage<BytesMut>> {

@@ -62,11 +62,11 @@
 //! timestamp by the frame metadata's `spatial_index` (the Dependency Descriptor's), lowest
 //! first, and passes them to [`join_layer_frames`] for the access unit its decoder takes.
 
+use crate::error::{Error, Result};
 use crate::sframe::{CipherSuite, ErrorKind, SFrameContext};
 use bytes::{Bytes, BytesMut};
 use rtp::codec::dependency_descriptor::FrameDependencyTemplate;
 use rtp::codec::svc::ScalabilityMode;
-use shared::error::{Error, Result};
 
 /// `SFrameType`: how a sender's SFrame ciphertext is carried (draft-ietf-avtcore-rtp-sframe:
 /// one SFrame per media frame, or one per RTP packet).
@@ -101,7 +101,7 @@ pub struct RTCSFrameTransformError {
 }
 
 fn sframe_error(error: crate::sframe::Error) -> Error {
-    Error::Other(format!("sframe: {error}"))
+    Error::SFrame(error)
 }
 
 /// A codec whose access units hold several spatial layers, each a frame of its own.

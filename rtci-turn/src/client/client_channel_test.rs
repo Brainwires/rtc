@@ -390,12 +390,14 @@ fn test_a_channel_bind_success_refreshes_the_permission() -> Result<()> {
     let later = now + Duration::from_secs(450);
     client.relay(relayed)?.send_to(later, b"x", peer())?;
     let much_later = now + Duration::from_secs(501);
-    assert_eq!(
-        client
-            .relay(relayed)?
-            .send_to(much_later, b"x", peer())
-            .err(),
-        Some(Error::ErrNoPermission),
+    assert!(
+        matches!(
+            client
+                .relay(relayed)?
+                .send_to(much_later, b"x", peer())
+                .err(),
+            Some(Error::ErrNoPermission)
+        ),
         "300 s after the bind, with nothing refreshed since"
     );
     client.close()

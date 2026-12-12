@@ -7,10 +7,10 @@
 //! correct one.
 
 use super::{get_mid_value, is_rejected_media};
+use crate::error::{Error, Result};
 use crate::rtp_transceiver::direction::RTCRtpTransceiverDirection;
 use sdp::description::media::MediaDescription;
 use sdp::description::session::{ATTR_KEY_GROUP, SessionDescription};
-use shared::error::{Error, Result};
 use std::collections::HashSet;
 
 const ATTR_KEY_RTCP_FB: &str = "rtcp-fb";

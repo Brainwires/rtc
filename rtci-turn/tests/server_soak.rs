@@ -1301,7 +1301,7 @@ fn loopback_rfc6062_tcp_relay_round_trip() {
                 .unwrap();
             }
             while let Some(ev) = dc.poll_event() {
-                if ev == DataConnectionEvent::Bound && !sent_app_payload {
+                if matches!(ev, DataConnectionEvent::Bound) && !sent_app_payload {
                     dc.send(now, payload).unwrap();
                     sent_app_payload = true;
                 }

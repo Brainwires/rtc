@@ -52,13 +52,20 @@ const MAX_ORIENTATIONS: usize = 512;
 
 /// Errors of the glue.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum Error {
     /// The receiver (or sender) is gone.
     #[error("no such receiver or sender")]
     NoReceiver,
+    /// The RTP sender has no SSRC assigned.
+    #[error("the sender has no SSRC")]
+    NoSsrc,
+    /// The RTP sender has no negotiated video codec.
+    #[error("no negotiated video codec")]
+    NoNegotiatedVideoCodec,
     /// The engine refused an operation.
     #[error("engine: {0}")]
-    Engine(String),
+    Engine(#[from] rtci::Error),
     /// The encoder failed ([`VideoSender`]).
     #[error(transparent)]
     Encode(#[from] crate::encoder::EncodeError),
@@ -310,8 +317,7 @@ impl VideoReceiver {
         }
         if !packets.is_empty() {
             let mut r = pc.rtp_receiver(self.receiver).ok_or(Error::NoReceiver)?;
-            r.write_rtcp(now, packets)
-                .map_err(|e| Error::Engine(e.to_string()))?;
+            r.write_rtcp(now, packets).map_err(Error::Engine)?;
         }
         if self.config.nack_horizon {
             let mut moved = Vec::new();
@@ -327,7 +333,7 @@ impl VideoReceiver {
                 let mut r = pc.rtp_receiver(self.receiver).ok_or(Error::NoReceiver)?;
                 for (ssrc, horizon) in moved {
                     r.set_nack_horizon(now, ssrc, horizon)
-                        .map_err(|e| Error::Engine(e.to_string()))?;
+                        .map_err(Error::Engine)?;
                 }
             }
         }

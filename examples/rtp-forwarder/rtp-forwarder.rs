@@ -3,6 +3,7 @@ use bytes::BytesMut;
 use clap::Parser;
 use env_logger::Target;
 use log::{debug, error, trace};
+use rtci::Error;
 use rtci::interceptor::{Attribute, Interceptor, Packet, StreamInfo, TaggedPacket};
 use rtci::interceptor::{Registry, Slot};
 use rtci::peer_connection::RTCPeerConnectionBuilder;
@@ -25,7 +26,6 @@ use rtci::rtcp::payload_feedbacks::picture_loss_indication::PictureLossIndicatio
 use rtci::rtp_transceiver::rtp_sender::RTCRtpCodecParameters;
 use rtci::rtp_transceiver::rtp_sender::RtpCodecKind;
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::marshal::Marshal;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::collections::{HashMap, VecDeque};
@@ -101,7 +101,7 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for RtcpForwarderInterceptor {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
     fn handle_read(&mut self, mut msg: TaggedPacket) -> Result<(), Self::Error> {
@@ -389,7 +389,7 @@ async fn run_peer_connection(
                                     track
                                         .ssrcs()
                                         .next()
-                                        .ok_or(Error::ErrRTPReceiverForSSRCTrackStreamNotFound)?,
+                                        .ok_or(anyhow::anyhow!("no track stream found for SSRC"))?,
                                 )
                                 .ok_or(Error::ErrCodecNotFound)?
                                 .mime_type
@@ -398,7 +398,7 @@ async fn run_peer_connection(
                             track
                                 .ssrcs()
                                 .last()
-                                .ok_or(Error::ErrRTPReceiverForSSRCTrackStreamNotFound)?,
+                                .ok_or(anyhow::anyhow!("no track stream found for SSRC"))?,
                             track.kind(),
                         );
                     }
@@ -419,7 +419,7 @@ async fn run_peer_connection(
 
                     let kind = ssrc2kind
                         .get(&rtp_packet.header.ssrc)
-                        .ok_or(Error::ErrTrackNotExisted)?;
+                        .ok_or(anyhow::anyhow!("track does not exist"))?;
 
                     // Determine type based on original payload type
                     let target_socket = if kind == &RtpCodecKind::Video {

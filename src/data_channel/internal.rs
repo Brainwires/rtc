@@ -1,10 +1,10 @@
 use crate::data_channel::RTCDataChannelId;
 use crate::data_channel::parameters::DataChannelParameters;
 use crate::data_channel::state::RTCDataChannelState;
+use crate::error::{Error, Result};
 use datachannel::data_channel::DataChannelConfig;
 use sansio::Protocol;
 use sctp::{PayloadProtocolIdentifier, ReliabilityType, StreamId};
-use shared::error::{Error, Result};
 use std::time::Instant;
 
 #[derive(Clone)]

@@ -70,11 +70,11 @@
 //! * [RFC 8831 - WebRTC Data Channels](https://datatracker.ietf.org/doc/html/rfc8831)
 //! * [RFC 8832 - WebRTC Data Channel Establishment Protocol](https://datatracker.ietf.org/doc/html/rfc8832)
 
+use crate::error::{Error, Result};
 use crate::peer_connection::RTCPeerConnection;
 use crate::peer_connection::message::{RTCMessage, TaggedRTCMessage};
 use bytes::BytesMut;
 use sansio::Protocol;
-use shared::error::{Error, Result};
 use std::time::Instant;
 
 pub(crate) mod closed;

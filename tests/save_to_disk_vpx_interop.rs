@@ -34,7 +34,7 @@ use rtci::rtp_transceiver::rtp_sender::RTCRtpCodecParameters;
 use rtci::rtp_transceiver::rtp_sender::{RTCRtpCodec, RtpCodecKind};
 use rtci::rtp_transceiver::{RTCRtpReceiverId, RTCRtpTransceiverInit};
 
-use shared::error::Error;
+use rtci::Error;
 use webrtc::api::APIBuilder;
 use webrtc::api::interceptor_registry::register_default_interceptors;
 use webrtc::api::media_engine::MediaEngine as WebrtcMediaEngine;
@@ -396,7 +396,7 @@ async fn test_save_to_disk_vpx_webrtc_to_rtc() -> Result<()> {
                                     track
                                         .ssrcs()
                                         .next()
-                                        .ok_or(Error::ErrRTPReceiverForSSRCTrackStreamNotFound)?,
+                                        .ok_or(anyhow::anyhow!("no track stream found for SSRC"))?,
                                 )
                                 .ok_or(Error::ErrCodecNotFound)?;
                             let mime_type = codec.mime_type.to_lowercase();

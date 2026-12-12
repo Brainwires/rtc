@@ -1,10 +1,10 @@
+use crate::error::{Error, Result};
 use crate::peer_connection::configuration::setting_engine::SctpMaxMessageSize;
 use crate::peer_connection::sdp::SctpNegotiation;
 use crate::peer_connection::transport::RTCTransportId;
 use crate::peer_connection::transport::sctp::capabilities::SCTPTransportCapabilities;
 use crate::peer_connection::transport::sctp::state::RTCSctpTransportState;
 use sctp::{Association, AssociationHandle};
-use shared::error::{Error, Result};
 use shared::{TransportContext, TransportProtocol};
 use std::collections::BTreeMap;
 use std::sync::Arc;

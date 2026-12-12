@@ -23,11 +23,11 @@
 //! session (every section bundled) the wrapper holds one instance and changes nothing.
 
 use crate::enqueue;
+use crate::error::Error;
 use crate::stream_info::StreamInfo;
 use crate::{Attribute, AttributedPacket, Interceptor, Packet, TaggedPacket};
 use sansio::Protocol;
 use shared::TransportContext;
-use shared::error::Error;
 use std::any::{Any, TypeId};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;

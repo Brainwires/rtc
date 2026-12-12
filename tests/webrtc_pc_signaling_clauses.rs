@@ -12,6 +12,7 @@ use jsep_common::{
     SESSION, TRANSPORT, TestResult, crlf, default_peer, exchange, media_sections, mid_of,
     video_track,
 };
+use rtci::Error;
 use rtci::data_channel::RTCDataChannelInit;
 use rtci::peer_connection::RTCPeerConnection;
 use rtci::peer_connection::RTCPeerConnectionBuilder;
@@ -28,7 +29,6 @@ use rtci::peer_connection::transport::{
 use rtci::rtp_transceiver::rtp_sender::{RTCRtpCodec, RTCRtpEncodingParameters, RtpCodecKind};
 use rtci::rtp_transceiver::{RTCRtpTransceiverDirection, RTCRtpTransceiverInit};
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 
 fn events(pc: &mut RTCPeerConnection) -> Vec<RTCPeerConnectionEvent> {
     let mut events = vec![];

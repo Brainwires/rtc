@@ -17,8 +17,8 @@ pub mod sample_reader;
 
 pub use sample_reader::{H26xSample, H26xSampleReader};
 
+use crate::error::{Error, Result};
 use bytes::{BufMut, BytesMut};
-use shared::error::{Error, Result};
 use std::fmt;
 use std::io::Read;
 

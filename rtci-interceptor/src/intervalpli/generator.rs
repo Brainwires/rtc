@@ -2,11 +2,11 @@
 
 use super::stream_supports_pli;
 use crate::Interceptor;
+use crate::error::Error;
 use crate::stream_info::StreamInfo;
 use crate::{AttributedPacket, Packet, TaggedPacket};
 use sansio::Protocol;
 use shared::TransportContext;
-use shared::error::Error;
 use std::collections::{BTreeSet, VecDeque};
 use std::time::{Duration, Instant};
 

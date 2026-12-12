@@ -100,13 +100,13 @@
 //!
 //! See [RTCRtpTransceiver](https://www.w3.org/TR/webrtc/#dom-rtcrtptransceiver) in the W3C WebRTC specification.
 
+use crate::error::{Error, Result};
 use crate::media_stream::MediaStreamId;
 use crate::peer_connection::RTCPeerConnection;
 use crate::rtp_transceiver::rtp_sender::rtp_encoding_parameters::RTCRtpEncodingParameters;
 use crate::rtp_transceiver::rtp_sender::{RTCRtpCodecParameters, RTCRtpHeaderExtensionToNegotiate};
 pub use direction::RTCRtpTransceiverDirection;
 use log::trace;
-use shared::error::{Error, Result};
 
 pub(crate) mod direction;
 pub(crate) mod fmtp;

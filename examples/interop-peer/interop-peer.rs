@@ -2521,7 +2521,7 @@ async fn accept_opt(
 /// The next Opus packet: one RTP payload (RFC 7587 4.2). A page may hold several packets and a
 /// packet may span pages (RFC 3533 section 6), so packets are read, not pages. OpusHead and
 /// OpusTags are stream headers, not packets to send (RFC 7845 section 3).
-fn next_audio_packet(r: &mut OggReader<BufReader<File>>) -> rtci::shared::error::Result<BytesMut> {
+fn next_audio_packet(r: &mut OggReader<BufReader<File>>) -> rtci::Result<BytesMut> {
     loop {
         let (d, _) = r.next_packet()?;
         if !d.starts_with(b"OpusHead") && !d.starts_with(b"OpusTags") {
@@ -2706,7 +2706,7 @@ impl rtci::sansio::Protocol<rtci::interceptor::TaggedPacket, rtci::interceptor::
     type Rout = rtci::interceptor::TaggedPacket;
     type Wout = rtci::interceptor::TaggedPacket;
     type Eout = ();
-    type Error = rtci::shared::error::Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
     fn handle_read(&mut self, msg: Self::Rout) -> std::result::Result<(), Self::Error> {

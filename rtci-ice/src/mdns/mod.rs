@@ -16,7 +16,7 @@ pub use mdns::MdnsRateLimit;
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
-use shared::error::Result;
+use crate::error::Result;
 
 /// Represents the different Multicast modes that ICE can run.
 #[derive(Default, PartialEq, Eq, Debug, Copy, Clone)]
