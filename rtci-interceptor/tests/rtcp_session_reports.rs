@@ -755,6 +755,50 @@ fn a_collision_with_a_sender_ssrc_is_reported_and_the_packets_dropped() {
     ));
 }
 
+/// With `rtcp_ssrc_collision_detection` off (libwebrtc / `BehaviourProfile::Chrome`), incoming
+/// RTCP Receiver Reports and Extended Reports that stamp the local media SSRC as `SenderSSRC`
+/// (as LiveKit server v1.14.0 does) do not trigger RFC 3550 section 8.2 collision migration,
+/// while incoming RTP carrying a local SSRC still reports a collision.
+#[test]
+fn disabling_rtcp_ssrc_collision_detection_ignores_self_addressed_rr_and_xr() {
+    let mut chain = chain(builder().with_rtcp_ssrc_collision_detection(false));
+    let base = Instant::now();
+    chain.bind_local_stream(&video(100));
+    control(&mut chain, base, RtcpSessionControl::Start);
+
+    chain
+        .handle_read(rtcp(
+            base,
+            vec![
+                Box::new(ReceiverReport {
+                    ssrc: 100,
+                    ..Default::default()
+                }),
+                Box::new(rtcp::extended_report::ExtendedReport {
+                    sender_ssrc: 100,
+                    reports: vec![],
+                }),
+            ],
+        ))
+        .unwrap();
+    let (_, events) = read(&mut chain);
+    assert!(
+        events
+            .iter()
+            .all(|ev| !matches!(ev, RtcpSessionEvent::SsrcCollision { .. })),
+        "RTCP under local SSRC must not collide when disabled: {events:?}"
+    );
+
+    // Incoming RTP under our own SSRC still triggers collision detection.
+    chain.handle_read(rtp(base, 100, 1, 0)).unwrap();
+    let (packets, events) = read(&mut chain);
+    assert!(packets.is_empty());
+    assert!(matches!(
+        events[..],
+        [RtcpSessionEvent::SsrcCollision { ssrc: 100, .. }]
+    ));
+}
+
 /// RFC 4588 6.2 (and section 3): a retransmission is counted on the RTX stream it arrived
 /// on, so the report on the original stream keeps showing what the path lost.
 #[test]
