@@ -244,13 +244,24 @@ impl TurnTlsConfig {
     }
 
     /// The rustls client configuration, preferring SecP384r1MLKEM1024 when
-    /// `prefer_post_quantum_1024` and requiring a hybrid post-quantum key exchange when
-    /// `require_post_quantum` (the hybrids alone, TLS 1.3 alone: [`rustls_provider_with`]), or
-    /// `None` when nothing could verify a server.
+    /// `prefer_post_quantum_1024`, requiring a hybrid post-quantum key exchange when
+    /// `require_post_quantum` (the hybrids alone, TLS 1.3 alone: [`rustls_provider_with`]),
+    /// or `None` when nothing could verify a server.
     pub(crate) fn client_config_with(
         &self,
         prefer_post_quantum_1024: bool,
         require_post_quantum: bool,
+    ) -> Result<Option<Arc<rustls::ClientConfig>>> {
+        self.client_config_for_policy(prefer_post_quantum_1024, require_post_quantum, false)
+    }
+
+    /// Like [`Self::client_config_with`], and when `cnsa_2_0` is `true`, restricts TURN-over-TLS
+    /// to TLS 1.3 + `SecP384r1MLKEM1024` + `TLS13_AES_256_GCM_SHA384` only.
+    pub(crate) fn client_config_for_policy(
+        &self,
+        prefer_post_quantum_1024: bool,
+        require_post_quantum: bool,
+        cnsa_2_0: bool,
     ) -> Result<Option<Arc<rustls::ClientConfig>>> {
         if self.verifier.is_none()
             && self.roots.is_none()
@@ -258,11 +269,23 @@ impl TurnTlsConfig {
         {
             return Ok(None);
         }
-        let Some(provider) = rustls_provider_with(prefer_post_quantum_1024, require_post_quantum)
-        else {
+        let Some(provider) = (if cnsa_2_0 {
+            #[cfg(feature = "crypto-aws-lc-rs")]
+            {
+                Some(Arc::new(dtls::rustls_provider::cnsa_2_0_crypto_provider(
+                    dtls::rustls_provider::aws_lc_rs_crypto_provider_prefer_post_quantum_1024(),
+                )))
+            }
+            #[cfg(not(feature = "crypto-aws-lc-rs"))]
+            {
+                None
+            }
+        } else {
+            rustls_provider_with(prefer_post_quantum_1024, require_post_quantum)
+        }) else {
             return Ok(None);
         };
-        self.client_config_versions(provider, require_post_quantum)
+        self.client_config_versions(provider, require_post_quantum || cnsa_2_0)
     }
 
     /// The rustls client configuration on `provider`, or `None` when nothing could verify a

@@ -2795,3 +2795,56 @@ fn ml_dsa_87_mutual_auth_handshake_over_mtu_1200() -> Result<()> {
     );
     Ok(())
 }
+
+/// CNSA 2.0 hard-refuses `X25519MLKEM768`-only peers (only `SecP384r1MLKEM1024` is permitted).
+#[cfg(feature = "crypto-aws-lc-rs")]
+#[test]
+fn cnsa_2_0_refuses_x25519_mlkem768_only_peer() -> Result<()> {
+    use crate::cipher_suite::CipherSuiteId;
+    use crate::config::{ClientAuthType, Cnsa20Policy};
+    use crate::crypto::Certificate;
+    use crate::curve::named_curve::NamedCurve;
+    use crate::signature_hash_algorithm::SignatureScheme;
+
+    let provider: Arc<dyn RTCCryptoProvider> = Arc::new(crypto::providers::AwsLcRsProvider::new());
+    let client_cert = Certificate::generate_self_signed_with_alg(
+        vec!["mlkem768-client.local".to_owned()],
+        &rcgen::PKCS_ML_DSA_87,
+        provider.crypto(),
+    )?;
+    let server_cert = Certificate::generate_self_signed_with_alg(
+        vec!["cnsa-server.local".to_owned()],
+        &rcgen::PKCS_ML_DSA_87,
+        provider.crypto(),
+    )?;
+
+    let mut mlkem768_client = ConfigBuilder::default()
+        .with_crypto_provider(provider.clone())
+        .with_certificates(vec![client_cert])
+        .with_insecure_skip_verify(true)
+        .with_protocol_versions(DtlsVersion::Dtls1_3, DtlsVersion::Dtls1_3)
+        .with_cipher_suites(vec![CipherSuiteId::Tls_Aes_256_Gcm_Sha384])
+        .with_signature_schemes(vec![SignatureScheme::MlDsa87])
+        .with_require_post_quantum_key_exchange(true)
+        .build(true, None)?;
+    mlkem768_client.local_tls13_groups = vec![NamedCurve::X25519MlKem768];
+    mlkem768_client.local_tls13_key_share_groups = vec![NamedCurve::X25519MlKem768];
+
+    let cnsa_server = ConfigBuilder::default()
+        .with_crypto_provider(provider)
+        .with_certificates(vec![server_cert])
+        .with_client_auth(ClientAuthType::RequireAnyClientCert)
+        .with_cookie_exchange(false)
+        .with_cnsa_2_0(Cnsa20Policy::strict())
+        .build(false, None)?;
+    assert_eq!(
+        cnsa_server.local_tls13_groups,
+        vec![NamedCurve::SecP384r1MlKem1024]
+    );
+
+    let mut pair = Pair::with(Arc::new(mlkem768_client), Arc::new(cnsa_server))?;
+    pair.run();
+    assert!(!pair.client_complete && !pair.server_complete);
+    assert!(pair.client.is_connection_failed(&server_addr()));
+    Ok(())
+}

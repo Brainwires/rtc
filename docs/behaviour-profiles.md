@@ -210,7 +210,7 @@ or no RFC-permitted setting changes it:
   the RTCP bandwidth (`rtcp.immediate-congestion-feedback`, the engine's default too, where
   it follows libwebrtc's transport feedback timer).
 
-## 2. Engine-only capabilities: the same in every profile (34)
+## 2. Engine-only capabilities: the same in every profile (38)
 
 A capability the engine has and Chrome lacks stays on under `Chrome`: it negotiates
 down with a Chrome peer, or a Chrome peer does not notice it. Further engine-only
@@ -233,6 +233,10 @@ Chromium leaves), and Chromium adds the X25519MLKEM768 key share under its
 | `SctpSettings::with_weighted_fair_queueing` | RFC 8260 3.6 scheduling of the engine's own sends; not visible to the peer |
 | `DtlsSettings::with_prefer_post_quantum_1024` | SecP384r1MLKEM1024 (RFC 10024, 0x11ED) first with its key share, X25519MLKEM768's second, in DTLS 1.3 and TURN over TLS; off in every profile: RFC 10024 sets no order between the hybrids, so the default keeps X25519MLKEM768 first, the hybrid browsers speak, and a peer with it needs no HelloRetryRequest; when on, a peer that has X25519MLKEM768 and not SecP384r1MLKEM1024 takes the second share, also with no HelloRetryRequest |
 | `DtlsSettings::with_require_post_quantum_key_exchange` | DTLS 1.3 with a hybrid post-quantum group (RFC 10024) or no handshake at all, for the peer connection's DTLS and TURN over DTLS, and TLS 1.3 with one of them for TURN over TLS and `stuns:` (rustls: the hybrids alone, no classical share); off in every profile: RFC 8446 negotiation lets a peer without the hybrids take a curve and a DTLS 1.2 peer take DTLS 1.2, and whether a browser offers a hybrid group depends on its build (docs/interop.md); when on, a server answers a client without the hybrids with insufficient_security (RFC 8446 6.2) and a client refuses a classical ServerHello or DTLS 1.2, for peers known to have them |
+| `DtlsSettings::with_signature_schemes` | explicit DTLS signature scheme allow-list (e.g. ML-DSA-87 or ECDSA-P384-SHA384); empty by default in every profile, using rtci-dtls's built-in list filtered by the crypto provider |
+| `DtlsSettings::with_cnsa_2_0` | NSA CNSA 2.0 DTLS compliance policy (DTLS 1.3, SecP384r1MLKEM1024, TLS_AES_256_GCM_SHA384, ML-DSA-87 / P-384, sha-384 fingerprints); orthogonal to behaviour profiles and off by default |
+| `SrtpSettings::with_cnsa_2_0` | NSA CNSA 2.0 SRTP compliance policy (SRTP_AEAD_AES_256_GCM only); orthogonal to behaviour profiles and off by default |
+| `SettingEngineBuilder::with_cnsa_2_0` | NSA CNSA 2.0 compliance profile locking DTLS, SRTP, SDP fingerprints, auto-generated certificates, and TURN-over-TLS/DTLS together; orthogonal to behaviour profiles and off by default |
 | `SdpSettings::with_disable_tls_id` | a=tls-id (RFC 8842) is written; libwebrtc writes and reads none (api/webrtc_sdp.cc @ a222406d has no tls-id) |
 | `IceSettings::with_tcp_candidate_gathering` | engine-run ICE-TCP; the train's Chromium gathered no TCP candidate (matrix: "ICE-TCP" cells na-browser) |
 | `IceSettings::with_tcp_simultaneous_open` | RFC 6544 S-O candidates; libwebrtc gathers none and connects to one as to a passive candidate |

@@ -403,6 +403,9 @@ pub enum Error {
     /// Application PSK callback rejected the PSK identity.
     #[error("PSK rejected: {0}")]
     PskRejected(String),
+    /// Configuration or peer violates the NSA CNSA 2.0 compliance policy.
+    #[error("CNSA 2.0 policy violation: {0}")]
+    Cnsa20PolicyViolation(&'static str),
 
     // Wrapped external errors
     /// Cryptographic provider failure.

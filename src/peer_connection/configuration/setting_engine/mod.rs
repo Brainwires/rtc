@@ -115,7 +115,7 @@ mod turn;
 mod setting_engine_test;
 
 pub use congestion::CongestionSettings;
-pub use dtls::{DtlsFlightInterval, DtlsSettings};
+pub use dtls::{Cnsa20Policy, DtlsFlightInterval, DtlsSettings};
 pub use ice::IceSettings;
 pub use mdns::MdnsSettings;
 pub use media::MediaSettings;
@@ -215,6 +215,12 @@ impl SettingEngine {
     #[doc(hidden)]
     pub fn set_crypto_provider(&mut self, crypto_provider: Arc<dyn RTCCryptoProvider>) {
         self.crypto_provider = Some(crypto_provider);
+    }
+
+    /// The active NSA CNSA 2.0 compliance policy, if configured via
+    /// [`SettingEngineBuilder::with_cnsa_2_0`] or [`DtlsSettings::with_cnsa_2_0`].
+    pub fn cnsa_2_0(&self) -> Option<Cnsa20Policy> {
+        self.dtls.cnsa_2_0
     }
 
     /// Returns the ICE transport and candidate-gathering settings.
@@ -575,6 +581,20 @@ impl SettingEngineBuilder {
     /// Replaces the entire congestion control and QoS configuration with `congestion`.
     pub fn with_congestion(mut self, congestion: CongestionSettings) -> Self {
         self.0.congestion = congestion;
+        self
+    }
+
+    /// Locks the peer connection's DTLS, SRTP, SDP certificate fingerprints, auto-generated
+    /// certificates, and TURN-over-TLS/DTLS to the NSA CNSA 2.0 compliance profile
+    /// ([`Cnsa20Policy`]).
+    ///
+    /// Orthogonal to [`BehaviourProfile`]: may be applied on top of any profile and enforces
+    /// strict downgrade refusal against DTLS 1.2, non-`SecP384r1MLKEM1024` key exchange,
+    /// AES-128 DTLS/SRTP suites, `sha-256`/`sha-1` SDP fingerprints, and non-approved peer
+    /// authentication keys. Requires `crypto-aws-lc-rs` (or `crypto-aws-lc-fips`).
+    pub fn with_cnsa_2_0(mut self, policy: Cnsa20Policy) -> Self {
+        self.0.dtls = self.0.dtls.with_cnsa_2_0(policy);
+        self.0.srtp = self.0.srtp.with_cnsa_2_0();
         self
     }
 

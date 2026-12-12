@@ -244,6 +244,33 @@ pub(crate) fn preferred_fingerprints<'a>(
     })
 }
 
+/// CNSA 2.0 fingerprint hash preference: only SHA-384 (preferred) and SHA-512 are accepted;
+/// SHA-256, SHA-224, SHA-1, MD5, and MD2 are rejected.
+const CNSA_2_0_FINGERPRINT_HASHES: [(&str, HashAlgorithm); 2] = [
+    ("sha-384", HashAlgorithm::Sha384),
+    ("sha-512", HashAlgorithm::Sha512),
+];
+
+/// Selects the peer's fingerprints permitted under NSA CNSA 2.0 (`sha-384` preferred, `sha-512`
+/// accepted; `sha-256`, `sha-224`, `sha-1`, `md5`, and `md2` rejected).
+pub(crate) fn preferred_fingerprints_cnsa_2_0<'a>(
+    fingerprints: &'a [RTCDtlsFingerprint],
+    crypto: &dyn RTCCrypto,
+) -> Option<(HashAlgorithm, Vec<&'a RTCDtlsFingerprint>)> {
+    CNSA_2_0_FINGERPRINT_HASHES
+        .iter()
+        .find_map(|&(name, algorithm)| {
+            if !crypto.supports(CryptoAlgorithm::Hash(algorithm)) {
+                return None;
+            }
+            let set: Vec<&RTCDtlsFingerprint> = fingerprints
+                .iter()
+                .filter(|fp| fp.algorithm.eq_ignore_ascii_case(name))
+                .collect();
+            (!set.is_empty()).then_some((algorithm, set))
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

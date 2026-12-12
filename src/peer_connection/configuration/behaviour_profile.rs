@@ -1575,6 +1575,26 @@ pub(crate) static NOT_GOVERNED: &[NotGoverned] = &[
         note: "DTLS 1.3 with a hybrid post-quantum group (RFC 10024) or no handshake at all, for the peer connection's DTLS and TURN over DTLS, and TLS 1.3 with one of them for TURN over TLS and `stuns:` (rustls: the hybrids alone, no classical share); off in every profile: RFC 8446 negotiation lets a peer without the hybrids take a curve and a DTLS 1.2 peer take DTLS 1.2, and whether a browser offers a hybrid group depends on its build (docs/interop.md); when on, a server answers a client without the hybrids with insufficient_security (RFC 8446 6.2) and a client refuses a classical ServerHello or DTLS 1.2, for peers known to have them",
     },
     NotGoverned {
+        setting: "DtlsSettings::with_signature_schemes",
+        class: NotGovernedClass::EngineOnly,
+        note: "explicit DTLS signature scheme allow-list (e.g. ML-DSA-87 or ECDSA-P384-SHA384); empty by default in every profile, using rtci-dtls's built-in list filtered by the crypto provider",
+    },
+    NotGoverned {
+        setting: "DtlsSettings::with_cnsa_2_0",
+        class: NotGovernedClass::EngineOnly,
+        note: "NSA CNSA 2.0 DTLS compliance policy (DTLS 1.3, SecP384r1MLKEM1024, TLS_AES_256_GCM_SHA384, ML-DSA-87 / P-384, sha-384 fingerprints); orthogonal to behaviour profiles and off by default",
+    },
+    NotGoverned {
+        setting: "SrtpSettings::with_cnsa_2_0",
+        class: NotGovernedClass::EngineOnly,
+        note: "NSA CNSA 2.0 SRTP compliance policy (SRTP_AEAD_AES_256_GCM only); orthogonal to behaviour profiles and off by default",
+    },
+    NotGoverned {
+        setting: "SettingEngineBuilder::with_cnsa_2_0",
+        class: NotGovernedClass::EngineOnly,
+        note: "NSA CNSA 2.0 compliance profile locking DTLS, SRTP, SDP fingerprints, auto-generated certificates, and TURN-over-TLS/DTLS together; orthogonal to behaviour profiles and off by default",
+    },
+    NotGoverned {
         setting: "SdpSettings::with_disable_tls_id",
         class: NotGovernedClass::EngineOnly,
         note: "a=tls-id (RFC 8842) is written; libwebrtc writes and reads none (api/webrtc_sdp.cc @ a222406d has no tls-id)",

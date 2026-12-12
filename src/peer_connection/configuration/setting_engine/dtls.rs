@@ -3,6 +3,8 @@
 use std::time::Duration;
 
 use dtls::cipher_suite::CipherSuiteId;
+pub use dtls::config::Cnsa20Policy;
+use dtls::signature_hash_algorithm::SignatureScheme as DtlsSignatureScheme;
 
 use crate::peer_connection::transport::dtls::role::RTCDtlsRole;
 
@@ -50,6 +52,7 @@ impl DtlsFlightInterval {
 #[derive(Clone, Default)]
 pub struct DtlsSettings {
     pub(crate) cipher_suites: Vec<CipherSuiteId>,
+    pub(crate) signature_schemes: Vec<DtlsSignatureScheme>,
     pub(crate) answering_role: RTCDtlsRole,
     pub(crate) disable_certificate_fingerprint_verification: bool,
     pub(crate) allow_insecure_verification_algorithm: bool,
@@ -65,6 +68,7 @@ pub struct DtlsSettings {
     pub(crate) cookie_exchange: bool,
     pub(crate) prefer_post_quantum_1024: bool,
     pub(crate) require_post_quantum_key_exchange: bool,
+    pub(crate) cnsa_2_0: Option<Cnsa20Policy>,
     pub(crate) connection_id_length: Option<usize>,
     /// `true` when ALPN is turned off.
     pub(crate) alpn_off: bool,
@@ -480,6 +484,31 @@ impl DtlsSettings {
     /// `dtls::rustls_provider::require_post_quantum_key_exchange` for rustls.
     pub fn with_require_post_quantum_key_exchange(mut self, require: bool) -> Self {
         self.require_post_quantum_key_exchange = require;
+        self
+    }
+
+    /// Restricts the DTLS signature schemes offered and accepted during peer authentication.
+    ///
+    /// An empty list (the default) uses `rtci-dtls`'s built-in signature scheme list filtered by
+    /// the active crypto provider.
+    pub fn with_signature_schemes(mut self, schemes: Vec<DtlsSignatureScheme>) -> Self {
+        self.signature_schemes = schemes;
+        self
+    }
+
+    /// Locks DTLS (and SDP fingerprint emission/verification, auto-generated certificates, and
+    /// TURN-over-TLS/DTLS) to the NSA CNSA 2.0 compliance profile ([`Cnsa20Policy`]).
+    ///
+    /// Prefer [`SettingEngineBuilder::with_cnsa_2_0`](super::SettingEngineBuilder::with_cnsa_2_0),
+    /// which locks both [`DtlsSettings`] and [`SrtpSettings`](super::SrtpSettings) together.
+    pub fn with_cnsa_2_0(mut self, policy: Cnsa20Policy) -> Self {
+        self.cnsa_2_0 = Some(policy);
+        self.cipher_suites = vec![CipherSuiteId::Tls_Aes_256_Gcm_Sha384];
+        self.signature_schemes = policy.allowed_signature_schemes();
+        self.prefer_post_quantum_1024 = true;
+        self.require_post_quantum_key_exchange = true;
+        self.disable_certificate_fingerprint_verification = false;
+        self.allow_insecure_verification_algorithm = false;
         self
     }
 

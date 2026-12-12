@@ -151,10 +151,16 @@ impl<'a> DirectApi<'a> {
         if self.pc.is_closed() {
             return Err(Error::ErrConnectionClosed);
         }
-        let crypto = self.pc.dtls_transport().crypto_provider.crypto();
+        let dtls_transport = self.pc.dtls_transport();
+        let crypto = dtls_transport.crypto_provider.crypto();
+        let cnsa_2_0 = dtls_transport.cnsa_2_0.is_some();
         let mut fingerprints = Vec::new();
-        for cert in &self.pc.dtls_transport().certificates {
-            fingerprints.extend(cert.get_fingerprints(crypto)?);
+        for cert in &dtls_transport.certificates {
+            if cnsa_2_0 {
+                fingerprints.push(cert.fingerprint(crypto, crypto::HashAlgorithm::Sha384)?);
+            } else {
+                fingerprints.extend(cert.get_fingerprints(crypto)?);
+            }
         }
         Ok(fingerprints)
     }

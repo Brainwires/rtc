@@ -503,10 +503,11 @@ impl EngineTurn {
         tls: TurnTlsConfig,
         prefer_post_quantum_1024: bool,
         require_post_quantum: bool,
+        cnsa_2_0: bool,
     ) -> Self {
         let servers = ServersInForce::new(turn_servers(urls));
         let tls_config = tls
-            .client_config_with(prefer_post_quantum_1024, require_post_quantum)
+            .client_config_for_policy(prefer_post_quantum_1024, require_post_quantum, cnsa_2_0)
             .ok()
             .flatten();
         Self {
@@ -3659,6 +3660,9 @@ impl RTCPeerConnection {
             .with_require_post_quantum_key_exchange(
                 self.setting_engine.dtls.require_post_quantum_key_exchange,
             );
+        if let Some(policy) = self.setting_engine.dtls.cnsa_2_0 {
+            builder = builder.with_cnsa_2_0(policy);
+        }
         if let Some(verifier) = &tls.verifier {
             builder = builder.with_server_cert_verifier(verifier.clone());
         } else if let Some(roots) = &tls.roots {
@@ -4702,7 +4706,7 @@ mod tests {
         .iter()
         .map(|u| Url::parse_url(u).unwrap())
         .collect();
-        let mut turn = EngineTurn::new(&urls, true, TurnTlsConfig::default(), false, false);
+        let mut turn = EngineTurn::new(&urls, true, TurnTlsConfig::default(), false, false, false);
         // The TCP allocations beside: `a_tcp_or_tls_server_gets_a_tcp_allocation_link_too`.
         turn.tcp_relay = false;
         assert!(
@@ -4753,7 +4757,7 @@ mod tests {
                 .all(|l| l.transport == TransportId(1))
         );
         // The application gathers from `turn:` over UDP: no link for it.
-        let mut turn = EngineTurn::new(&urls, true, TurnTlsConfig::default(), false, false);
+        let mut turn = EngineTurn::new(&urls, true, TurnTlsConfig::default(), false, false, false);
         turn.tcp_relay = false;
         turn.relay_gathering = RelayGathering::Application;
         turn.make_links(first, "u1");
@@ -4774,7 +4778,7 @@ mod tests {
         .iter()
         .map(|u| Url::parse_url(u).unwrap())
         .collect();
-        let mut turn = EngineTurn::new(&urls, true, TurnTlsConfig::default(), false, false);
+        let mut turn = EngineTurn::new(&urls, true, TurnTlsConfig::default(), false, false, false);
         turn.make_links(TransportId::default(), "u1");
         let links: Vec<(RTCIceServerTransportProtocol, bool)> = turn
             .links

@@ -175,6 +175,30 @@ pub fn require_post_quantum_key_exchange(
     }
 }
 
+/// `provider` restricted to the NSA CNSA 2.0 TLS 1.3 profile:
+/// - Key exchange: `SecP384r1MLKEM1024` (`0x11ED`) only (no `X25519MLKEM768`, no classical curves).
+/// - Cipher suite: `TLS13_AES_256_GCM_SHA384` only.
+#[must_use]
+pub fn cnsa_2_0_crypto_provider(
+    provider: rustls::crypto::CryptoProvider,
+) -> rustls::crypto::CryptoProvider {
+    rustls::crypto::CryptoProvider {
+        kx_groups: provider
+            .kx_groups
+            .iter()
+            .copied()
+            .filter(|group| group.name() == NamedGroup::from(SECP384R1MLKEM1024_CODE))
+            .collect(),
+        cipher_suites: provider
+            .cipher_suites
+            .iter()
+            .copied()
+            .filter(|suite| suite.suite() == rustls::CipherSuite::TLS13_AES_256_GCM_SHA384)
+            .collect(),
+        ..provider
+    }
+}
+
 /// The code point of SecP384r1MLKEM1024 (draft-ietf-tls-ecdhe-mlkem), which rustls 0.23.48 has
 /// no `NamedGroup` variant for.
 const SECP384R1MLKEM1024_CODE: u16 = 0x11ed;

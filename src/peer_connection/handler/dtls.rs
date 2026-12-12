@@ -556,7 +556,11 @@ impl<'a> DtlsHandler<'a> {
         // local_certificate_id
         let crypto = self.ctx.dtls_transport.crypto_provider.crypto();
         if let Some(local_cert) = self.ctx.dtls_transport.certificates.first() {
-            let fingerprints = local_cert.get_fingerprints(crypto)?;
+            let fingerprints = if self.ctx.dtls_transport.cnsa_2_0.is_some() {
+                vec![local_cert.fingerprint(crypto, crypto::HashAlgorithm::Sha384)?]
+            } else {
+                local_cert.get_fingerprints(crypto)?
+            };
             if let Some(fp) = fingerprints.first() {
                 let chain = &local_cert.dtls_certificate.certificate;
                 let issuer_certificate_id = Self::register_issuers(
