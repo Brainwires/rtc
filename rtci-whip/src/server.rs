@@ -28,10 +28,12 @@
 //!             Err(response) => response,
 //!             Ok(PatchKind::Trickle) => endpoint.trickled(),
 //!             Ok(PatchKind::Restart) => endpoint.unprocessable("no ICE restarts here"),
+//!             Ok(_) => endpoint.unprocessable("unsupported patch"),
 //!         }
 //!     }
 //!     Ok(ServerRequest::Answer { .. }) => endpoint.unprocessable("no counter-offer pending"),
 //!     Ok(ServerRequest::Delete { .. }) => endpoint.deleted(),
+//!     Ok(_) => endpoint.unprocessable("unsupported request"),
 //! };
 //! # let _ = response;
 //! ```

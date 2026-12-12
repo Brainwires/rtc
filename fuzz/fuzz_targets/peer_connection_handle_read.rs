@@ -69,11 +69,9 @@ impl Pair {
         common::add_host_candidate(&mut offerer, offerer_addr)?;
         common::add_host_candidate(&mut answerer, answerer_addr)?;
 
-        let init = RTCDataChannelInit {
-            ordered: config & 0x02 == 0,
-            negotiated: Some(NEGOTIATED_ID),
-            ..Default::default()
-        };
+        let init = RTCDataChannelInit::new()
+            .with_ordered(config & 0x02 == 0)
+            .with_negotiated(NEGOTIATED_ID);
         let offerer_channel = offerer
             .create_data_channel("fuzz", Some(init.clone()))
             .ok()?
