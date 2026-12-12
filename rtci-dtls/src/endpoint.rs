@@ -11,7 +11,7 @@
 mod endpoint_test;
 
 use crate::conn::DTLSConn;
-use shared::error::{Error, Result};
+use crate::error::{Error, Result};
 use shared::{EcnCodepoint, TransportContext};
 use shared::{TransportMessage, TransportProtocol};
 
@@ -269,7 +269,7 @@ impl Endpoint {
     /// "SHOULD be erased as soon as possible"; and, the labels being known, each inner value
     /// "as soon as it is known that it will not be needed again"). From then on
     /// [`State::export_keying_material`] fails with
-    /// [`shared::error::Error::ExporterSecretForgotten`]. The
+    /// [`crate::error::Error::ExporterSecretForgotten`]. The
     /// `rtci` peer connection calls it right after it exports the DTLS-SRTP keys, its only
     /// export. `false` when there is no such association. Nothing for DTLS 1.2.
     pub fn forget_exporter_secret(&mut self, remote: SocketAddr) -> bool {
@@ -736,7 +736,7 @@ impl Endpoint {
                     // Answered with a HelloRetryRequest and forgotten: the cookie carries
                     // what the second ClientHello has to be continued from.
                     let Some(secret) = secrets.first() else {
-                        return Err(Error::Crypto("no cookie secret".to_owned()));
+                        return Err(Error::MissingCookieSecret);
                     };
                     let (retry, _) = hello_retry_request(
                         provider.as_ref(),
@@ -1737,7 +1737,7 @@ mod tests {
 
     #[test]
     fn failing_random_provider_aborts_client_hello_cleanly() -> Result<()> {
-        let base = crypto::default_provider().map_err(|error| Error::Crypto(error.to_string()))?;
+        let base = crypto::default_provider().map_err(|error| Error::Crypto(error))?;
         let provider: Arc<dyn RTCCryptoProvider> =
             Arc::new(FailingRandomProvider { provider: base });
         let config = config(

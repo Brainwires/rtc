@@ -7,7 +7,7 @@ use stun::attributes::*;
 use stun::checks::*;
 use stun::message::*;
 
-use shared::error::Result;
+use stun::error::Result;
 
 /// `ConnectionId` represents the `CONNECTION-ID` attribute as defined in
 /// [RFC 6062 Section 6.2.1](https://www.rfc-editor.org/rfc/rfc6062#section-6.2.1).

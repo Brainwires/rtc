@@ -23,6 +23,7 @@ use crate::conn::{
 };
 use crate::crypto::*;
 use crate::curve::named_curve::NamedCurve;
+use crate::error::*;
 use crate::extension::extension_use_srtp::SrtpProtectionProfile;
 use crate::record_layer::record_layer_header::{
     PROTOCOL_VERSION1_0, PROTOCOL_VERSION1_2, ProtocolVersion,
@@ -32,7 +33,6 @@ use crate::signature_hash_algorithm::{
 };
 use crypto::RTCCryptoProvider;
 use log::warn;
-use shared::error::*;
 use std::collections::HashMap;
 use std::fmt;
 use std::net::SocketAddr;
@@ -106,7 +106,7 @@ fn server_cert_verifier(
         adapter.provider.clone(),
     )
     .build()
-    .map_err(|err| Error::Other(format!("rustls server cert verifier: {err}")))?;
+    .map_err(|err| Error::CertVerifierBuild(format!("server: {err}")))?;
     Ok(verifier)
 }
 
@@ -1005,12 +1005,10 @@ impl ConfigBuilder {
     ) -> Result<HandshakeConfig> {
         // The caller supplies the provider; this crate never resolves a default. An application
         // that wants the feature-selected built-in passes `crypto::default_provider()?`.
-        let crypto_provider = self.crypto_provider.take().ok_or_else(|| {
-            Error::Crypto(
-                "no crypto provider configured: call ConfigBuilder::with_crypto_provider"
-                    .to_owned(),
-            )
-        })?;
+        let crypto_provider = self
+            .crypto_provider
+            .take()
+            .ok_or_else(|| Error::MissingCryptoProvider)?;
         self.validate(is_client)?;
 
         // Each id is paired with the suite's own `is_psk`, so the checks below can tell the two
@@ -1194,19 +1192,16 @@ impl ConfigBuilder {
             .iter()
             .any(|protocol| protocol.is_empty() || protocol.len() > 255)
         {
-            return Err(Error::Other(
-                "an ALPN protocol name is 1 to 255 bytes".to_owned(),
-            ));
+            return Err(Error::InvalidAlpnProtocolName);
         }
         if self.connection_id.is_some_and(|length| length > 255) {
-            return Err(Error::Other(
-                "a connection id is at most 255 bytes".to_owned(),
-            ));
+            return Err(Error::ConnectionIdTooLong);
         }
         if maximum_transmission_unit < MINIMUM_MTU {
-            return Err(Error::Other(format!(
-                "mtu {maximum_transmission_unit} is below the minimum of {MINIMUM_MTU}"
-            )));
+            return Err(Error::MtuBelowMinimum {
+                mtu: maximum_transmission_unit,
+                min: MINIMUM_MTU,
+            });
         }
         let maximum_retransmit_interval = self.maximum_flight_interval.max(retransmit_interval);
         if self.hello_verify_request_version != PROTOCOL_VERSION1_0
@@ -1252,11 +1247,7 @@ impl ConfigBuilder {
             if let Some(remote_addr) = remote_addr {
                 server_name = remote_addr.ip().to_string();
             } else if !self.insecure_skip_verify && self.psk.is_none() {
-                return Err(Error::Other(
-                    "a client that verifies the server's certificate needs a server name \
-                     (with_server_name) or a remote address"
-                        .to_owned(),
-                ));
+                return Err(Error::MissingServerName);
             }
         }
 
@@ -1269,11 +1260,7 @@ impl ConfigBuilder {
                 .verifier_adapter
                 .clone()
                 .or_else(default_verifier_adapter)
-                .ok_or_else(|| {
-                    Error::Crypto(
-                        "CA-chain verification requires a RustlsVerifierAdapter".to_owned(),
-                    )
-                })?;
+                .ok_or_else(|| Error::MissingVerifierAdapter)?;
             let roots = if self.roots_cas.is_empty() {
                 gen_self_signed_root_cert()
             } else {
@@ -1288,19 +1275,14 @@ impl ConfigBuilder {
                     .verifier_adapter
                     .clone()
                     .or_else(default_verifier_adapter)
-                    .ok_or_else(|| {
-                        Error::Crypto(
-                            "client-certificate verification requires a RustlsVerifierAdapter"
-                                .to_owned(),
-                        )
-                    })?;
+                    .ok_or(Error::MissingVerifierAdapter)?;
                 Some(
                     rustls::server::WebPkiClientVerifier::builder_with_provider(
                         Arc::new(self.client_cas.clone()),
                         adapter.provider.clone(),
                     )
                     .build()
-                    .map_err(|err| Error::Other(format!("rustls client cert verifier: {err}")))?
+                    .map_err(|err| Error::CertVerifierBuild(format!("client: {err}")))?
                         as Arc<dyn ClientCertVerifier>,
                 )
             } else {
@@ -1326,9 +1308,7 @@ impl ConfigBuilder {
         if external_psks.iter().any(|psk| {
             psk.identity.is_empty() || psk.identity.len() > 0xffff || psk.secret.is_empty()
         }) {
-            return Err(Error::Other(
-                "an external PSK has an identity of 1 to 65535 bytes and a secret".to_owned(),
-            ));
+            return Err(Error::InvalidExternalPsk);
         }
 
         // Fields not derived from the builder come from `HandshakeConfig::new`, which also
@@ -1672,9 +1652,7 @@ impl HandshakeConfig {
                 .iter()
                 .find(|protocol| offered.contains(protocol))
                 .cloned()
-                .ok_or_else(|| {
-                    Error::Other("no application protocol in common (RFC 7301)".to_owned())
-                }),
+                .ok_or(Error::NoCommonAlpnProtocol),
         )
     }
 

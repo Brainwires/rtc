@@ -256,12 +256,14 @@ impl<'a> DtlsHandler<'a> {
         let token = self.ctx.dtls_transport.resumption_token.clone();
         let group = self.ctx.dtls_transport.session_group().cloned();
         let connected = match self.ctx.dtls_transport.dtls_endpoint.as_mut() {
-            Some(dtls_endpoint) => dtls_endpoint.connect(
-                now,
-                TransportContext::default().peer_addr, // always use default for transport to make DTLS tunneled
-                dtls_handshake_config,
-                None,
-            ),
+            Some(dtls_endpoint) => dtls_endpoint
+                .connect(
+                    now,
+                    TransportContext::default().peer_addr, // always use default for transport to make DTLS tunneled
+                    dtls_handshake_config,
+                    None,
+                )
+                .map_err(Error::from),
             None => Err(Error::ErrDtlsTransportNotStarted),
         };
         // The ClientHello took its ticket, if there was one. A handshake that could not
@@ -994,7 +996,7 @@ impl<'a>
             }
 
             if let Some(err) = read_error {
-                return Err(err);
+                return Err(err.into());
             }
         } else {
             // Bypass
@@ -1136,7 +1138,7 @@ impl<'a>
             self.fail_transport(now);
         }
         if let Some(err) = timeout_error {
-            return Err(err);
+            return Err(err.into());
         }
         Ok(())
     }

@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use shared::error::Result;
+use crate::error::Result;
 
 use super::{Fmtp, Msid, TypedAttribute};
 use crate::grammar::{self, syntax};

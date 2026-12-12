@@ -379,17 +379,13 @@ impl Association {
     pub fn request_ssn_tsn_reset(&mut self, now: Instant) -> Result<()> {
         self.check_reconfig_allowed()?;
         if self.tsn_reset_requested {
-            return Err(Error::OtherSctpErr(
-                "an SSN/TSN reset is already under way".into(),
-            ));
+            return Err(Error::SsnTsnResetAlreadyInProgress);
         }
         if self
             .last_tsn_reset_request
             .is_some_and(|last| now.saturating_duration_since(last) < MIN_TSN_RESET_INTERVAL)
         {
-            return Err(Error::OtherSctpErr(
-                "one SSN/TSN reset per 30 seconds (RFC 6525 5.1.4)".into(),
-            ));
+            return Err(Error::SsnTsnResetRateLimited);
         }
         self.queue_own_request(OwnRequest::SsnTsnReset)?;
         self.tsn_reset_requested = true;
@@ -449,9 +445,7 @@ impl Association {
             return Err(Error::ErrResetPacketInStateNotExist);
         }
         if !self.peer_supports_reconfig {
-            return Err(Error::OtherSctpErr(
-                "the peer does not support stream re-configuration (RFC 6525 5.1.1)".into(),
-            ));
+            return Err(Error::ReconfigNotSupportedByPeer);
         }
         Ok(())
     }
@@ -526,9 +520,7 @@ impl Association {
                 .as_ref()
                 .is_some_and(|r| r.reconfig_queue.len() >= MAX_OUTSTANDING_RECONFIGS)
         {
-            return Err(Error::OtherSctpErr(
-                "too many re-configuration requests are waiting".into(),
-            ));
+            return Err(Error::TooManyPendingReconfigs);
         }
         self.push_back_own_request(request);
         self.awake_write_loop();

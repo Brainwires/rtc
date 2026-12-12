@@ -894,7 +894,7 @@ impl Client {
                             ));
                         }
                         Err(err) => {
-                            self.events.push_back(Event::BindingError(id, err));
+                            self.events.push_back(Event::BindingError(id, err.into()));
                         }
                     }
                 }

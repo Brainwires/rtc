@@ -42,12 +42,12 @@ pub(super) fn new_client(transport_protocol: TransportProtocol) -> Result<Client
 
 /// The long-term key for `realm` and the test credential.
 pub(super) fn key_for(realm: &str) -> Result<Vec<u8>> {
-    MessageIntegrity::long_term_integrity_key(
+    Ok(MessageIntegrity::long_term_integrity_key(
         USERNAME.to_owned(),
         realm.to_owned(),
         PASSWORD.to_owned(),
         test_crypto_provider().crypto(),
-    )
+    )?)
 }
 
 pub(super) struct TestServer {

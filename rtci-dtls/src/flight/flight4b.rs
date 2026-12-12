@@ -4,13 +4,13 @@ use crate::change_cipher_spec::ChangeCipherSpec;
 use crate::cipher_suite::CipherSuiteId;
 use crate::compression_methods::default_compression_methods;
 use crate::content::*;
+use crate::error::Error;
 use crate::handshake::handshake_message_finished::*;
 use crate::handshake::handshake_message_server_hello::*;
 use crate::handshake::*;
 use crate::prf::{prf_verify_data_client, prf_verify_data_server};
 use crate::record_layer::record_layer_header::*;
 use crate::resumption::{abbreviated_transcript, fatal, marshal_handshake, new_session_ticket};
-use shared::error::Error;
 
 use crate::config::HandshakeConfig;
 use std::fmt;

@@ -22,6 +22,7 @@
 mod long_term_test;
 
 use crate::attributes::*;
+use crate::error::{Error, Result};
 use crate::error_code::{CODE_STALE_NONCE, CODE_UNAUTHORIZED, ErrorCode, ErrorCodeAttribute};
 use crate::integrity::{
     IntegrityAlgorithm, MessageIntegrity, MessageIntegritySha256, long_term_key,
@@ -36,53 +37,7 @@ use crate::textattrs::TextAttribute;
 use crate::userhash::Userhash;
 use crate::validated::{Rejection, ValidatedMessage, Validator};
 use crypto::{RTCCrypto, SecretVec};
-use shared::error::*;
-
 use std::fmt;
-
-/// Why a 401 or 438 error response does not lead to a retry.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum ChallengeError {
-    /// The response is not an error response with code 401 or 438.
-    NotAChallenge,
-    /// The response has no REALM or no NONCE, or one of them is not text.
-    Incomplete,
-    /// The nonce cookie has the "Password algorithms" bit set but the response carries no
-    /// PASSWORD-ALGORITHMS: the attribute was removed on the way (a bid-down attack). RFC
-    /// 8489 section 9.2.5: the client MUST NOT retry.
-    BidDown,
-    /// PASSWORD-ALGORITHMS lists no algorithm this client supports. RFC 8489 section 9.2.5:
-    /// the client MUST NOT retry.
-    NoSupportedAlgorithm,
-    /// A 401 to a request that was already authenticated with the same user name, realm and
-    /// password algorithm: the credentials are wrong, and retrying without changing them is
-    /// what RFC 8489 section 9.2.5 forbids.
-    CredentialsRejected,
-    /// The realm, the user name or the password cannot be used (not an OpaqueString), or the
-    /// crypto provider failed.
-    Unusable(String),
-}
-
-impl fmt::Display for ChallengeError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::NotAChallenge => write!(f, "not a 401 or 438 error response"),
-            Self::Incomplete => write!(f, "the challenge has no REALM or no NONCE"),
-            Self::BidDown => write!(
-                f,
-                "the nonce cookie announces PASSWORD-ALGORITHMS and the response has none"
-            ),
-            Self::NoSupportedAlgorithm => {
-                write!(f, "the server offers no supported password algorithm")
-            }
-            Self::CredentialsRejected => write!(f, "the credentials were rejected"),
-            Self::Unusable(reason) => write!(f, "the credentials cannot be used: {reason}"),
-        }
-    }
-}
-
-impl std::error::Error for ChallengeError {}
 
 /// What a response to a request of this client is, once checked.
 #[derive(Debug, Clone, PartialEq)]
@@ -152,7 +107,7 @@ impl LongTermCredentials {
 
     /// With `required`, the user name never goes in a USERNAME attribute: a challenge whose
     /// nonce cookie does not offer username anonymity (RFC 8489 section 9.2.5, USERHASH) is
-    /// refused as [`ChallengeError::Unusable`], and nothing with the credential is sent. For a
+    /// refused as [`Error::Unusable`], and nothing with the credential is sent. For a
     /// user name that reveals the user, over a transport that is not (D)TLS: RFC 8656 section
     /// 21.1.6, "If the username reveals the identity of the user, the client MUST use the
     /// USERHASH attribute ... or use (D)TLS".
@@ -170,7 +125,7 @@ impl LongTermCredentials {
     ///
     /// A server that sends no PASSWORD-ALGORITHMS is an RFC 5389 server, which has MD5 only;
     /// a client that left MD5 out refuses its challenge
-    /// ([`ChallengeError::NoSupportedAlgorithm`]).
+    /// ([`Error::NoSupportedAlgorithm`]).
     #[must_use]
     pub fn with_password_algorithms(mut self, supported: &[u16]) -> Self {
         self.supported = supported
@@ -238,32 +193,32 @@ impl LongTermCredentials {
     ///
     /// # Errors
     ///
-    /// The [`ChallengeError`] that says why there is no retry. The state is unchanged then.
+    /// The [`Error`] that says why there is no retry. The state is unchanged then.
     pub fn challenge(
         &mut self,
         request: &Message,
         response: &Message,
         crypto: &dyn RTCCrypto,
-    ) -> std::result::Result<(), ChallengeError> {
+    ) -> Result<()> {
         // Whatever follows an integrity attribute is not read (section 9), signed or not.
         let response = Validator::new()
             .unauthenticated(response)
-            .map_err(|_| ChallengeError::NotAChallenge)?;
-        let code = error_code_of(&response).ok_or(ChallengeError::NotAChallenge)?;
+            .map_err(|_| Error::NotAChallenge)?;
+        let code = error_code_of(&response).ok_or(Error::NotAChallenge)?;
         if code != CODE_UNAUTHORIZED && code != CODE_STALE_NONCE {
-            return Err(ChallengeError::NotAChallenge);
+            return Err(Error::NotAChallenge);
         }
         let realm = TextAttribute::get_from_as(&response, ATTR_REALM)
-            .map_err(|_| ChallengeError::Incomplete)?
+            .map_err(|_| Error::Incomplete)?
             .text;
         let nonce = TextAttribute::get_from_as(&response, ATTR_NONCE)
-            .map_err(|_| ChallengeError::Incomplete)?
+            .map_err(|_| Error::Incomplete)?
             .text;
         if realm.is_empty() || nonce.is_empty() {
-            return Err(ChallengeError::Incomplete);
+            return Err(Error::Incomplete);
         }
         let realm = opaque_string(&realm)
-            .map_err(|e| ChallengeError::Unusable(e.to_string()))?
+            .map_err(|e| Error::Unusable(e.to_string()))?
             .into_owned();
 
         // The nonce cookie says which features the server uses; the attributes have to agree.
@@ -272,20 +227,20 @@ impl LongTermCredentials {
         let algorithms = match algorithms.get_from(&response) {
             Ok(()) => Some(algorithms),
             Err(Error::ErrAttributeNotFound) => None,
-            Err(_) => return Err(ChallengeError::Incomplete),
+            Err(_) => return Err(Error::Incomplete),
         };
         if features.password_algorithms() && algorithms.is_none() {
-            return Err(ChallengeError::BidDown);
+            return Err(Error::BidDown);
         }
         let algorithm = match &algorithms {
             Some(list) => Some(
                 list.first_supported(&self.supported)
                     .cloned()
-                    .ok_or(ChallengeError::NoSupportedAlgorithm)?,
+                    .ok_or(Error::NoSupportedAlgorithm)?,
             ),
             // An RFC 5389 server: the MD5 key, without PASSWORD-ALGORITHM.
             None if self.supported.contains(&PASSWORD_ALGORITHM_MD5) => None,
-            None => return Err(ChallengeError::NoSupportedAlgorithm),
+            None => return Err(Error::NoSupportedAlgorithm),
         };
 
         // A 401 to a request that carried these very credentials: they are wrong.
@@ -296,11 +251,11 @@ impl LongTermCredentials {
             && session.algorithm == algorithm
             && session.userhash.is_some() == features.username_anonymity()
         {
-            return Err(ChallengeError::CredentialsRejected);
+            return Err(Error::CredentialsRejected);
         }
 
         if self.anonymity_required && !features.username_anonymity() {
-            return Err(ChallengeError::Unusable(
+            return Err(Error::Unusable(
                 "the server offers no USERHASH and the user name may not be sent in the clear"
                     .to_owned(),
             ));
@@ -308,13 +263,13 @@ impl LongTermCredentials {
         let userhash = if features.username_anonymity() {
             Some(
                 Userhash::new(&self.username, &realm, crypto)
-                    .map_err(|e| ChallengeError::Unusable(e.to_string()))?,
+                    .map_err(|e| Error::Unusable(e.to_string()))?,
             )
         } else {
             None
         };
         let password = std::str::from_utf8(self.password.as_ref())
-            .map_err(|e| ChallengeError::Unusable(e.to_string()))?;
+            .map_err(|e| Error::Unusable(e.to_string()))?;
         let key = long_term_key(
             algorithm
                 .as_ref()
@@ -324,7 +279,7 @@ impl LongTermCredentials {
             password,
             crypto,
         )
-        .map_err(|e| ChallengeError::Unusable(e.to_string()))?;
+        .map_err(|e| Error::Unusable(e.to_string()))?;
 
         self.session = Some(Session {
             realm,

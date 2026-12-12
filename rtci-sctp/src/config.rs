@@ -222,7 +222,7 @@ impl TransportConfig {
 
     /// The size of the association's send buffer: the bytes of user data written and not yet
     /// acknowledged (queued, or sent and outstanding), over every stream. A write that would
-    /// take the buffer past it fails with [`Error::ErrBufferFull`](shared::error::Error::ErrBufferFull) and
+    /// take the buffer past it fails with [`Error::ErrBufferFull`](crate::error::Error::ErrBufferFull) and
     /// queues nothing, unless the priority policy makes room for it (below). `None`, the
     /// default, sets no limit.
     ///

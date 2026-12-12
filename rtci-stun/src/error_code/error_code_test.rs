@@ -57,7 +57,10 @@ fn test_error_code_wire_format() -> Result<()> {
 
     // An error response without the attribute has no code.
     let empty = Message::new();
-    assert_eq!(got.get_from(&empty), Err(Error::ErrAttributeNotFound));
+    assert!(matches!(
+        got.get_from(&empty),
+        Err(Error::ErrAttributeNotFound)
+    ));
     Ok(())
 }
 

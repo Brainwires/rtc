@@ -4,11 +4,9 @@
 #[cfg(test)]
 mod application_defined_test;
 
+use crate::error::{Error, Result};
 use crate::{header::*, packet::*, util::*};
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut, Bytes};
 use std::fmt;
@@ -99,6 +97,8 @@ impl MarshalSize for ApplicationDefined {
 }
 
 impl Marshal for ApplicationDefined {
+    type Error = crate::Error;
+
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         // The subtype shares the first octet with the version and the P bit.
         if self.subtype as usize > COUNT_MAX || !self.name.is_ascii() {
@@ -127,6 +127,8 @@ impl Marshal for ApplicationDefined {
 }
 
 impl Unmarshal for ApplicationDefined {
+    type Error = crate::Error;
+
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where
         Self: Sized,

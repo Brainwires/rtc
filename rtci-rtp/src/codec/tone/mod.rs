@@ -11,8 +11,8 @@
 #[cfg(test)]
 mod tone_test;
 
+use crate::error::{Error, Result};
 use bytes::{BufMut, Bytes, BytesMut};
-use shared::error::{Error, Result};
 
 use super::red::RedEncoder;
 
@@ -52,7 +52,7 @@ impl Tone {
             || self.duration == 0
             || self.frequencies.iter().any(|f| *f > MAX_FREQUENCY)
         {
-            return Err(Error::Other(format!("not a valid tone: {self:?}")));
+            return Err(Error::InvalidTone);
         }
         let mut out = BytesMut::with_capacity(4 + 2 * self.frequencies.len());
         out.put_u16(
@@ -268,9 +268,10 @@ impl RedundantToneSender {
         control: ToneIntervalControl,
     ) -> Result<Self> {
         if tone_payload_type > 0x7F || red_payload_type > 0x7F {
-            return Err(Error::Other(format!(
-                "payload types {tone_payload_type} / {red_payload_type}: more than 127"
-            )));
+            return Err(Error::TonePayloadTypeOutOfRange {
+                tone: tone_payload_type,
+                red: red_payload_type,
+            });
         }
         Ok(RedundantToneSender {
             tone_payload_type,

@@ -74,6 +74,7 @@
 mod validated_test;
 
 use crate::attributes::*;
+use crate::error::*;
 use crate::error_code::CODE_UNKNOWN_ATTRIBUTE;
 use crate::fingerprint::FINGERPRINT;
 use crate::integrity::{
@@ -83,7 +84,6 @@ use crate::integrity::{
 use crate::message::*;
 use crate::uattrs::UnknownAttributes;
 use crypto::RTCCrypto;
-use shared::error::*;
 
 use std::fmt;
 use std::ops::Deref;

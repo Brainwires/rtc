@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use shared::error::Result;
+use crate::error::Result;
 
 use super::TypedAttribute;
 use crate::grammar::{self, invalid, syntax};

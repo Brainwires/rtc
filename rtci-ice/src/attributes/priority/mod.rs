@@ -1,9 +1,9 @@
 #[cfg(test)]
 mod priority_test;
 
-use shared::error::*;
 use stun::attributes::ATTR_PRIORITY;
 use stun::checks::*;
+use stun::error::*;
 use stun::message::*;
 
 /// Represents PRIORITY attribute.

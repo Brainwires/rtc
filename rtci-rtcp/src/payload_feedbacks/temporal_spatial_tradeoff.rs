@@ -5,11 +5,9 @@
 //! Both carry the same FCI entry.
 //!
 //! [RFC 5104]: https://datatracker.ietf.org/doc/html/rfc5104#section-4.3.2
+use crate::error::{Error, Result};
 use crate::{header::*, packet::*, util::*};
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut};
 use std::fmt;
@@ -152,12 +150,16 @@ macro_rules! tst_packet {
         }
 
         impl Marshal for $name {
+    type Error = crate::Error;
+
             fn marshal_to(&self, buf: &mut [u8]) -> Result<usize> {
                 marshal_tst(buf, $format, self.raw_size(), self.sender_ssrc, &self.entries)
             }
         }
 
         impl Unmarshal for $name {
+    type Error = crate::Error;
+
             fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
             where
                 Self: Sized,

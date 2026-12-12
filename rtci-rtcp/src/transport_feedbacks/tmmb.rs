@@ -5,11 +5,9 @@
 //! entry.
 //!
 //! [RFC 5104]: https://datatracker.ietf.org/doc/html/rfc5104#section-4.2
+use crate::error::{Error, Result};
 use crate::{header::*, packet::*, util::*};
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut, Bytes};
 use std::fmt;
@@ -186,6 +184,8 @@ impl MarshalSize for TemporaryMaximumBitrateRequest {
 }
 
 impl Marshal for TemporaryMaximumBitrateRequest {
+    type Error = crate::Error;
+
     fn marshal_to(&self, buf: &mut [u8]) -> Result<usize> {
         // RFC 5104 4.2.1.1: the FCI "SHALL contain one or more FCI entries".
         if self.entries.is_empty() {
@@ -202,6 +202,8 @@ impl Marshal for TemporaryMaximumBitrateRequest {
 }
 
 impl Unmarshal for TemporaryMaximumBitrateRequest {
+    type Error = crate::Error;
+
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where
         Self: Sized,
@@ -272,6 +274,8 @@ impl MarshalSize for TemporaryMaximumBitrateNotification {
 }
 
 impl Marshal for TemporaryMaximumBitrateNotification {
+    type Error = crate::Error;
+
     fn marshal_to(&self, buf: &mut [u8]) -> Result<usize> {
         marshal_tmmb(
             buf,
@@ -284,6 +288,8 @@ impl Marshal for TemporaryMaximumBitrateNotification {
 }
 
 impl Unmarshal for TemporaryMaximumBitrateNotification {
+    type Error = crate::Error;
+
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where
         Self: Sized,

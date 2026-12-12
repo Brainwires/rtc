@@ -3,7 +3,7 @@
 
 use std::io::Cursor;
 
-use shared::error::Error;
+use crate::error::Error;
 
 use super::mux::{self, AttributeLevel, MuxCategory};
 use super::*;

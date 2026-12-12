@@ -5,9 +5,9 @@ use std::ops::Add;
 use std::time::{Duration, Instant};
 
 use log::debug;
+use stun::Error as ChallengeError;
 use stun::attributes::*;
 use stun::error_code::*;
-use stun::long_term::ChallengeError;
 use stun::message::*;
 use stun::xoraddr::XorMappedAddress;
 

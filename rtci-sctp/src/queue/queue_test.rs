@@ -1,4 +1,4 @@
-use shared::error::{Error, Result};
+use crate::error::{Error, Result};
 
 use bytes::{Bytes, BytesMut};
 

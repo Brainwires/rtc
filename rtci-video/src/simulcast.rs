@@ -370,7 +370,7 @@ impl DependencyDescriptorWriter {
     ///
     /// Fails if `dd` violates the AOM Dependency Descriptor wire format.
     pub fn marshal(&self, dd: &DependencyDescriptor) -> shared::error::Result<Bytes> {
-        dd.marshal(&self.structure)
+        Ok(dd.marshal(&self.structure)?)
     }
 }
 

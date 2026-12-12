@@ -29,6 +29,8 @@ impl MarshalSize for MessageType {
 }
 
 impl Marshal for MessageType {
+    type Error = shared::error::Error;
+
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         let b = match self {
             MessageType::DataChannelThreshold => MESSAGE_TYPE_THRESHOLD, // internal usage only
@@ -44,6 +46,8 @@ impl Marshal for MessageType {
 }
 
 impl Unmarshal for MessageType {
+    type Error = shared::error::Error;
+
     fn unmarshal<B>(buf: &mut B) -> Result<Self>
     where
         B: Buf,

@@ -1,7 +1,7 @@
 use super::*;
+use crate::error::Result;
 use crate::message::name::*;
 use crate::message::packer::*;
-use shared::error::Result;
 
 // An MXResource is an mx Resource record.
 #[derive(Default, Debug, Clone, PartialEq, Eq)]

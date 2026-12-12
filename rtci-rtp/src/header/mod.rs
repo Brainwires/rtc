@@ -14,10 +14,8 @@
 //!
 //! [RFC 8285]: https://datatracker.ietf.org/doc/html/rfc8285
 
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use crate::error::{Error, Result};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut, Bytes};
 
@@ -812,6 +810,8 @@ impl Default for Header {
 }
 
 impl Unmarshal for Header {
+    type Error = crate::Error;
+
     /// Unmarshal parses the passed byte slice and stores the result in the Header this method is called upon
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where
@@ -1049,6 +1049,8 @@ impl MarshalSize for Header {
 }
 
 impl Marshal for Header {
+    type Error = crate::Error;
+
     /// Marshal serializes the header and writes to the buffer.
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         /*

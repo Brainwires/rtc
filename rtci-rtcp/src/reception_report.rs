@@ -1,8 +1,6 @@
+use crate::error::{Error, Result};
 use crate::{header::*, packet::*, util::*};
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut};
 use std::any::Any;
@@ -121,6 +119,8 @@ impl MarshalSize for ReceptionReport {
 }
 
 impl Marshal for ReceptionReport {
+    type Error = crate::Error;
+
     /// marshal_to encodes the ReceptionReport in binary
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         /*
@@ -170,6 +170,8 @@ impl Marshal for ReceptionReport {
 }
 
 impl Unmarshal for ReceptionReport {
+    type Error = crate::Error;
+
     /// unmarshal decodes the ReceptionReport from binary
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where

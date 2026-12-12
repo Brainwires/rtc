@@ -22,9 +22,9 @@ use crate::dtls13::handshake_test::{
     take,
 };
 use crate::endpoint::Endpoint;
+use crate::error::Result;
 use crate::session::{MemorySessionCache, MemorySessionStore};
 use bytes::BytesMut;
-use shared::error::Result;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Instant;

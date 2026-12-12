@@ -308,9 +308,8 @@ fn cbc_rejects_bad_padding_and_bad_macs_alike() {
             hand_built_cbc_record(PAYLOAD, true, &one_byte_wrong),
         ),
     ] {
-        assert_eq!(
-            cbc_receiver().decrypt(&record),
-            Err(Error::ErrInvalidMac),
+        assert!(
+            matches!(cbc_receiver().decrypt(&record), Err(Error::ErrInvalidMac)),
             "{name}"
         );
     }

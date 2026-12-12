@@ -8,7 +8,7 @@ use crate::AssociationError;
 use crate::association::Event;
 use crate::chunk::chunk_payload_data::PayloadProtocolIdentifier;
 use crate::chunk::chunk_type::CT_PAYLOAD_DATA;
-use shared::error::Result;
+use crate::error::Result;
 use std::time::Duration;
 
 /// 1) Send 4 messages and lose the first. 2) The other 3 arrive and their SACKs trigger fast

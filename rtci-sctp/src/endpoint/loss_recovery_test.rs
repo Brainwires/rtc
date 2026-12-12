@@ -8,7 +8,7 @@ use crate::association::stream::ReliabilityType;
 use crate::association::timer::TimerConfig;
 use crate::chunk::chunk_payload_data::PayloadProtocolIdentifier;
 use crate::chunk::chunk_type::{CT_FORWARD_TSN, CT_PAYLOAD_DATA};
-use shared::error::Result;
+use crate::error::Result;
 use std::collections::HashSet;
 use std::time::Duration;
 

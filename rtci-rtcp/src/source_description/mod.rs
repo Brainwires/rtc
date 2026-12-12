@@ -3,11 +3,9 @@ mod source_description_items_test;
 #[cfg(test)]
 mod source_description_test;
 
+use crate::error::{Error, Result};
 use crate::{header::*, packet::*, util::*};
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut, Bytes};
 use std::any::Any;
@@ -162,6 +160,8 @@ impl MarshalSize for SourceDescriptionChunk {
 }
 
 impl Marshal for SourceDescriptionChunk {
+    type Error = crate::Error;
+
     /// Marshal encodes the SourceDescriptionChunk in binary
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         if buf.remaining_mut() < self.marshal_size() {
@@ -194,6 +194,8 @@ impl Marshal for SourceDescriptionChunk {
 }
 
 impl Unmarshal for SourceDescriptionChunk {
+    type Error = crate::Error;
+
     /// Unmarshal decodes the SourceDescriptionChunk from binary
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where
@@ -300,6 +302,8 @@ impl MarshalSize for SourceDescriptionItem {
 }
 
 impl Marshal for SourceDescriptionItem {
+    type Error = crate::Error;
+
     /// Marshal encodes the SourceDescriptionItem in binary
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         /*
@@ -334,6 +338,8 @@ impl Marshal for SourceDescriptionItem {
 }
 
 impl Unmarshal for SourceDescriptionItem {
+    type Error = crate::Error;
+
     /// Unmarshal decodes the SourceDescriptionItem from binary
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where
@@ -443,6 +449,8 @@ impl MarshalSize for SourceDescription {
 }
 
 impl Marshal for SourceDescription {
+    type Error = crate::Error;
+
     /// Marshal encodes the SourceDescription in binary
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         if self.chunks.len() > COUNT_MAX {
@@ -489,6 +497,8 @@ impl Marshal for SourceDescription {
 }
 
 impl Unmarshal for SourceDescription {
+    type Error = crate::Error;
+
     /// Unmarshal decodes the SourceDescription from binary
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where

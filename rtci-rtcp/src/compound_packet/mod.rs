@@ -3,13 +3,11 @@ mod compound_packet_test;
 #[cfg(test)]
 mod validation_test;
 
+use crate::error::{Error, Result};
 use crate::{
     header::*, packet::*, receiver_report::*, sender_report::*, source_description::*, util::*,
 };
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, Bytes};
 use std::any::Any;
@@ -81,6 +79,8 @@ impl MarshalSize for CompoundPacket {
 }
 
 impl Marshal for CompoundPacket {
+    type Error = crate::Error;
+
     /// Marshal encodes the CompoundPacket as binary.
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         self.validate()?;
@@ -95,6 +95,8 @@ impl Marshal for CompoundPacket {
 }
 
 impl Unmarshal for CompoundPacket {
+    type Error = crate::Error;
+
     /// Reads a datagram as the compound packet RFC 3550 defines, and nothing less: the header
     /// checks of Appendix A.2 ([`validate_compound`]), then every packet, then the rules of
     /// §6.1 ([`CompoundPacket::validate`]). A reduced-size datagram (RFC 5506) fails here; read

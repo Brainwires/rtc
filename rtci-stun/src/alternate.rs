@@ -13,11 +13,11 @@ mod alternate_test;
 
 use crate::addr::{AlternateServer, MappedAddress};
 use crate::attributes::*;
+use crate::error::*;
 use crate::error_code::{CODE_TRY_ALTERNATE, ErrorCodeAttribute};
 use crate::message::*;
 use crate::textattrs::TextAttribute;
 use crate::validated::ValidatedMessage;
-use shared::error::*;
 
 use std::net::{IpAddr, SocketAddr};
 use std::time::{Duration, Instant};

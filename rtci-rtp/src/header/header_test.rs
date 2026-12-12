@@ -1,9 +1,9 @@
 use super::*;
-use shared::error::Error;
+use crate::error::Error;
 use shared::marshal::Marshal;
 
 /// Helper: create a minimal valid header and marshal it, returning the result.
-fn marshal_header(header: &Header) -> shared::error::Result<usize> {
+fn marshal_header(header: &Header) -> crate::error::Result<usize> {
     let mut buf = vec![0u8; header.marshal_size()];
     header.marshal_to(&mut buf[..])
 }

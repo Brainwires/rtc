@@ -36,9 +36,9 @@
 #[cfg(test)]
 mod red_test;
 
+use crate::error::{Error, Result};
 use crate::packetizer::Depacketizer;
 use bytes::{Buf, BufMut, Bytes};
-use shared::error::{Error, Result};
 use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 use std::collections::VecDeque;
 
@@ -143,40 +143,29 @@ impl RedPacket {
     /// As [`RedPacket::new`], plus: no block, or a primary block anywhere but last.
     pub fn from_blocks(blocks: Vec<RedBlock>) -> Result<Self> {
         if blocks.is_empty() || blocks.len() > RED_MAX_BLOCKS {
-            return Err(Error::Other(format!(
-                "a RED payload has 1 to {RED_MAX_BLOCKS} blocks, not {}",
-                blocks.len()
-            )));
+            return Err(Error::RedInvalidBlockCount {
+                count: blocks.len(),
+                max: RED_MAX_BLOCKS,
+            });
         }
         let last = blocks.len() - 1;
         for (i, block) in blocks.iter().enumerate() {
             if block.primary != (i == last) {
-                return Err(Error::Other(
-                    "the primary block must be the last and only primary".into(),
-                ));
+                return Err(Error::RedInvalidPrimaryBlock);
             }
             if block.payload_type > RED_MAX_PAYLOAD_TYPE {
-                return Err(Error::Other(format!(
-                    "RED block payload type {} exceeds 127",
-                    block.payload_type
-                )));
+                return Err(Error::RedPayloadTypeOutOfRange(block.payload_type));
             }
             if block.primary {
                 if block.timestamp_offset != 0 {
-                    return Err(Error::Other("the RED primary has no offset".into()));
+                    return Err(Error::RedPrimaryHasTimestampOffset);
                 }
             } else {
                 if block.timestamp_offset > RED_MAX_TIMESTAMP_OFFSET {
-                    return Err(Error::Other(format!(
-                        "RED timestamp offset {} exceeds 0x3FFF",
-                        block.timestamp_offset
-                    )));
+                    return Err(Error::RedTimestampOffsetOutOfRange(block.timestamp_offset));
                 }
                 if block.data.len() > RED_MAX_BLOCK_LENGTH {
-                    return Err(Error::Other(format!(
-                        "RED block length {} exceeds 0x3FF",
-                        block.data.len()
-                    )));
+                    return Err(Error::RedBlockLengthOutOfRange(block.data.len()));
                 }
             }
         }
@@ -201,9 +190,10 @@ impl RedPacket {
                 break first;
             }
             if headers.len() + 1 >= RED_MAX_BLOCKS {
-                return Err(Error::Other(format!(
-                    "RED payload has more than {RED_MAX_BLOCKS} blocks"
-                )));
+                return Err(Error::RedInvalidBlockCount {
+                    count: headers.len() + 2,
+                    max: RED_MAX_BLOCKS,
+                });
             }
             let Some(header) = payload.get(pos..pos + RED_REDUNDANT_HEADER_SIZE) else {
                 return Err(Error::ErrShortPacket);
@@ -257,6 +247,8 @@ impl MarshalSize for RedPacket {
 }
 
 impl Marshal for RedPacket {
+    type Error = crate::Error;
+
     /// Writes the headers, F set on all but the primary's, then the data blocks.
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         let size = self.marshal_size();
@@ -280,6 +272,8 @@ impl Marshal for RedPacket {
 }
 
 impl Unmarshal for RedPacket {
+    type Error = crate::Error;
+
     /// Parses all remaining bytes of `buf` as one RED payload (see [`RedPacket::parse`]).
     fn unmarshal<B>(buf: &mut B) -> Result<Self>
     where
@@ -373,9 +367,7 @@ impl RedEncoder {
         redundant_copy: Option<Bytes>,
     ) -> Result<RedPacket> {
         if payload_type > RED_MAX_PAYLOAD_TYPE {
-            return Err(Error::Other(format!(
-                "RED block payload type {payload_type} exceeds 127"
-            )));
+            return Err(Error::RedPayloadTypeOutOfRange(payload_type));
         }
         let primary_size = RED_PRIMARY_HEADER_SIZE + payload.len();
         if primary_size > self.max_payload_size {
@@ -456,9 +448,7 @@ impl RedEncoder {
         redundant: Option<Bytes>,
     ) -> Result<crate::packet::Packet> {
         if red_payload_type > RED_MAX_PAYLOAD_TYPE {
-            return Err(Error::Other(format!(
-                "RED payload type {red_payload_type} exceeds 127"
-            )));
+            return Err(Error::RedPayloadTypeOutOfRange(red_payload_type));
         }
         let payload = self
             .encode_packet_keeping(
@@ -673,20 +663,19 @@ pub fn parse_red_fmtp(fmtp: &str) -> Result<Vec<u8>> {
     let mut out = Vec::new();
     for entry in fmtp.split('/') {
         if out.len() == RED_MAX_BLOCKS {
-            return Err(Error::Other(format!(
-                "RED fmtp lists more than {RED_MAX_BLOCKS} encodings"
-            )));
+            return Err(Error::RedInvalidBlockCount {
+                count: out.len() + 1,
+                max: RED_MAX_BLOCKS,
+            });
         }
         if entry.is_empty() || entry.len() > 3 || !entry.bytes().all(|b| b.is_ascii_digit()) {
-            return Err(Error::Other(format!("invalid RED fmtp entry {entry:?}")));
+            return Err(Error::RedInvalidFmtp(format!("entry {entry:?}")));
         }
         let pt: u8 = entry
             .parse()
-            .map_err(|_| Error::Other(format!("invalid RED fmtp entry {entry:?}")))?;
+            .map_err(|_| Error::RedInvalidFmtp(format!("entry {entry:?}")))?;
         if pt > RED_MAX_PAYLOAD_TYPE {
-            return Err(Error::Other(format!(
-                "RED fmtp payload type {pt} exceeds 127"
-            )));
+            return Err(Error::RedPayloadTypeOutOfRange(pt));
         }
         out.push(pt);
     }

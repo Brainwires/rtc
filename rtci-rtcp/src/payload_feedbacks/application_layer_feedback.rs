@@ -1,11 +1,9 @@
 //! Application layer feedback (AFB, [RFC 4585] §6.4) that is not REMB.
 //!
 //! [RFC 4585]: https://datatracker.ietf.org/doc/html/rfc4585#section-6.4
+use crate::error::{Error, Result};
 use crate::{header::*, packet::*, util::*};
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut, Bytes};
 use std::fmt;
@@ -69,6 +67,8 @@ impl MarshalSize for ApplicationLayerFeedback {
 }
 
 impl Marshal for ApplicationLayerFeedback {
+    type Error = crate::Error;
+
     fn marshal_to(&self, buf: &mut [u8]) -> Result<usize> {
         if !self.data.len().is_multiple_of(4) {
             return Err(Error::WrongMarshalSize);
@@ -88,6 +88,8 @@ impl Marshal for ApplicationLayerFeedback {
 }
 
 impl Unmarshal for ApplicationLayerFeedback {
+    type Error = crate::Error;
+
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where
         Self: Sized,

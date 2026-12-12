@@ -1,7 +1,7 @@
 //! RFC 8285: the one-byte and two-byte header-extension forms, and RFC 3550 5.1's version.
 
 use super::*;
-use shared::error::Error;
+use crate::error::Error;
 use shared::marshal::{Marshal, Unmarshal};
 
 /// V=2, X=1, PT 96, seq 1, ts 2, SSRC 3, then an extension block with this profile and body
@@ -17,18 +17,18 @@ fn packet_with_block(profile: u16, block: &[u8]) -> Bytes {
     Bytes::from(raw)
 }
 
-fn parse(raw: &Bytes) -> shared::error::Result<Header> {
+fn parse(raw: &Bytes) -> crate::error::Result<Header> {
     Header::unmarshal(&mut raw.clone())
 }
 
-fn marshal(header: &Header) -> shared::error::Result<Bytes> {
+fn marshal(header: &Header) -> crate::error::Result<Bytes> {
     Ok(header.marshal()?.freeze())
 }
 
 // --- RFC 8285 4.3: appbits ---
 
 #[test]
-fn a_two_byte_block_is_parsed_whatever_its_appbits() -> shared::error::Result<()> {
+fn a_two_byte_block_is_parsed_whatever_its_appbits() -> crate::error::Result<()> {
     // The audit's reproduction (H1): profile 0x1001, one element with ID 5.
     for appbits in 0..=0xFu16 {
         let raw = packet_with_block(0x1000 | appbits, &[0x05, 0x01, 0xAA, 0x00]);
@@ -44,7 +44,7 @@ fn a_two_byte_block_is_parsed_whatever_its_appbits() -> shared::error::Result<()
 }
 
 #[test]
-fn a_profile_next_to_the_two_byte_range_is_an_rfc3550_extension() -> shared::error::Result<()> {
+fn a_profile_next_to_the_two_byte_range_is_an_rfc3550_extension() -> crate::error::Result<()> {
     for profile in [0x0FFFu16, 0x1010, 0x2000, 0xBEDF] {
         let raw = packet_with_block(profile, &[0x05, 0x01, 0xAA, 0x00]);
         let header = parse(&raw)?;
@@ -59,7 +59,7 @@ fn a_profile_next_to_the_two_byte_range_is_an_rfc3550_extension() -> shared::err
 }
 
 #[test]
-fn an_element_set_on_a_header_with_appbits_keeps_the_two_byte_form() -> shared::error::Result<()> {
+fn an_element_set_on_a_header_with_appbits_keeps_the_two_byte_form() -> crate::error::Result<()> {
     let raw = packet_with_block(0x100A, &[0x05, 0x01, 0xAA, 0x00]);
     let mut header = parse(&raw)?;
     header.set_extension(200, Bytes::from_static(&[1, 2, 3]))?;
@@ -73,7 +73,7 @@ fn an_element_set_on_a_header_with_appbits_keeps_the_two_byte_form() -> shared::
 
 #[test]
 fn id_zero_with_a_length_ends_the_one_byte_block_and_keeps_what_came_before()
--> shared::error::Result<()> {
+-> crate::error::Result<()> {
     // The audit's reproduction (H2): element ID 1, then 0x02 (ID 0, length nibble 2).
     let raw = packet_with_block(0xBEDE, &[0x10, 0xAA, 0x02, 0x01, 0x02, 0x03, 0x00, 0x00]);
     let header = parse(&raw)?;
@@ -88,7 +88,7 @@ fn id_zero_with_a_length_ends_the_one_byte_block_and_keeps_what_came_before()
 }
 
 #[test]
-fn id_zero_with_a_length_that_runs_past_the_block_is_not_an_error() -> shared::error::Result<()> {
+fn id_zero_with_a_length_that_runs_past_the_block_is_not_an_error() -> crate::error::Result<()> {
     // The length of an ID 0 element is ignored, so it cannot make the packet invalid.
     let raw = packet_with_block(0xBEDE, &[0x10, 0xAA, 0x0F, 0x00]);
     let header = parse(&raw)?;
@@ -100,7 +100,7 @@ fn id_zero_with_a_length_that_runs_past_the_block_is_not_an_error() -> shared::e
 
 #[test]
 fn an_id_above_14_on_a_header_without_extensions_takes_the_two_byte_form()
--> shared::error::Result<()> {
+-> crate::error::Result<()> {
     // The audit's reproduction (H3): it was Ok with profile 0xBEDE, and marshal then failed.
     let mut header = Header::default();
     header.set_extension(20, Bytes::from_static(&[0x12, 0x34]))?;
@@ -116,7 +116,7 @@ fn an_id_above_14_on_a_header_without_extensions_takes_the_two_byte_form()
 
 #[test]
 fn an_empty_element_on_a_header_without_extensions_takes_the_two_byte_form()
--> shared::error::Result<()> {
+-> crate::error::Result<()> {
     // The one-byte form cannot carry a zero-length element (its length field is len - 1).
     let mut header = Header::default();
     header.set_extension(3, Bytes::new())?;
@@ -173,7 +173,7 @@ fn a_one_byte_header_refuses_an_element_that_needs_the_two_byte_form() {
 
 #[test]
 fn the_upgrading_setter_converts_a_one_byte_header_when_the_element_needs_it()
--> shared::error::Result<()> {
+-> crate::error::Result<()> {
     let mut header = Header::default();
     header.set_extension(1, Bytes::from_static(&[0xA1]))?;
     header.set_extension(14, Bytes::from(vec![0xE0; 16]))?;
@@ -196,7 +196,7 @@ fn the_upgrading_setter_converts_a_one_byte_header_when_the_element_needs_it()
 }
 
 #[test]
-fn the_upgrading_setter_keeps_the_one_byte_form_when_the_element_fits() -> shared::error::Result<()>
+fn the_upgrading_setter_keeps_the_one_byte_form_when_the_element_fits() -> crate::error::Result<()>
 {
     let mut header = Header::default();
     header.set_extension(1, Bytes::from_static(&[0xA1]))?;
@@ -225,7 +225,7 @@ fn the_upgrading_setter_refuses_what_no_form_carries() {
 }
 
 #[test]
-fn upgrade_to_two_byte_keeps_every_element_and_is_idempotent() -> shared::error::Result<()> {
+fn upgrade_to_two_byte_keeps_every_element_and_is_idempotent() -> crate::error::Result<()> {
     let mut header = Header::default();
     header.upgrade_to_two_byte()?;
     assert!(!header.extension, "nothing to convert");
@@ -253,7 +253,7 @@ fn upgrade_to_two_byte_keeps_every_element_and_is_idempotent() -> shared::error:
 // --- RFC 8285 4.3: one id space for both forms ---
 
 #[test]
-fn an_id_reads_the_same_through_either_form() -> shared::error::Result<()> {
+fn an_id_reads_the_same_through_either_form() -> crate::error::Result<()> {
     let one_byte = parse(&packet_with_block(0xBEDE, &[0x51, 0xCA, 0xFE, 0x00]))?;
     let two_byte = parse(&packet_with_block(0x1000, &[0x05, 0x02, 0xCA, 0xFE]))?;
     assert_eq!(one_byte.get_extension(5), two_byte.get_extension(5));
@@ -267,7 +267,7 @@ fn an_id_reads_the_same_through_either_form() -> shared::error::Result<()> {
 // --- RFC 8285 4.1.1: no empty extension block ---
 
 #[test]
-fn deleting_the_last_element_removes_the_extension_block() -> shared::error::Result<()> {
+fn deleting_the_last_element_removes_the_extension_block() -> crate::error::Result<()> {
     let mut header = Header::default();
     header.set_extension(1, Bytes::from_static(&[0xAA]))?;
     header.set_extension(2, Bytes::from_static(&[0xBB]))?;
@@ -287,7 +287,7 @@ fn deleting_the_last_element_removes_the_extension_block() -> shared::error::Res
 // --- RFC 3550 5.3.1: a zero-length extension ---
 
 #[test]
-fn an_extension_block_of_length_zero_is_valid() -> shared::error::Result<()> {
+fn an_extension_block_of_length_zero_is_valid() -> crate::error::Result<()> {
     for profile in [0xBEDEu16, 0x1000, 0x4321] {
         let raw = packet_with_block(profile, &[]);
         let header = parse(&raw)?;
@@ -301,7 +301,7 @@ fn an_extension_block_of_length_zero_is_valid() -> shared::error::Result<()> {
 // --- RFC 3550 5.1: version ---
 
 #[test]
-fn a_default_header_is_version_2_on_the_wire() -> shared::error::Result<()> {
+fn a_default_header_is_version_2_on_the_wire() -> crate::error::Result<()> {
     // The audit's reproduction (B7): a header built from `Default` went out as version 0.
     let header = Header {
         ssrc: 7,
@@ -346,7 +346,7 @@ fn a_payload_type_that_does_not_fit_seven_bits_is_not_marshalled() {
 // --- RFC 3550 5.1: the CSRC list ---
 
 #[test]
-fn the_csrc_list_and_an_extension_survive_a_round_trip_together() -> shared::error::Result<()> {
+fn the_csrc_list_and_an_extension_survive_a_round_trip_together() -> crate::error::Result<()> {
     let mut header = Header {
         csrc: (1..=15).collect(),
         ..Default::default()

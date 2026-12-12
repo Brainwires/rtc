@@ -11,10 +11,10 @@ use crate::config::ConfigBuilder;
 use crate::curve::EllipticCurveType;
 use crate::curve::named_curve::NamedCurve;
 use crate::dtls13::handshake_test::provider;
+use crate::error::{Error, Result};
 use crate::handshake::handshake_message_server_key_exchange::HandshakeMessageServerKeyExchange;
 use crate::signature_hash_algorithm::{HashAlgorithm, SignatureAlgorithm, SignatureHashAlgorithm};
 use crate::state::State;
-use shared::error::{Error, Result};
 
 fn server_key_exchange(named_curve: NamedCurve) -> HandshakeMessageServerKeyExchange {
     HandshakeMessageServerKeyExchange {

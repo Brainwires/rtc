@@ -1,10 +1,11 @@
 use crypto::default_provider;
 use rtci_dtls::{
+    Error,
     config::{ClientAuthType, ConfigBuilder, VerifyPeerCertificateFn},
     crypto::Certificate,
     endpoint::{Endpoint, EndpointEvent},
 };
-use shared::{TransportProtocol, error::Error};
+use shared::TransportProtocol;
 use std::{
     net::SocketAddr,
     sync::Arc,

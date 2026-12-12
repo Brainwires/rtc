@@ -1,6 +1,6 @@
 //! Checking a whole description: [`SessionDescription::validate`].
 
-use shared::error::{Error, Result};
+use crate::error::{Error, Result};
 
 use super::mux::{self, AttributeLevel};
 use super::*;

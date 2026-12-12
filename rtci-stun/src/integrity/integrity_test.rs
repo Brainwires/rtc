@@ -165,10 +165,10 @@ fn explicit_custom_provider_round_trip_and_truncated_tag_rejection() -> Result<(
         .expect("MESSAGE-INTEGRITY attribute");
     attribute.value.pop();
     attribute.length -= 1;
-    assert_eq!(
+    assert!(matches!(
         MessageIntegrity::check(&mut message, integrity.key.as_ref(), provider.crypto()),
         Err(Error::ErrIntegrityMismatch)
-    );
+    ));
 
     Ok(())
 }
@@ -483,10 +483,10 @@ fn test_rfc5769_long_term_sample_request_verifies() -> Result<()> {
     let key =
         MessageIntegrity::long_term_integrity_key(username, realm, "TheMatrIX".to_owned(), crypto)?;
     MessageIntegrity::check(&mut request, &key, crypto)?;
-    assert_eq!(
+    assert!(matches!(
         MessageIntegrity::check(&mut request, b"0123456789abcdef", crypto),
         Err(Error::ErrIntegrityMismatch)
-    );
+    ));
     Ok(())
 }
 
@@ -550,6 +550,6 @@ fn test_message_integrity_checks_with_attributes_after_it() -> Result<()> {
 
     // No integrity attribute goes after FINGERPRINT (section 14.7).
     let result = MessageIntegritySha256::new_raw(key.to_vec(), crypto).add_to(&mut m);
-    assert_eq!(result, Err(Error::ErrFingerprintBeforeIntegrity));
+    assert!(matches!(result, Err(Error::ErrFingerprintBeforeIntegrity)));
     Ok(())
 }

@@ -45,7 +45,7 @@ fn test_build_refuses_a_message_past_the_length_limit() {
         Box::new(Filler(65_532)),
         Box::new(FINGERPRINT),
     ]);
-    assert_eq!(result, Err(Error::ErrPacketTooBig));
+    assert!(matches!(result, Err(Error::ErrPacketTooBig)));
 }
 
 /// Without `build`, the header still never claims a short length for a long message: it

@@ -94,7 +94,7 @@ mod policy;
 pub use framing::stream_frame_len;
 pub use policy::{DEFAULT_DENIED_IPV4, DEFAULT_DENIED_IPV6, IpRange, PeerPolicy, embedded_ipv4};
 pub use shared::TransportProtocol;
-pub use stun::server::StreamError;
+pub use stun::Error as StreamError;
 
 use std::collections::{HashMap, VecDeque};
 use std::fmt;

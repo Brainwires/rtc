@@ -669,7 +669,7 @@ impl Relay<'_> {
                     ));
                     return Ok(());
                 }
-                Err(err) => RequestError::Failed(err),
+                Err(err) => RequestError::Failed(err.into()),
             }
         };
 
@@ -1334,7 +1334,7 @@ impl Relay<'_> {
         let mut updated_lifetime = proto::lifetime::Lifetime::default();
         if let Err(err) = updated_lifetime.get_from(&res) {
             // A success that does not say for how long: nothing to extend the allocation by.
-            self.refresh_failed(now, lifetime, RequestError::Failed(err));
+            self.refresh_failed(now, lifetime, RequestError::Failed(err.into()));
             return Ok(());
         }
 

@@ -499,7 +499,7 @@ impl RTCSessionDescription {
         )
         .map_err(|err| Error::SdpSyntaxError {
             line_number: err.line_number,
-            error: Box::new(err.error),
+            error: Box::new(err.error.into()),
         })
     }
 

@@ -1,11 +1,9 @@
 #[cfg(test)]
 mod rapid_resynchronization_request_test;
 
+use crate::error::{Error, Result};
 use crate::{header::*, packet::*, util::*};
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut};
 use std::any::Any;
@@ -79,6 +77,8 @@ impl MarshalSize for RapidResynchronizationRequest {
 }
 
 impl Marshal for RapidResynchronizationRequest {
+    type Error = crate::Error;
+
     /// Marshal encodes the RapidResynchronizationRequest in binary
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         /*
@@ -107,6 +107,8 @@ impl Marshal for RapidResynchronizationRequest {
 }
 
 impl Unmarshal for RapidResynchronizationRequest {
+    type Error = crate::Error;
+
     /// Unmarshal decodes the RapidResynchronizationRequest from binary
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where

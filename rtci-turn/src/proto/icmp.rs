@@ -7,7 +7,7 @@ use stun::attributes::*;
 use stun::checks::*;
 use stun::message::*;
 
-use shared::error::{Error, Result};
+use stun::error::{Error, Result};
 
 /// The `ICMP` attribute type (0x8004), comprehension-optional.
 pub const ATTR_ICMP: AttrType = AttrType(0x8004);
@@ -54,7 +54,9 @@ impl Setter for Icmp {
     /// Fails if the type does not fit 7 bits or the code 9 bits.
     fn add_to(&self, m: &mut Message) -> Result<()> {
         if self.icmp_type > ICMP_TYPE_MAX || self.code > ICMP_CODE_MAX {
-            return Err(Error::Other(format!("{self} does not fit the attribute")));
+            return Err(Error::InvalidAttributeValue(format!(
+                "{self} does not fit the attribute"
+            )));
         }
         let mut v = vec![0; ICMP_SIZE];
         let type_and_code = (u16::from(self.icmp_type) << 9) | self.code;

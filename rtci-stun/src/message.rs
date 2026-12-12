@@ -15,7 +15,7 @@ mod message_length_test;
 mod message_test;
 
 use crate::attributes::*;
-use shared::error::*;
+use crate::error::*;
 
 use base64::prelude::*;
 use std::fmt;
@@ -372,34 +372,25 @@ impl Message {
         let full_size = MESSAGE_HEADER_SIZE + size; // len(m.Raw)
 
         if buf[0] & 0xc0 != 0 {
-            return Err(Error::Other(format!(
-                "the first two bits of a STUN message are zero, got first byte {:#04x}",
-                buf[0]
-            )));
+            return Err(Error::InvalidLeadingBits(buf[0]));
         }
         if cookie != MAGIC_COOKIE {
-            return Err(Error::Other(format!(
-                "{cookie:x} is invalid magic cookie (should be {MAGIC_COOKIE:x})"
-            )));
+            return Err(Error::InvalidMagicCookie(cookie));
         }
         if !size.is_multiple_of(PADDING) {
-            return Err(Error::Other(format!(
-                "message length {size} is not a multiple of {PADDING}"
-            )));
+            return Err(Error::MessageLengthNotPadded(size));
         }
         if buf.len() < full_size {
-            return Err(Error::Other(format!(
-                "buffer length {} is less than {} (expected message size)",
-                buf.len(),
-                full_size
-            )));
+            return Err(Error::BufferTooShortForMessage {
+                actual: buf.len(),
+                expected: full_size,
+            });
         }
         if buf.len() > full_size {
-            return Err(Error::Other(format!(
-                "buffer length {} is more than {} (expected message size)",
-                buf.len(),
-                full_size
-            )));
+            return Err(Error::TrailingBytesAfterMessage {
+                actual: buf.len(),
+                expected: full_size,
+            });
         }
 
         // saving header data
@@ -416,11 +407,10 @@ impl Message {
         while offset < size {
             // checking that we have enough bytes to read header
             if b.len() < ATTRIBUTE_HEADER_SIZE {
-                return Err(Error::Other(format!(
-                    "buffer length {} is less than {} (expected header size)",
-                    b.len(),
-                    ATTRIBUTE_HEADER_SIZE
-                )));
+                return Err(Error::BufferTooShortForAttributeHeader {
+                    actual: b.len(),
+                    expected: ATTRIBUTE_HEADER_SIZE,
+                });
             }
 
             let mut a = RawAttribute {
@@ -435,12 +425,11 @@ impl Message {
             offset += ATTRIBUTE_HEADER_SIZE;
             if b.len() < a_buff_l {
                 // checking size
-                return Err(Error::Other(format!(
-                    "buffer length {} is less than {} (expected value size for {})",
-                    b.len(),
-                    a_buff_l,
-                    a.typ
-                )));
+                return Err(Error::BufferTooShortForAttributeValue {
+                    actual: b.len(),
+                    expected: a_buff_l,
+                    attr: a.typ,
+                });
             }
             a.value = b[..a_l].to_vec();
             offset += a_buff_l;

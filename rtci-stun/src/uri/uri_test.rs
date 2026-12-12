@@ -105,8 +105,14 @@ fn test_strict_parser_rejects_stuns_with_an_ip_address() -> Result<()> {
         "stuns:192.0.2.1:5349",
         "stuns:[2001:db8::1]:5349",
     ] {
-        assert_eq!(Uri::parse_uri(input), Err(Error::ErrHost), "{input}");
-        assert_eq!(Uri::parse_uri_strict(input), Err(Error::ErrHost), "{input}");
+        assert!(
+            matches!(Uri::parse_uri(input), Err(Error::ErrHost)),
+            "{input}"
+        );
+        assert!(
+            matches!(Uri::parse_uri_strict(input), Err(Error::ErrHost)),
+            "{input}"
+        );
         let lenient = Uri::parse_uri_lenient(input)?;
         assert!(lenient.is_secure() && lenient.host_is_ip());
     }

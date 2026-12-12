@@ -14,11 +14,11 @@ use crate::cipher_suite::CipherSuiteId;
 use crate::config::{DtlsVersion, HandshakeConfig};
 use crate::crypto::Certificate;
 use crate::curve::named_curve::{NamedCurve, NamedCurveKeypair};
+use crate::error::{Error, Result};
 use crate::extension::Extension;
 use crate::extension::extension_use_srtp::SrtpProtectionProfile;
 use crate::signature_hash_algorithm::SignatureHashAlgorithm;
 use crypto::{HmacAlgorithm, RTCCryptoProvider};
-use shared::error::{Error, Result};
 use std::net::{IpAddr, SocketAddr};
 use std::time::Instant;
 
@@ -632,7 +632,7 @@ impl RetryCookie {
             ),
             None => (vec![], 0),
         };
-        let crypto_error = |error: crypto::CryptoError| Error::Crypto(error.to_string());
+        let crypto_error = |error: crypto::CryptoError| Error::Crypto(error);
         let mut mac = provider
             .crypto()
             .new_hmac(HmacAlgorithm::Sha256, secret)

@@ -29,7 +29,7 @@ pub(crate) struct HandshakeCachePullRule {
 }
 
 /// Why [`HandshakeCache::full_pull_map`] could not hand out a flight.
-#[derive(Debug, PartialEq)]
+#[derive(Debug)]
 pub(crate) enum PullError {
     /// A message of the flight has not arrived yet.
     Incomplete,
@@ -288,7 +288,7 @@ impl HandshakeCache {
 
         crypto
             .hash(hf.hash_algorithm(), &merged)
-            .map_err(|error| Error::Crypto(error.to_string()))
+            .map_err(|error| Error::Crypto(error))
     }
 
     /// Whether `data`, one complete handshake message with its header, is byte for byte the

@@ -8,7 +8,7 @@ use super::messages::*;
 use crate::config::{ClientAuthType, ConfigBuilder};
 use crate::crypto::Certificate;
 use crate::endpoint::EndpointEvent;
-use shared::error::{Error, Result};
+use crate::error::{Error, Result};
 use std::sync::Arc;
 
 fn certificate(name: &str) -> Certificate {
@@ -308,7 +308,7 @@ fn the_peer_certificate_check_decides_on_the_answer() -> Result<()> {
     let mut pair = Pair::new(
         authenticating_client(Some(certificate("client"))),
         server_builder().with_verify_peer_certificate(Some(Arc::new(|_, _| {
-            Err(Error::Other("not this client".to_owned()))
+            Err(Error::PeerCertificateRejected("not this client".to_owned()))
         }))),
     )?
     .complete();

@@ -33,7 +33,7 @@ mod svc_pattern_test;
 use std::fmt;
 use std::str::FromStr;
 
-use shared::error::{Error, Result};
+use crate::error::{Error, Result};
 
 use crate::codec::dependency_descriptor::{
     DecodeTargetIndication, FrameDependencyStructure, FrameDependencyTemplate, RenderResolution,
@@ -274,7 +274,7 @@ impl FromStr for ScalabilityMode {
             .iter()
             .copied()
             .find(|mode| mode.as_str() == s)
-            .ok_or_else(|| Error::Other(format!("\"{s}\" is not a scalability mode")))
+            .ok_or_else(|| Error::UnknownScalabilityMode(s.to_owned()))
     }
 }
 
@@ -669,9 +669,7 @@ impl ScalabilityPattern {
                 match (u16::try_from(width), u16::try_from(height)) {
                     (Ok(width), Ok(height)) => resolutions.push((width, height)),
                     _ => {
-                        return Err(Error::Other(format!(
-                            "VP9 scalability structure: {width}x{height} does not fit 16 bits"
-                        )));
+                        return Err(Error::Vp9ResolutionOutOfRange { width, height });
                     }
                 }
             }
@@ -679,9 +677,7 @@ impl ScalabilityPattern {
         let mut picture_group = vec![];
         if !flexible_mode {
             if mode.has_temporal_shift() {
-                return Err(Error::Other(format!(
-                    "VP9 non-flexible mode cannot carry {mode}: its spatial layers have different temporal structures"
-                )));
+                return Err(Error::Vp9NonFlexibleTemporalShift(mode.as_str()));
             }
             // (TID, P_DIFF) of each picture of one period, from the key picture on.
             let group: &[(u8, u8)] = match mode.temporal_layers() {

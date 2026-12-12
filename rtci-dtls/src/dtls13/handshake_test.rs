@@ -9,11 +9,11 @@ use crate::cipher_suite::CipherSuiteId;
 use crate::config::{ClientAuthType, ConfigBuilder, DtlsVersion, HandshakeConfig};
 use crate::crypto::Certificate;
 use crate::endpoint::{Endpoint, EndpointEvent};
+use crate::error::{Error, Result};
 use crate::extension::extension_use_srtp::SrtpProtectionProfile;
 use bytes::BytesMut;
 use crypto::RTCCryptoProvider;
 use shared::TransportProtocol;
-use shared::error::{Error, Result};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -1365,7 +1365,9 @@ fn the_peer_certificate_callback_decides() -> Result<()> {
 
     let mut pair = Pair::new(
         client_builder().with_verify_peer_certificate(Some(Arc::new(|_, _| {
-            Err(Error::Other("fingerprint mismatch".to_owned()))
+            Err(Error::PeerCertificateRejected(
+                "fingerprint mismatch".to_owned(),
+            ))
         }))),
         server_builder(),
     )?;

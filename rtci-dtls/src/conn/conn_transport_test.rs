@@ -105,7 +105,10 @@ fn a_record_larger_than_the_protocol_allows_is_refused() {
         ContentType::ApplicationData,
         &vec![0x22; MAX_RECORD_PAYLOAD + 1],
     );
-    assert_eq!(server.read(&too_large), Err(Error::ErrAlertFatalOrClose));
+    assert!(matches!(
+        server.read(&too_large),
+        Err(Error::ErrAlertFatalOrClose)
+    ));
     assert!(server.is_failed());
     assert_eq!(
         server.fatal_alert_sent.map(|(alert, _)| alert),
@@ -117,7 +120,10 @@ fn a_record_larger_than_the_protocol_allows_is_refused() {
     // The alert is protected: the client reads it and fails too.
     let alert = drain(&mut server);
     assert_eq!(alert.len(), 1);
-    assert_eq!(client.read(&alert[0]), Err(Error::ErrAlertFatalOrClose));
+    assert!(matches!(
+        client.read(&alert[0]),
+        Err(Error::ErrAlertFatalOrClose)
+    ));
     assert!(client.is_failed());
 }
 
@@ -424,7 +430,10 @@ fn an_authenticated_record_of_an_unknown_type_is_an_unexpected_message() {
     } = completed_pair(builder(), builder());
 
     let record = protected_record(&mut client, ContentType::Invalid, &[1, 2, 3]);
-    assert_eq!(server.read(&record), Err(Error::ErrAlertFatalOrClose));
+    assert!(matches!(
+        server.read(&record),
+        Err(Error::ErrAlertFatalOrClose)
+    ));
     assert_eq!(
         server.fatal_alert_sent.map(|(alert, _)| alert),
         Some(Alert {
@@ -475,7 +484,7 @@ fn a_protected_handshake_message_other_than_finished_is_an_unexpected_message() 
         }
     }
 
-    assert_eq!(server_result, Err(Error::ErrAlertFatalOrClose));
+    assert!(matches!(server_result, Err(Error::ErrAlertFatalOrClose)));
     assert!(server.is_failed());
     assert_eq!(
         plaintext_alerts(&answered),
@@ -527,7 +536,7 @@ fn protected_handshake_fragments_that_do_not_decode_are_a_decode_error() {
     }
 
     assert!(plaintext_dropped, "the plaintext copy is dropped");
-    assert_eq!(server_result, Err(Error::ErrAlertFatalOrClose));
+    assert!(matches!(server_result, Err(Error::ErrAlertFatalOrClose)));
     assert!(server.is_failed());
     assert_eq!(
         plaintext_alerts(&answered),
@@ -613,7 +622,10 @@ fn a_fatal_alert_is_sent_again_when_the_offending_flight_is_repeated() {
         .clone();
     let budget = failed.maximum_retransmit_number;
     for repeat in 0..budget + 3 {
-        assert_eq!(failed.read(&last_flight), Err(Error::ErrConnClosed));
+        assert!(matches!(
+            failed.read(&last_flight),
+            Err(Error::ErrConnClosed)
+        ));
         let answer = drain(&mut failed);
         if repeat < budget {
             assert_eq!(
@@ -633,7 +645,10 @@ fn a_fatal_alert_is_sent_again_when_the_offending_flight_is_repeated() {
     )
     .server;
     let application_data = [23, 0xfe, 0xfd, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0];
-    assert_eq!(other.read(&application_data), Err(Error::ErrConnClosed));
+    assert!(matches!(
+        other.read(&application_data),
+        Err(Error::ErrConnClosed)
+    ));
     assert!(drain(&mut other).is_empty());
 }
 
@@ -654,17 +669,20 @@ fn secrets_are_forgotten_when_no_longer_needed() {
     // The client ends the association with a fatal alert.
     client.notify(AlertLevel::Fatal, AlertDescription::InternalError);
     for datagram in drain(&mut client) {
-        assert_eq!(server.read(&datagram), Err(Error::ErrAlertFatalOrClose));
+        assert!(matches!(
+            server.read(&datagram),
+            Err(Error::ErrAlertFatalOrClose)
+        ));
     }
     for conn in [&client, &server] {
         assert!(conn.is_failed());
         assert!(conn.state.master_secret.is_empty());
-        assert_eq!(
+        assert!(matches!(
             conn.state
                 .export_keying_material("EXTRACTOR-dtls_srtp", &[], 60)
                 .err(),
             Some(Error::ErrConnClosed)
-        );
+        ));
     }
 }
 
@@ -841,7 +859,10 @@ fn a_new_protected_handshake_message_after_the_handshake_is_an_unexpected_messag
     message.extend_from_slice(&(finished_sequence + 1).to_be_bytes());
     message.extend_from_slice(&[0, 0, 0, 0, 0, 1, 0]);
     let new_message = protected_record(&mut client, ContentType::Handshake, &message);
-    assert_eq!(server.read(&new_message), Err(Error::ErrAlertFatalOrClose));
+    assert!(matches!(
+        server.read(&new_message),
+        Err(Error::ErrAlertFatalOrClose)
+    ));
     assert!(server.is_failed());
     assert_eq!(
         server.fatal_alert_sent.map(|(alert, _)| alert),
@@ -874,7 +895,10 @@ fn protected_handshake_fragments_that_do_not_decode_after_the_handshake_are_a_de
         ContentType::Handshake,
         &[20, 0, 0, 12, 0, 9, 0, 0, 0, 0, 0, 12, 1, 2, 3],
     );
-    assert_eq!(client.read(&record), Err(Error::ErrAlertFatalOrClose));
+    assert!(matches!(
+        client.read(&record),
+        Err(Error::ErrAlertFatalOrClose)
+    ));
     assert!(client.is_failed());
     assert_eq!(
         client.fatal_alert_sent.map(|(alert, _)| alert),

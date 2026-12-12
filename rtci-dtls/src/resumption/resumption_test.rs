@@ -15,11 +15,11 @@ use crate::conn::conn_conformance_test::{
 };
 use crate::content::ContentType;
 use crate::crypto::Certificate;
+use crate::error::Result;
 use crate::handshake::handshake_message_server_hello::HandshakeMessageServerHello;
 use crate::record_layer::record_layer_header::RECORD_LAYER_HEADER_SIZE;
 use crate::record_layer::unpack_datagram;
 use crate::session::{MemorySessionCache, MemorySessionStore, SessionCache, SessionStore};
-use shared::error::Result;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -985,7 +985,7 @@ fn a_resumed_session_whose_certificate_is_refused_fails() {
         &store,
         builder().with_verify_peer_certificate(Some(Arc::new(
             |_: &[Vec<u8>], _: &[rustls::pki_types::CertificateDer<'static>]| {
-                Err(Error::Other("not this one".to_owned()))
+                Err(Error::PeerCertificateRejected("not this one".to_owned()))
             },
         ))),
     );
@@ -1375,7 +1375,9 @@ fn flagged_check() -> (
             calls_in.fetch_add(1, Ordering::SeqCst);
             assert!(!chain.is_empty(), "the check is given a chain");
             if refuse_in.load(Ordering::SeqCst) {
-                Err(Error::Other("no longer trusted".to_owned()))
+                Err(Error::PeerCertificateRejected(
+                    "no longer trusted".to_owned(),
+                ))
             } else {
                 Ok(())
             }

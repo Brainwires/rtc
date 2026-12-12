@@ -798,7 +798,7 @@ mod residue_tests {
     }
 
     /// What `ConfigBuilder::with_psk` takes.
-    type PskCallback = Arc<dyn Fn(&[u8]) -> shared::error::Result<Vec<u8>> + Send + Sync>;
+    type PskCallback = Arc<dyn Fn(&[u8]) -> rtci_dtls::Result<Vec<u8>> + Send + Sync>;
 
     /// The PSK of the PSK scenario, inverted (the plain bytes are made only when handed over).
     const PSK_INVERTED: [u8; 32] = [

@@ -48,8 +48,12 @@ impl H26xPacket {
         payload: &Bytes,
     ) -> Result<Bytes> {
         match self {
-            H26xPacket::H264(p) => p.depacketize_with_sequence_number(sequence_number, payload),
-            H26xPacket::H265(p) => p.depacketize_with_sequence_number(sequence_number, payload),
+            H26xPacket::H264(p) => {
+                Ok(p.depacketize_with_sequence_number(sequence_number, payload)?)
+            }
+            H26xPacket::H265(p) => {
+                Ok(p.depacketize_with_sequence_number(sequence_number, payload)?)
+            }
         }
     }
 }

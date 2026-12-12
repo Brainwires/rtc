@@ -1,11 +1,9 @@
 #[cfg(test)]
 mod receiver_report_test;
 
+use crate::error::{Error, Result};
 use crate::{header::*, packet::*, reception_report::*, util::*};
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut, Bytes};
 use std::any::Any;
@@ -93,6 +91,8 @@ impl MarshalSize for ReceiverReport {
 }
 
 impl Marshal for ReceiverReport {
+    type Error = crate::Error;
+
     /// marshal_to encodes the packet in binary.
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         if self.reports.len() > COUNT_MAX {
@@ -159,6 +159,8 @@ impl Marshal for ReceiverReport {
 }
 
 impl Unmarshal for ReceiverReport {
+    type Error = crate::Error;
+
     /// Unmarshal decodes the ReceiverReport from binary
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where

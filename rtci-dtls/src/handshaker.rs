@@ -1,7 +1,7 @@
 use crate::alert::{AlertDescription, AlertLevel};
 use crate::conn::*;
 use crate::content::*;
-use shared::error::*;
+use crate::error::*;
 
 use log::*;
 use std::fmt;

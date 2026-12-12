@@ -4,12 +4,12 @@
 
 use crate::cipher_suite::{CipherSuite, CipherSuiteHash, CipherSuiteId};
 use crate::client_certificate_type::ClientCertificateType;
+use crate::error::{Error, Result};
 use crate::record_layer::record_layer_header::RecordLayerHeader;
 use crypto::{
     AeadAlgorithm, CryptoAlgorithm, HashAlgorithm, HeaderMaskAlgorithm, HmacAlgorithm, RTCCrypto,
     RTCCryptoProvider,
 };
-use shared::error::{Error, Result};
 use std::sync::Arc;
 
 /// A TLS 1.3 cipher suite.

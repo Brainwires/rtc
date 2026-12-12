@@ -1,6 +1,6 @@
 use super::*;
 use crate::checks::*;
-use shared::error::*;
+use crate::error::*;
 
 use std::io::BufReader;
 
@@ -49,9 +49,8 @@ fn test_software_add_to_invalid() -> Result<()> {
 
     let result = TextAttribute::get_from_as(&m, ATTR_SOFTWARE);
     if let Err(err) = result {
-        assert_eq!(
-            Error::ErrAttributeNotFound,
-            err,
+        assert!(
+            matches!(err, Error::ErrAttributeNotFound),
             "GetFrom should return {}, got: {}",
             Error::ErrAttributeNotFound,
             err
@@ -121,7 +120,7 @@ fn test_username() -> Result<()> {
                 let m = Message::new();
                 let result = TextAttribute::get_from_as(&m, ATTR_USERNAME);
                 if let Err(err) = result {
-                    assert_eq!(Error::ErrAttributeNotFound, err, "Should error");
+                    assert!(matches!(err, Error::ErrAttributeNotFound), "Should error");
                 } else {
                     panic!("expected error, but got ok");
                 }
@@ -159,9 +158,8 @@ fn test_realm_get_from() -> Result<()> {
 
     let result = TextAttribute::get_from_as(&m2, ATTR_REALM);
     if let Err(err) = result {
-        assert_eq!(
-            Error::ErrAttributeNotFound,
-            err,
+        assert!(
+            matches!(err, Error::ErrAttributeNotFound),
             "GetFrom should return {}, got: {}",
             Error::ErrAttributeNotFound,
             err
@@ -204,9 +202,8 @@ fn test_realm_add_to_invalid() -> Result<()> {
 
     let result = TextAttribute::get_from_as(&m, ATTR_REALM);
     if let Err(err) = result {
-        assert_eq!(
-            Error::ErrAttributeNotFound,
-            err,
+        assert!(
+            matches!(err, Error::ErrAttributeNotFound),
             "GetFrom should return {}, got: {}",
             Error::ErrAttributeNotFound,
             err
@@ -232,9 +229,8 @@ fn test_nonce_get_from() -> Result<()> {
 
     let result = TextAttribute::get_from_as(&m2, ATTR_NONCE);
     if let Err(err) = result {
-        assert_eq!(
-            Error::ErrAttributeNotFound,
-            err,
+        assert!(
+            matches!(err, Error::ErrAttributeNotFound),
             "GetFrom should return {}, got: {}",
             Error::ErrAttributeNotFound,
             err
@@ -274,7 +270,7 @@ fn test_nonce_add_to_invalid() -> Result<()> {
 
     for text in ["n".repeat(127), "\u{1f600}".repeat(127)] {
         let (result, m) = add(text.clone());
-        assert_eq!(result, Ok(()), "{} bytes", text.len());
+        assert!(result.is_ok(), "{} bytes: {result:?}", text.len());
         assert_eq!(TextAttribute::get_from_as(&m, ATTR_NONCE)?.text, text);
     }
     assert_eq!("\u{1f600}".repeat(127).len(), 508);
@@ -285,16 +281,17 @@ fn test_nonce_add_to_invalid() -> Result<()> {
         String::from_utf8(vec![0; 1024]).unwrap(),
     ] {
         let (result, m) = add(text.clone());
-        assert_eq!(
-            result,
-            Err(Error::ErrAttributeSizeOverflow),
+        assert!(
+            matches!(result, Err(Error::ErrAttributeSizeOverflow)),
             "{} characters",
             text.chars().count()
         );
         assert!(is_attr_size_overflow(&result.unwrap_err()));
-        assert_eq!(
-            TextAttribute::get_from_as(&m, ATTR_NONCE),
-            Err(Error::ErrAttributeNotFound),
+        assert!(
+            matches!(
+                TextAttribute::get_from_as(&m, ATTR_NONCE),
+                Err(Error::ErrAttributeNotFound)
+            ),
             "nothing was added"
         );
     }
@@ -335,7 +332,7 @@ fn test_username_of_509_bytes_is_refused() -> Result<()> {
     m.write_header();
     TextAttribute::new(ATTR_USERNAME, "u".repeat(508)).add_to(&mut m)?;
     let result = TextAttribute::new(ATTR_USERNAME, "u".repeat(509)).add_to(&mut m);
-    assert_eq!(result, Err(Error::ErrAttributeSizeOverflow));
+    assert!(matches!(result, Err(Error::ErrAttributeSizeOverflow)));
     Ok(())
 }
 
@@ -350,16 +347,17 @@ fn test_realm_nonce_and_software_are_fewer_than_128_characters() {
             TextAttribute::new(attr, text).add_to(&mut m)
         };
         assert!(add("x".repeat(127)).is_ok(), "{attr}");
-        assert_eq!(
-            add("x".repeat(128)),
-            Err(Error::ErrAttributeSizeOverflow),
+        assert!(
+            matches!(add("x".repeat(128)), Err(Error::ErrAttributeSizeOverflow)),
             "{attr}"
         );
         // 127 characters can take 508 bytes.
         assert!(add("\u{1f600}".repeat(127)).is_ok(), "{attr}");
-        assert_eq!(
-            add("\u{1f600}".repeat(128)),
-            Err(Error::ErrAttributeSizeOverflow),
+        assert!(
+            matches!(
+                add("\u{1f600}".repeat(128)),
+                Err(Error::ErrAttributeSizeOverflow)
+            ),
             "{attr}"
         );
     }

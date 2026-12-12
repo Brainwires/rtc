@@ -1,5 +1,5 @@
 use super::*;
-use shared::error::Result;
+use crate::error::Result;
 
 struct IncompleteProvider;
 

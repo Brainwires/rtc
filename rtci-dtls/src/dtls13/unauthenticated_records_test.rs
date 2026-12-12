@@ -15,8 +15,8 @@ use super::messages::{self, alert};
 use super::record::*;
 use crate::config::ConfigBuilder;
 use crate::curve::named_curve::NamedCurve;
+use crate::error::Result;
 use bytes::BytesMut;
-use shared::error::Result;
 use std::sync::Arc;
 
 /// Fires the earliest timer of the client (`client`) or the server.

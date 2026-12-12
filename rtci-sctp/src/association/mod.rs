@@ -33,6 +33,7 @@ use crate::chunk::{
 };
 use crate::config::{COMMON_HEADER_SIZE, DATA_CHUNK_HEADER_SIZE, ServerConfig, TransportConfig};
 use crate::cookie::{CookieFields, CookieSigner};
+use crate::error::{Error, Result};
 use crate::packet::{CommonHeader, Packet, PacketChunk, PacketChunks};
 use crate::param::{
     Param, UNRECOGNIZED_PARAMETER,
@@ -54,7 +55,6 @@ use crate::util::{
     RandomSource, constant_time_eq, get_padding_size, sna16lt, sna32gt, sna32gte, sna32lt, sna32lte,
 };
 use crate::{AssociationEvent, Payload, Side};
-use shared::error::{Error, Result};
 use shared::{TransportContext, TransportMessage, TransportProtocol};
 use stream::{Stream, StreamEvent, StreamId, StreamState};
 use timer::{ACK_INTERVAL, RtoManager, Timer, TimerTable};
@@ -7380,14 +7380,12 @@ impl Association {
         let c = self
             .inflight_queue
             .get(tsn)
-            .ok_or_else(|| Error::OtherSctpErr("missing retransmission candidate".into()))?;
+            .ok_or(Error::MissingRetransmissionCandidate)?;
         if !self.retransmission_policy_exhausted(c, now, true) {
             return Ok(false);
         }
         let message = MessageToAbandon {
-            id: c.message_id.ok_or_else(|| {
-                Error::OtherSctpErr("outbound DATA has no message identity".into())
-            })?,
+            id: c.message_id.ok_or(Error::MissingOutboundMessageIdentity)?,
             sent_tsn: Some(tsn),
         };
         if self.abandon_message(message)? {
@@ -7409,7 +7407,7 @@ impl Association {
             let c = self
                 .inflight_queue
                 .get(tsn)
-                .ok_or_else(|| Error::OtherSctpErr("missing inflight message fragment".into()))?;
+                .ok_or(Error::MissingInflightMessageFragment)?;
             if c.is_outstanding()
                 && self.retransmission_policy_exhausted(c, now, is_candidate(c))
                 && let Some(id) = c.message_id
@@ -7641,9 +7639,7 @@ impl Association {
                 .pending_queue
                 .peek()
                 .and_then(|c| c.message_id)
-                .ok_or_else(|| {
-                    Error::OtherSctpErr("outbound DATA has no message identity".into())
-                })?,
+                .ok_or(Error::MissingOutboundMessageIdentity)?,
             sent_tsn: None,
         })
     }
@@ -7696,9 +7692,7 @@ impl Association {
                     (c.beginning_fragment, c.unordered, c.user_data.len());
 
                 if data_len == 0 {
-                    self.fail_message_queue(Error::OtherSctpErr(
-                        "outbound DATA has no user data".into(),
-                    ));
+                    self.fail_message_queue(Error::EmptyOutboundData);
                     return (vec![], vec![]);
                 }
 
@@ -7770,9 +7764,7 @@ impl Association {
                     }
                     chunks.push(chunk);
                 } else {
-                    self.fail_message_queue(Error::OtherSctpErr(
-                        "failed to pop pending DATA".into(),
-                    ));
+                    self.fail_message_queue(Error::FailedToPopPendingData);
                     return (vec![], vec![]);
                 }
             }
@@ -7815,9 +7807,7 @@ impl Association {
                         chunks.push(chunk);
                     }
                     Some(None) => {
-                        self.fail_message_queue(Error::OtherSctpErr(
-                            "failed to pop pending DATA".into(),
-                        ));
+                        self.fail_message_queue(Error::FailedToPopPendingData);
                         return (vec![], vec![]);
                     }
                     None => {}
@@ -8235,8 +8225,7 @@ impl Association {
             return Err(Error::ErrPayloadDataStateNotExist);
         }
 
-        let id = MessageId::new(self.next_message_id)
-            .ok_or_else(|| Error::OtherSctpErr("message identity exhausted".into()))?;
+        let id = MessageId::new(self.next_message_id).ok_or(Error::MessageIdentityExhausted)?;
         // MessageId::new has already checked that this increment cannot overflow.
         self.next_message_id += 1;
         Ok(id)
@@ -8565,8 +8554,8 @@ impl Association {
             Arc::new(TransportConfig::default()),
             1400,
             0,
-            SocketAddr::from_str("0.0.0.0:0").map_err(|e| Error::Other(e.to_string()))?,
-            SocketAddr::from_str("0.0.0.0:0").map_err(|e| Error::Other(e.to_string()))?,
+            SocketAddr::from_str("0.0.0.0:0").unwrap(),
+            SocketAddr::from_str("0.0.0.0:0").unwrap(),
             TransportProtocol::UDP,
             now,
             crate::util::RandomSource::default(),
@@ -8589,9 +8578,7 @@ impl Association {
         while a.my_next_tsn.wrapping_sub(first) < in_flight {
             let before = a.my_next_tsn;
             a.gather_outbound(now);
-            if a.my_next_tsn == before {
-                return Err(Error::Other("not everything could be sent".to_owned()));
-            }
+            assert_ne!(a.my_next_tsn, before, "not everything could be sent");
         }
         Ok((a, first))
     }
@@ -8650,8 +8637,8 @@ impl Association {
             Arc::new(TransportConfig::default()),
             1400,
             0,
-            SocketAddr::from_str("0.0.0.0:0").map_err(|e| Error::Other(e.to_string()))?,
-            SocketAddr::from_str("0.0.0.0:0").map_err(|e| Error::Other(e.to_string()))?,
+            SocketAddr::from_str("0.0.0.0:0").unwrap(),
+            SocketAddr::from_str("0.0.0.0:0").unwrap(),
             TransportProtocol::UDP,
             now,
             crate::util::RandomSource::default(),

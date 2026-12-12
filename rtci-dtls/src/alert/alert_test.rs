@@ -1,5 +1,5 @@
 use super::*;
-use shared::error::Error;
+use crate::error::Error;
 
 use std::io::{BufReader, BufWriter};
 
@@ -22,7 +22,10 @@ fn test_alert() -> Result<()> {
                 alert_level: AlertLevel::Invalid,
                 alert_description: AlertDescription::Invalid,
             },
-            Some(Error::Other("io".to_owned())),
+            Some(Error::Io(std::io::Error::new(
+                std::io::ErrorKind::UnexpectedEof,
+                "io",
+            ))),
         ),
     ];
 

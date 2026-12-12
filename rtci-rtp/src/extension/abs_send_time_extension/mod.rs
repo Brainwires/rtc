@@ -1,10 +1,8 @@
 #[cfg(test)]
 mod abs_send_time_extension_test;
 
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use crate::error::{Error, Result};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut};
 
@@ -20,6 +18,8 @@ pub struct AbsSendTimeExtension {
 }
 
 impl Unmarshal for AbsSendTimeExtension {
+    type Error = crate::Error;
+
     /// Unmarshal parses the passed byte slice and stores the result in the members.
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where
@@ -47,6 +47,8 @@ impl MarshalSize for AbsSendTimeExtension {
 }
 
 impl Marshal for AbsSendTimeExtension {
+    type Error = crate::Error;
+
     /// MarshalTo serializes the members to buffer.
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         if buf.remaining_mut() < ABS_SEND_TIME_EXTENSION_SIZE {

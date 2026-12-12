@@ -1,7 +1,7 @@
 use super::*;
+use crate::error::Error;
 use crate::message::DnsType;
 use sansio::Protocol;
-use shared::error::Error;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::{Duration, Instant};
 

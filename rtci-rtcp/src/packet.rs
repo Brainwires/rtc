@@ -1,3 +1,4 @@
+use crate::error::{Error, Result};
 use crate::{
     application_defined::*, goodbye::*, header::*,
     payload_feedbacks::application_layer_feedback::*, payload_feedbacks::full_intra_request::*,
@@ -11,10 +12,7 @@ use crate::{
     transport_feedbacks::rapid_resynchronization_request::*, transport_feedbacks::tmmb::*,
     transport_feedbacks::transport_layer_cc::*, transport_feedbacks::transport_layer_nack::*,
 };
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, Unmarshal},
-};
+use shared::marshal::{Marshal, Unmarshal};
 
 use crate::extended_report::ExtendedReport;
 use bytes::{Buf, BufMut, Bytes, BytesMut};
@@ -23,7 +21,14 @@ use std::fmt;
 
 /// Packet represents an RTCP packet, a protocol used for out-of-band statistics and
 /// control information for an RTP session
-pub trait Packet: Send + Sync + Marshal + Unmarshal + fmt::Display + fmt::Debug {
+pub trait Packet:
+    Send
+    + Sync
+    + Marshal<Error = crate::Error>
+    + Unmarshal<Error = crate::Error>
+    + fmt::Display
+    + fmt::Debug
+{
     /// This packet's RTCP header.
     fn header(&self) -> Header;
     /// The SSRCs this packet is about.

@@ -73,6 +73,8 @@ pub mod clock_rate;
 /// Per-codec payloaders and depacketizers (VP8, VP9, AV1, H.264, H.265, Opus, G.711), and
 /// telephone-event, comfort noise and RED.
 pub mod codec;
+/// Typed errors for RTP packet, extension, and codec payload operations.
+pub mod error;
 /// The typed RTP header extensions ([RFC 8285]).
 ///
 /// [RFC 8285]: https://datatracker.ietf.org/doc/html/rfc8285
@@ -97,5 +99,6 @@ pub mod packetizer;
 /// Sequence-number generation, starting from a random offset as the RFC requires.
 pub mod sequence;
 
+pub use error::{Error, Result};
 pub use header::Header;
 pub use packet::Packet;

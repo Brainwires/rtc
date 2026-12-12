@@ -22,12 +22,12 @@ use bytes::BytesMut;
 use shared::{TaggedBytesMut, TransportContext, TransportMessage, TransportProtocol};
 
 use crate::config::{DEFAULT_QUERY_INTERVAL, MdnsConfig};
+use crate::error::{Error, Result};
 use crate::message::RCode;
 use rate::Jitter;
 use reconfirm::Reconfirm;
 use resolver::{Cached, Query};
 use responder::{Goodbye, LocalRecord};
-use shared::error::{Error, Result};
 
 pub use rate::MdnsRateLimit;
 

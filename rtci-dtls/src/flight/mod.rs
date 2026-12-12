@@ -9,11 +9,11 @@ pub(crate) mod flight5b;
 pub(crate) mod flight6;
 
 use crate::alert::*;
+use crate::error::Error;
 use crate::handshake::handshake_cache::*;
 use crate::handshaker::*;
 use crate::record_layer::*;
 use crate::state::*;
-use shared::error::Error;
 
 use crate::config::HandshakeConfig;
 use std::fmt;

@@ -18,8 +18,8 @@
 #[cfg(test)]
 mod attributes_test;
 
+use crate::error::*;
 use crate::message::*;
-use shared::error::*;
 
 use std::fmt;
 

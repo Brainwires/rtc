@@ -105,16 +105,12 @@ impl CipherSuite for CipherSuiteAes256CbcSha {
     }
 
     fn encrypt(&mut self, pkt_rlh: &RecordLayerHeader, raw: &[u8]) -> Result<Vec<u8>> {
-        let cg = self.cbc.as_mut().ok_or(Error::Other(
-            "CipherSuite has not been initialized, unable to encrypt".to_owned(),
-        ))?;
+        let cg = self.cbc.as_mut().ok_or(Error::CipherSuiteNotInitialized)?;
         cg.encrypt(pkt_rlh, raw)
     }
 
     fn decrypt(&mut self, input: &[u8]) -> Result<Vec<u8>> {
-        let cg = self.cbc.as_mut().ok_or(Error::Other(
-            "CipherSuite has not been initialized, unable to decrypt".to_owned(),
-        ))?;
+        let cg = self.cbc.as_mut().ok_or(Error::CipherSuiteNotInitialized)?;
         cg.decrypt(input)
     }
 
@@ -124,9 +120,7 @@ impl CipherSuite for CipherSuiteAes256CbcSha {
         raw: &[u8],
         connection_id: &[u8],
     ) -> Result<Vec<u8>> {
-        let cg = self.cbc.as_mut().ok_or(Error::Other(
-            "CipherSuite has not been initialized, unable to encrypt".to_owned(),
-        ))?;
+        let cg = self.cbc.as_mut().ok_or(Error::CipherSuiteNotInitialized)?;
         cg.encrypt_with(pkt_rlh, raw, Some(connection_id))
     }
 
@@ -135,9 +129,7 @@ impl CipherSuite for CipherSuiteAes256CbcSha {
         input: &[u8],
         connection_id: &[u8],
     ) -> Result<Vec<u8>> {
-        let cg = self.cbc.as_mut().ok_or(Error::Other(
-            "CipherSuite has not been initialized, unable to decrypt".to_owned(),
-        ))?;
+        let cg = self.cbc.as_mut().ok_or(Error::CipherSuiteNotInitialized)?;
         cg.decrypt_with(input, Some(connection_id))
     }
 }

@@ -1,5 +1,5 @@
 use super::*;
-use shared::error::*;
+use crate::error::*;
 use std::net::IpAddr;
 
 #[test]
@@ -26,9 +26,8 @@ fn test_mapped_address() -> Result<()> {
                 let message = Message::new();
                 let result = got.get_from(&message);
                 if let Err(err) = result {
-                    assert_eq!(
-                        Error::ErrAttributeNotFound,
-                        err,
+                    assert!(
+                        matches!(err, Error::ErrAttributeNotFound),
                         "should be not found: {err}"
                     );
                 } else {
@@ -47,9 +46,8 @@ fn test_mapped_address() -> Result<()> {
                 message.add(ATTR_MAPPED_ADDRESS, &[1, 2, 3]);
                 let result = got.get_from(&message);
                 if let Err(err) = result {
-                    assert_eq!(
-                        Error::ErrUnexpectedEof,
-                        err,
+                    assert!(
+                        matches!(err, Error::ErrUnexpectedEof),
                         "<{}> should be <{}>",
                         err,
                         Error::ErrUnexpectedEof
@@ -87,12 +85,11 @@ fn test_mapped_address_v6() -> Result<()> {
                 let message = Message::new();
                 let result = got.get_from(&message);
                 if let Err(err) = result {
-                    assert_eq!(
-                        Error::ErrAttributeNotFound,
-                        err,
+                    assert!(
+                        matches!(err, Error::ErrAttributeNotFound),
                         "<{}> should be <{}>",
                         err,
-                        Error::ErrAttributeNotFound,
+                        Error::ErrAttributeNotFound
                     );
                 } else {
                     panic!("expected error, but got ok");
@@ -139,7 +136,10 @@ fn test_alternate_server() -> Result<()> {
     mapped.write_header();
     MappedAddress { ip, port }.add_to(&mut mapped)?;
     for message in [Message::new(), mapped] {
-        assert_eq!(got.get_from(&message), Err(Error::ErrAttributeNotFound));
+        assert!(matches!(
+            got.get_from(&message),
+            Err(Error::ErrAttributeNotFound)
+        ));
     }
     Ok(())
 }
@@ -170,10 +170,10 @@ fn test_other_address() -> Result<()> {
     assert_eq!(origin, ResponseOrigin { ip, port: 3478 });
 
     // "Not found"
-    assert_eq!(
+    assert!(matches!(
         other.get_from(&Message::new()),
         Err(Error::ErrAttributeNotFound)
-    );
+    ));
     Ok(())
 }
 

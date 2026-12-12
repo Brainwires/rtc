@@ -104,16 +104,18 @@ impl CipherSuite for CipherSuiteChaCha20Poly1305Sha256 {
     }
 
     fn encrypt(&mut self, pkt_rlh: &RecordLayerHeader, raw: &[u8]) -> Result<Vec<u8>> {
-        let cg = self.cipher.as_mut().ok_or(Error::Other(
-            "CipherSuite has not been initialized, unable to encrypt".to_owned(),
-        ))?;
+        let cg = self
+            .cipher
+            .as_mut()
+            .ok_or(Error::CipherSuiteNotInitialized)?;
         cg.encrypt(pkt_rlh, raw)
     }
 
     fn decrypt(&mut self, input: &[u8]) -> Result<Vec<u8>> {
-        let cg = self.cipher.as_mut().ok_or(Error::Other(
-            "CipherSuite has not been initialized, unable to decrypt".to_owned(),
-        ))?;
+        let cg = self
+            .cipher
+            .as_mut()
+            .ok_or(Error::CipherSuiteNotInitialized)?;
         cg.decrypt(input)
     }
 
@@ -123,9 +125,10 @@ impl CipherSuite for CipherSuiteChaCha20Poly1305Sha256 {
         raw: &[u8],
         connection_id: &[u8],
     ) -> Result<Vec<u8>> {
-        let cg = self.cipher.as_mut().ok_or(Error::Other(
-            "CipherSuite has not been initialized, unable to encrypt".to_owned(),
-        ))?;
+        let cg = self
+            .cipher
+            .as_mut()
+            .ok_or(Error::CipherSuiteNotInitialized)?;
         cg.encrypt_with(pkt_rlh, raw, Some(connection_id))
     }
 
@@ -134,9 +137,10 @@ impl CipherSuite for CipherSuiteChaCha20Poly1305Sha256 {
         input: &[u8],
         connection_id: &[u8],
     ) -> Result<Vec<u8>> {
-        let cg = self.cipher.as_mut().ok_or(Error::Other(
-            "CipherSuite has not been initialized, unable to decrypt".to_owned(),
-        ))?;
+        let cg = self
+            .cipher
+            .as_mut()
+            .ok_or(Error::CipherSuiteNotInitialized)?;
         cg.decrypt_with(input, Some(connection_id))
     }
 }

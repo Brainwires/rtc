@@ -1,11 +1,9 @@
 #[cfg(test)]
 mod pause_resume_test;
 
+use crate::error::{Error, Result};
 use crate::{header::*, packet::*, util::*};
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut, Bytes};
 use std::any::Any;
@@ -213,6 +211,8 @@ impl MarshalSize for PauseResume {
 }
 
 impl Marshal for PauseResume {
+    type Error = crate::Error;
+
     /// Writes the message. An entry whose type-specific field is not a whole number of
     /// 32-bit words, or longer than 255 words, cannot be described by its Parameter Len and
     /// is refused; so is a reserved type ("MUST NOT be used by senders").
@@ -247,6 +247,8 @@ impl Marshal for PauseResume {
 }
 
 impl Unmarshal for PauseResume {
+    type Error = crate::Error;
+
     /// Decodes the message: the media source SSRC is ignored (it is "not used"), the
     /// reserved bits of each entry too, and each entry's type-specific field is taken by its
     /// Parameter Len whatever its type. An FCI that ends inside an entry is refused.

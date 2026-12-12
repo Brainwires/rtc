@@ -1,12 +1,12 @@
 use super::*;
 use crate::change_cipher_spec::ChangeCipherSpec;
 use crate::content::*;
+use crate::error::Error;
 use crate::handshake::handshake_message_finished::*;
 use crate::handshake::*;
 use crate::prf::prf_verify_data_client;
 use crate::record_layer::record_layer_header::*;
 use crate::resumption::{abbreviated_transcript, fatal};
-use shared::error::Error;
 
 use crate::config::HandshakeConfig;
 use std::fmt;

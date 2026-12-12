@@ -328,7 +328,13 @@ impl Run {
             self.err(side)
         );
         if let Some(error) = error {
-            assert_eq!(self.err(side), Some(&error), "{side:?}'s error");
+            let actual = self.err(side).expect(&format!("{side:?}'s error"));
+            assert_eq!(
+                std::mem::discriminant(actual),
+                std::mem::discriminant(&error),
+                "{side:?}'s error: got {actual:?}, expected {error:?}"
+            );
+            assert_eq!(actual.to_string(), error.to_string(), "{side:?}'s error");
         }
         assert!(!conn.is_handshake_completed(), "{side:?} completed");
         assert!(
@@ -343,7 +349,11 @@ impl Run {
     /// waited on, silently, and it exports no keys.
     fn assert_waiting(&self, side: Side) {
         let conn = self.conn(side);
-        assert_eq!(self.err(side), None, "{side:?} has no error");
+        assert!(
+            self.err(side).is_none(),
+            "{side:?} has no error: got {:?}",
+            self.err(side)
+        );
         assert!(!conn.is_failed(), "{side:?} did not fail");
         assert_eq!(conn.fatal_alerts(), (None, None), "no fatal alert");
         assert!(!conn.is_handshake_completed(), "{side:?} did not complete");
@@ -359,8 +369,16 @@ impl Run {
 
     /// Both sides completed and export the same keys.
     fn assert_completed(&self) {
-        assert_eq!(self.client_err, None);
-        assert_eq!(self.server_err, None);
+        assert!(
+            self.client_err.is_none(),
+            "client_err: {:?}",
+            self.client_err
+        );
+        assert!(
+            self.server_err.is_none(),
+            "server_err: {:?}",
+            self.server_err
+        );
         assert!(self.client.is_handshake_completed(), "the client completed");
         assert!(self.server.is_handshake_completed(), "the server completed");
         let keys = |conn: &DTLSConn| {
@@ -630,10 +648,10 @@ fn a_client_certificate_without_certificate_verify_never_completes() {
     run.assert_waiting(Side::Server);
 
     let started = run.server.handshake_started.expect("the handshake started");
-    assert_eq!(
+    assert!(matches!(
         run.server.handle_timeout(started + deadline),
         Err(Error::ErrHandshakeTimeout)
-    );
+    ));
     assert!(run.server.is_failed());
     assert!(!run.server.is_handshake_completed());
 }
@@ -1519,8 +1537,16 @@ fn psk_flights_carry_no_certificate_and_a_server_key_exchange_only_with_a_hint()
             |_| false,
             |_, _| {},
         );
-        assert_eq!(run.client_err, None, "hint {hint:?}");
-        assert_eq!(run.server_err, None, "hint {hint:?}");
+        assert!(
+            run.client_err.is_none(),
+            "hint {hint:?}: {:?}",
+            run.client_err
+        );
+        assert!(
+            run.server_err.is_none(),
+            "hint {hint:?}: {:?}",
+            run.server_err
+        );
         assert!(run.client.is_handshake_completed(), "hint {hint:?}");
         assert!(run.server.is_handshake_completed(), "hint {hint:?}");
         let server_messages = items_of(&run.from_server);

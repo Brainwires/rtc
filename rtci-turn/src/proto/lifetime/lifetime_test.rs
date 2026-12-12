@@ -1,5 +1,4 @@
 use super::*;
-use shared::error::Error;
 
 #[test]
 fn test_lifetime_string() -> Result<()> {
@@ -30,9 +29,8 @@ fn test_lifetime_add_to() -> Result<()> {
             let mut m = Message::new();
             let mut n_handle = Lifetime::default();
             if let Err(err) = n_handle.get_from(&m) {
-                assert_eq!(
-                    Error::ErrAttributeNotFound,
-                    err,
+                assert!(
+                    matches!(err, stun::Error::ErrAttributeNotFound),
                     "{err} should be not found"
                 );
             } else {

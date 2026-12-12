@@ -1,5 +1,5 @@
 use crate::attributes::*;
-use shared::error::*;
+use crate::error::*;
 
 /// Check_size returns ErrAttrSizeInvalid if got is not equal to expected.
 pub fn check_size(_at: AttrType, got: usize, expected: usize) -> Result<()> {
@@ -12,7 +12,7 @@ pub fn check_size(_at: AttrType, got: usize, expected: usize) -> Result<()> {
 
 /// Is_attr_size_invalid returns true if error means that attribute size is invalid.
 pub fn is_attr_size_invalid(err: &Error) -> bool {
-    Error::ErrAttributeSizeInvalid == *err
+    matches!(err, Error::ErrAttributeSizeInvalid)
 }
 
 pub(crate) fn check_fingerprint(got: u32, expected: u32) -> Result<()> {
@@ -34,5 +34,5 @@ pub fn check_overflow(_at: AttrType, got: usize, max: usize) -> Result<()> {
 
 /// Is_attr_size_overflow returns true if error means that attribute size is too big.
 pub fn is_attr_size_overflow(err: &Error) -> bool {
-    Error::ErrAttributeSizeOverflow == *err
+    matches!(err, Error::ErrAttributeSizeOverflow)
 }

@@ -1,11 +1,9 @@
 #[cfg(test)]
 mod transport_layer_nack_test;
 
+use crate::error::{Error, Result};
 use crate::{header::*, packet::*, util::*};
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut};
 use std::any::Any;
@@ -182,6 +180,8 @@ impl MarshalSize for TransportLayerNack {
 }
 
 impl Marshal for TransportLayerNack {
+    type Error = crate::Error;
+
     /// Marshal encodes the packet in binary.
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         // RFC 4585 6.2.1: "The FCI field MUST contain at least one and MAY contain more than
@@ -218,6 +218,8 @@ impl Marshal for TransportLayerNack {
 }
 
 impl Unmarshal for TransportLayerNack {
+    type Error = crate::Error;
+
     /// Unmarshal decodes the TransportLayerNack from binary
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where

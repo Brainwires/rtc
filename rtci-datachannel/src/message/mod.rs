@@ -48,6 +48,8 @@ impl MarshalSize for Message {
 }
 
 impl Marshal for Message {
+    type Error = shared::error::Error;
+
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         let mut bytes_written = 0;
         let n = self.message_type().marshal_to(buf)?;
@@ -64,6 +66,8 @@ impl Marshal for Message {
 }
 
 impl Unmarshal for Message {
+    type Error = shared::error::Error;
+
     fn unmarshal<B>(buf: &mut B) -> Result<Self>
     where
         Self: Sized,

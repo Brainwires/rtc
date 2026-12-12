@@ -1013,8 +1013,8 @@ fn keepalives(a: &mut Agent) -> Vec<Message> {
             m.decode().expect("a STUN message");
             assert_eq!(m.typ, BINDING_REQUEST);
             assert_eq!(
-                TextAttribute::get_from_as(&m, ATTR_USERNAME).map(|u| u.text),
-                Ok(username.clone())
+                TextAttribute::get_from_as(&m, ATTR_USERNAME).unwrap().text,
+                username
             );
             MessageIntegrity::check(
                 &mut m.clone(),

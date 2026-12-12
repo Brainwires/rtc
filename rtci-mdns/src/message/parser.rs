@@ -1,9 +1,9 @@
+use crate::error::*;
 use crate::message::header::{Header, HeaderInternal, Section};
 use crate::message::name::Name;
 use crate::message::question::Question;
 use crate::message::resource::{Resource, ResourceBody, ResourceHeader, unpack_resource_body};
 use crate::message::{DnsClass, DnsType};
-use shared::error::*;
 
 // A Parser allows incrementally parsing a DNS message.
 //

@@ -5,6 +5,7 @@ use crate::compression_methods::*;
 use crate::config::*;
 use crate::conn::*;
 use crate::content::*;
+use crate::error::Error;
 use crate::extension::extension_server_name::*;
 use crate::extension::extension_supported_elliptic_curves::*;
 use crate::extension::extension_supported_point_formats::*;
@@ -16,7 +17,6 @@ use crate::handshake::handshake_message_client_hello::*;
 use crate::handshake::*;
 use crate::record_layer::record_layer_header::*;
 use crate::record_layer::*;
-use shared::error::Error;
 
 use crate::extension::renegotiation_info::ExtensionRenegotiationInfo;
 use std::fmt;
@@ -304,7 +304,7 @@ pub(crate) fn bind_client_hello(
     cfg: &HandshakeConfig,
     offer: Option<&crate::dtls13::hello::ClientOffer>,
     client_hello: &mut HandshakeMessageClientHello,
-) -> shared::error::Result<()> {
+) -> crate::error::Result<()> {
     let Some(offer) = offer.filter(|offer| !offer.psks.is_empty()) else {
         return Ok(());
     };

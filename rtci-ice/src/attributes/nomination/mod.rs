@@ -8,11 +8,11 @@
 #[cfg(test)]
 mod nomination_test;
 
-use shared::error::*;
 use stun::attributes::{
     ATTR_MESSAGE_INTEGRITY, ATTR_MESSAGE_INTEGRITY_SHA256, ATTR_USE_CANDIDATE, AttrType,
 };
 use stun::checks::*;
+use stun::error::*;
 use stun::message::*;
 
 /// The `NOMINATION` attribute type, from libwebrtc's comprehension-optional range.

@@ -241,10 +241,10 @@ fn test_challenge_without_the_promised_password_algorithms_is_not_retried() -> R
             code,
             vec![text(ATTR_REALM, REALM), text(ATTR_NONCE, &promised)],
         );
-        assert_eq!(
+        assert!(matches!(
             credentials.challenge(&first, &stripped, crypto),
-            Err(ChallengeError::BidDown)
-        );
+            Err(Error::BidDown)
+        ));
     }
     let appended = error(
         &first,
@@ -259,10 +259,10 @@ fn test_challenge_without_the_promised_password_algorithms_is_not_retried() -> R
             Box::new(sha256_then_md5()),
         ],
     );
-    assert_eq!(
+    assert!(matches!(
         credentials.challenge(&first, &appended, crypto),
-        Err(ChallengeError::BidDown)
-    );
+        Err(Error::BidDown)
+    ));
 
     // Nothing was taken from the refused challenges: the next request is still a first one.
     assert_eq!(credentials.realm(), None);
@@ -290,10 +290,10 @@ fn test_challenge_with_no_supported_algorithm_is_not_retried() -> Result<()> {
 
     let mut credentials = LongTermCredentials::new(USER, PASS)?;
     let unknown_only = with_list(PasswordAlgorithms(vec![PasswordAlgorithm::new(0x7777)]));
-    assert_eq!(
+    assert!(matches!(
         credentials.challenge(&first, &unknown_only, crypto),
-        Err(ChallengeError::NoSupportedAlgorithm)
-    );
+        Err(Error::NoSupportedAlgorithm)
+    ));
 
     // A client that keeps MD5 for no one (section 18.5.1.1) refuses an MD5-only server.
     let mut sha256_only = LongTermCredentials::new(USER, PASS)?
@@ -301,19 +301,19 @@ fn test_challenge_with_no_supported_algorithm_is_not_retried() -> Result<()> {
     let md5_only = with_list(PasswordAlgorithms(vec![PasswordAlgorithm::new(
         PASSWORD_ALGORITHM_MD5,
     )]));
-    assert_eq!(
+    assert!(matches!(
         sha256_only.challenge(&first, &md5_only, crypto),
-        Err(ChallengeError::NoSupportedAlgorithm)
-    );
+        Err(Error::NoSupportedAlgorithm)
+    ));
     let legacy = error(
         &first,
         CODE_UNAUTHORIZED,
         vec![text(ATTR_REALM, REALM), text(ATTR_NONCE, "plain-nonce")],
     );
-    assert_eq!(
+    assert!(matches!(
         sha256_only.challenge(&first, &legacy, crypto),
-        Err(ChallengeError::NoSupportedAlgorithm)
-    );
+        Err(Error::NoSupportedAlgorithm)
+    ));
     assert!(
         sha256_only
             .challenge(&first, &with_list(sha256_then_md5()), crypto)
@@ -342,10 +342,10 @@ fn test_a_401_to_the_same_credentials_is_not_retried() -> Result<()> {
         .unwrap();
 
     let authenticated = request(&credentials, crypto);
-    assert_eq!(
+    assert!(matches!(
         credentials.challenge(&authenticated, &challenge(&authenticated, REALM), crypto),
-        Err(ChallengeError::CredentialsRejected)
-    );
+        Err(Error::CredentialsRejected)
+    ));
     assert_eq!(credentials.realm(), Some(REALM));
 
     credentials
@@ -420,25 +420,25 @@ fn test_other_responses_are_not_challenges() -> Result<()> {
         crate::error_code::CODE_TRY_ALTERNATE,
         realm_and_nonce(),
     );
-    assert_eq!(
+    assert!(matches!(
         credentials.challenge(&first, &try_alternate, crypto),
-        Err(ChallengeError::NotAChallenge)
-    );
+        Err(Error::NotAChallenge)
+    ));
     let success = message(&[
         Box::new(MessageType::new(METHOD_ALLOCATE, CLASS_SUCCESS_RESPONSE)),
         Box::new(first.transaction_id),
         text(ATTR_REALM, REALM),
         text(ATTR_NONCE, "n"),
     ]);
-    assert_eq!(
+    assert!(matches!(
         credentials.challenge(&first, &success, crypto),
-        Err(ChallengeError::NotAChallenge)
-    );
+        Err(Error::NotAChallenge)
+    ));
     let no_nonce = error(&first, CODE_UNAUTHORIZED, vec![text(ATTR_REALM, REALM)]);
-    assert_eq!(
+    assert!(matches!(
         credentials.challenge(&first, &no_nonce, crypto),
-        Err(ChallengeError::Incomplete)
-    );
+        Err(Error::Incomplete)
+    ));
     Ok(())
 }
 

@@ -3,12 +3,10 @@ mod video_orientation_extension_test;
 
 use std::convert::{TryFrom, TryInto};
 
+use crate::error::{Error, Result};
 use bytes::BufMut;
 use serde::{Deserialize, Serialize};
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 // One byte header size
 /// The extension's encoded size in bytes.
@@ -78,6 +76,8 @@ impl MarshalSize for VideoOrientationExtension {
 }
 
 impl Unmarshal for VideoOrientationExtension {
+    type Error = crate::Error;
+
     fn unmarshal<B>(buf: &mut B) -> Result<Self>
     where
         Self: Sized,
@@ -102,6 +102,8 @@ impl Unmarshal for VideoOrientationExtension {
 }
 
 impl Marshal for VideoOrientationExtension {
+    type Error = crate::Error;
+
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         let c = (self.direction as u8) << 3;
         let f = if self.flip { 0b0100 } else { 0 };
@@ -114,21 +116,19 @@ impl Marshal for VideoOrientationExtension {
 }
 
 impl TryFrom<u8> for CameraDirection {
-    type Error = shared::error::Error;
+    type Error = crate::error::Error;
 
     fn try_from(value: u8) -> Result<Self> {
         match value {
             0 => Ok(CameraDirection::Front),
             1 => Ok(CameraDirection::Back),
-            _ => Err(shared::error::Error::Other(format!(
-                "Unhandled camera direction: {value}"
-            ))),
+            _ => Err(Error::UnhandledCameraDirection(value)),
         }
     }
 }
 
 impl TryFrom<u8> for VideoRotation {
-    type Error = shared::error::Error;
+    type Error = crate::error::Error;
 
     fn try_from(value: u8) -> Result<Self> {
         match value {
@@ -136,9 +136,7 @@ impl TryFrom<u8> for VideoRotation {
             1 => Ok(VideoRotation::Degree90),
             2 => Ok(VideoRotation::Degree180),
             3 => Ok(VideoRotation::Degree270),
-            _ => Err(shared::error::Error::Other(format!(
-                "Unhandled video rotation: {value}"
-            ))),
+            _ => Err(Error::UnhandledVideoRotation(value)),
         }
     }
 }

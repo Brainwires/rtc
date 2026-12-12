@@ -34,11 +34,11 @@ use crate::cipher_suite::CipherSuiteId;
 use crate::config::{ClientAuthType, HandshakeConfig};
 use crate::crypto::{verify_client_cert, verify_server_cert};
 use crate::curve::named_curve::NamedCurve;
+use crate::error::{Error, Result};
 use crate::extension::extension_use_srtp::SrtpProtectionProfile;
 use crate::signature_hash_algorithm::{SignatureAlgorithm, SignatureHashAlgorithm};
 use crypto::{PublicKey, PublicKeyEncoding, SecretVec};
 use log::debug;
-use shared::error::{Error, Result};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -53,7 +53,7 @@ fn refuse_md5(chain: &[Vec<u8>]) -> std::result::Result<(), Refusal> {
     {
         return Err(refuse(
             alert::BAD_CERTIFICATE,
-            Error::Other("a certificate signed with MD5".to_owned()),
+            Error::WeakCertificateSignature("MD5"),
         ));
     }
     Ok(())
@@ -71,7 +71,7 @@ fn refuse_sha1(chain: &[Vec<u8>]) -> std::result::Result<(), Refusal> {
     {
         return Err(refuse(
             alert::BAD_CERTIFICATE,
-            Error::Other("a certificate signed with SHA-1 in a chain to validate".to_owned()),
+            Error::WeakCertificateSignature("SHA-1"),
         ));
     }
     Ok(())
@@ -371,9 +371,7 @@ impl Conn13 {
                 }
                 return Err(refuse(
                     alert::BAD_CERTIFICATE,
-                    Error::Other(
-                        "a resumption carries no certificate for the configured check".to_owned(),
-                    ),
+                    Error::ResumptionMissingCertificate,
                 ));
             }
             verify_peer_certificate(peer_certificates, &[])
@@ -618,7 +616,7 @@ impl Conn13 {
         if self.hello_retry_seen {
             return Err(refuse(
                 alert::UNEXPECTED_MESSAGE,
-                Error::Other("a second HelloRetryRequest".to_owned()),
+                Error::DuplicateHelloRetryRequest,
             ));
         }
         let mut cookie = None;
@@ -887,11 +885,11 @@ impl Conn13 {
             let mut chains = vec![];
             if !self.cfg().insecure_skip_verify {
                 refuse_sha1(self.peer_certificates())?;
-                let verifier = self.cfg().server_cert_verifier.as_ref().ok_or_else(|| {
-                    bad_certificate(Error::Crypto(
-                        "CA-chain verification has no configured verifier adapter".to_owned(),
-                    ))
-                })?;
+                let verifier = self
+                    .cfg()
+                    .server_cert_verifier
+                    .as_ref()
+                    .ok_or_else(|| bad_certificate(Error::MissingVerifierAdapter))?;
                 chains =
                     verify_server_cert(self.peer_certificates(), verifier, &self.cfg().server_name)
                         .map_err(bad_certificate)?;
@@ -973,7 +971,7 @@ impl Conn13 {
                         .private_key
                         .signing_key
                         .sign(scheme.crypto_scheme().map_err(internal)?, &input)
-                        .map_err(|err| internal(Error::Crypto(err.to_string())))?;
+                        .map_err(|err| internal(Error::Crypto(err)))?;
                     self.add_to_flight(
                         &mut flight,
                         EPOCH_HANDSHAKE,
@@ -1213,7 +1211,7 @@ impl Conn13 {
         self.provider
             .random()
             .fill(&mut random)
-            .map_err(|err| internal(Error::Crypto(err.to_string())))?;
+            .map_err(|err| internal(Error::Crypto(err)))?;
         let server_hello = server_hello(&random, suite.id as u16, |extensions| {
             if let Some(server_share) = &server_share {
                 put_extension(extensions, EXT_KEY_SHARE, |data| {
@@ -1341,7 +1339,7 @@ impl Conn13 {
                     .map_err(internal)?,
                 &input,
             )
-            .map_err(|err| internal(Error::Crypto(err.to_string())))?;
+            .map_err(|err| internal(Error::Crypto(err)))?;
         self.add_to_flight(
             flight,
             EPOCH_HANDSHAKE,
@@ -1528,7 +1526,7 @@ impl Conn13 {
             provider
                 .random()
                 .fill(&mut age_add)
-                .map_err(|err| internal(Error::Crypto(err.to_string())))?;
+                .map_err(|err| internal(Error::Crypto(err)))?;
             let age_add = u32::from_be_bytes(age_add);
             // An issuer whose keys were wiped (`SessionTicketIssuer::retire`) issues none.
             let Some(ticket) = issuer
@@ -1624,7 +1622,7 @@ impl Conn13 {
                 let secret = keys
                     .secrets
                     .first()
-                    .ok_or_else(|| internal(Error::Crypto("no cookie secret".to_owned())))?;
+                    .ok_or_else(|| internal(Error::MissingCookieSecret))?;
                 hello_retry_request(
                     self.provider.as_ref(),
                     secret.as_ref(),
@@ -1640,7 +1638,7 @@ impl Conn13 {
                 self.provider
                     .random()
                     .fill_secret(&mut secret)
-                    .map_err(|err| internal(Error::Crypto(err.to_string())))?;
+                    .map_err(|err| internal(Error::Crypto(err)))?;
                 let secret = SecretVec::new(secret);
                 let (hello_retry_request, _) = hello_retry_request(
                     self.provider.as_ref(),
@@ -1784,29 +1782,21 @@ impl Conn13 {
             return Err(Error::ErrConnClosed);
         }
         if self.external_psk {
-            return Err(Error::Other(
-                "no post-handshake authentication after an external PSK handshake (RFC 9846 \
-                 section 4.4.2)"
-                    .to_owned(),
-            ));
+            return Err(Error::PostHandshakeAuthWithExternalPsk);
         }
         if self.is_client || !self.post_handshake_auth_offered() {
-            return Err(Error::Other(
-                "the client did not offer post-handshake authentication".to_owned(),
-            ));
+            return Err(Error::PostHandshakeAuthNotOffered);
         }
         if self.cold().is_some_and(|c| {
             c.pending_certificate_requests.len() >= MAX_PENDING_CERTIFICATE_REQUESTS
         }) {
-            return Err(Error::Other(
-                "too many unanswered CertificateRequests".to_owned(),
-            ));
+            return Err(Error::TooManyCertificateRequests);
         }
         let mut context = vec![0u8; 16];
         self.provider
             .random()
             .fill(&mut context)
-            .map_err(|err| Error::Crypto(err.to_string()))?;
+            .map_err(|err| Error::Crypto(err))?;
         let body = certificate_request(&context, &self.local_scheme_codes());
         // RFC 8446 section 4.4: the context of the answer is the handshake through the
         // client's Finished, and this CertificateRequest.
@@ -1860,7 +1850,7 @@ impl Conn13 {
                     .private_key
                     .signing_key
                     .sign(scheme.crypto_scheme().map_err(internal)?, &input)
-                    .map_err(|err| internal(Error::Crypto(err.to_string())))?;
+                    .map_err(|err| internal(Error::Crypto(err)))?;
                 let verify = certificate_verify(scheme.scheme_code(), &signature);
                 transcript.add(CERTIFICATE_VERIFY, &verify);
                 messages.push((CERTIFICATE_VERIFY, verify));
@@ -2033,7 +2023,7 @@ impl Conn13 {
             .first()
             .ok_or_else(|| bad_certificate(Error::ErrLengthMismatch))?;
         let (_, certificate) = x509_parser::parse_x509_certificate(end_entity)
-            .map_err(|err| bad_certificate(Error::Other(err.to_string())))?;
+            .map_err(|err| bad_certificate(Error::X509Parse(err.to_string())))?;
         let encoding = match scheme.signature {
             SignatureAlgorithm::Ed25519 => PublicKeyEncoding::Ed25519Raw,
             SignatureAlgorithm::Ecdsa => PublicKeyEncoding::EcUncompressedPoint,
@@ -2087,7 +2077,7 @@ pub(crate) fn hello_retry_request(
     let client_hello_hash = provider
         .crypto()
         .hash(negotiated.suite.hash(), &message)
-        .map_err(|err| Error::Crypto(err.to_string()))?;
+        .map_err(|err| Error::Crypto(err))?;
     let retry = RetryCookie {
         suite: negotiated.suite.id as u16,
         group: if negotiated.client_share.is_none() {

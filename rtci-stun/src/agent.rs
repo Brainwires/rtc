@@ -14,7 +14,7 @@
 #[cfg(test)]
 mod agent_test;
 
-use shared::error::*;
+use crate::error::*;
 use std::collections::{HashMap, VecDeque};
 use std::time::Instant;
 

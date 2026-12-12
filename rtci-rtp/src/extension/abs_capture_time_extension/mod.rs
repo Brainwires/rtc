@@ -1,10 +1,8 @@
 #[cfg(test)]
 mod abs_capture_time_extension_test;
 
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use crate::error::{Error, Result};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut};
 
@@ -41,6 +39,8 @@ pub struct AbsCaptureTimeExtension {
 }
 
 impl Unmarshal for AbsCaptureTimeExtension {
+    type Error = crate::Error;
+
     /// # Errors
     ///
     /// Fails for an element that is neither 8 nor 16 bytes.
@@ -74,6 +74,8 @@ impl MarshalSize for AbsCaptureTimeExtension {
 }
 
 impl Marshal for AbsCaptureTimeExtension {
+    type Error = crate::Error;
+
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         if buf.remaining_mut() < self.marshal_size() {
             return Err(Error::ErrBufferTooSmall);

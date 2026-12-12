@@ -1,6 +1,6 @@
 use super::*;
 use crate::codec::*;
-use shared::error::Result;
+use crate::error::Result;
 
 use chrono::prelude::*;
 use std::time::Duration;

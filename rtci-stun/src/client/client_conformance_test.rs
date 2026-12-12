@@ -396,7 +396,7 @@ fn test_at_most_ten_transactions_are_outstanding() -> Result<()> {
         now: base,
         message: request_with_id(ids[0]),
     });
-    assert_eq!(duplicate, Err(Error::ErrTransactionExists));
+    assert!(matches!(duplicate, Err(Error::ErrTransactionExists)));
 
     // One answered: there is room for one more.
     let reply = response(BINDING_SUCCESS, ids[3], vec![mapped()]);
@@ -743,7 +743,7 @@ fn test_udp_message_larger_than_the_path_mtu_is_refused() -> Result<()> {
     let mut v4 = ClientBuilder::new().build(base, local4, remote4, udp)?;
     assert_eq!(v4.max_message_size(), 548);
     write(&mut v4, 548)?;
-    assert_eq!(write(&mut v4, 552), Err(Error::ErrPacketTooBig));
+    assert!(matches!(write(&mut v4, 552), Err(Error::ErrPacketTooBig)));
     assert_eq!(
         v4.outstanding_transactions(),
         1,
@@ -753,14 +753,17 @@ fn test_udp_message_larger_than_the_path_mtu_is_refused() -> Result<()> {
     let mut v6 = ClientBuilder::new().build(base, local6, remote6, udp)?;
     assert_eq!(v6.max_message_size(), 1232);
     write(&mut v6, 1232)?;
-    assert_eq!(write(&mut v6, 1236), Err(Error::ErrPacketTooBig));
+    assert!(matches!(write(&mut v6, 1236), Err(Error::ErrPacketTooBig)));
 
     // A known path MTU of 1500 bytes: 1472 bytes of STUN over IPv4.
     let mut known = ClientBuilder::new()
         .with_path_mtu(1500)
         .build(base, local4, remote4, udp)?;
     write(&mut known, 1472)?;
-    assert_eq!(write(&mut known, 1476), Err(Error::ErrPacketTooBig));
+    assert!(matches!(
+        write(&mut known, 1476),
+        Err(Error::ErrPacketTooBig)
+    ));
 
     let mut tcp = ClientBuilder::new().build(base, local4, remote4, TransportProtocol::TCP)?;
     write(&mut tcp, 4000)?;

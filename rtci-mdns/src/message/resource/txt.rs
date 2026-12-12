@@ -1,6 +1,6 @@
 use super::*;
+use crate::error::*;
 use crate::message::packer::*;
-use shared::error::*;
 
 // A TXTResource is a txt Resource record.
 #[derive(Default, Debug, Clone, PartialEq, Eq)]

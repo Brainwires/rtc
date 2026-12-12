@@ -781,9 +781,9 @@ impl DtlsTransport {
             let fingerprint_crypto = self.crypto_provider.clone();
             let fingerprint_mismatch = self.fingerprint_mismatch.clone();
             Some(Arc::new(
-                move |certs: &[Vec<u8>], _chains: &[CertificateDer<'static>]| -> Result<()> {
+                move |certs: &[Vec<u8>], _chains: &[CertificateDer<'static>]| -> dtls::Result<()> {
                     if certs.is_empty() {
-                        return Err(Error::ErrNonCertificate);
+                        return Err(dtls::Error::ErrInvalidCertificate);
                     }
 
                     // RFC 8122 section 5.1: the fingerprints of the most preferred hash
@@ -792,12 +792,9 @@ impl DtlsTransport {
                     let Some((algorithm, fingerprints)) =
                         preferred_fingerprints(&remote_fingerprints, fingerprint_crypto.crypto())
                     else {
-                        return Err(Error::ErrUnsupportedFingerprintAlgorithm);
+                        return Err(dtls::Error::ErrInvalidHashAlgorithm);
                     };
-                    let hashed = fingerprint_crypto
-                        .crypto()
-                        .hash(algorithm, &certs[0])
-                        .map_err(|error| Error::Crypto(error.to_string()))?;
+                    let hashed = fingerprint_crypto.crypto().hash(algorithm, &certs[0])?;
                     let certificate_value = format_fingerprint(&hashed);
                     if fingerprints
                         .iter()
@@ -807,7 +804,7 @@ impl DtlsTransport {
                     }
 
                     fingerprint_mismatch.store(true, std::sync::atomic::Ordering::Relaxed);
-                    Err(Error::ErrNoMatchingCertificateFingerprint)
+                    Err(dtls::Error::ErrNoMatchingCertificateFingerprint)
                 },
             ))
         } else {

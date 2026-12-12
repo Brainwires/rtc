@@ -861,7 +861,7 @@ fn test_a_stale_nonce_to_an_allocate_is_retried_once() -> Result<()> {
 struct AlternateServer(SocketAddr);
 
 impl Setter for AlternateServer {
-    fn add_to(&self, m: &mut Message) -> Result<()> {
+    fn add_to(&self, m: &mut Message) -> stun::Result<()> {
         stun::addr::MappedAddress {
             ip: self.0.ip(),
             port: self.0.port(),

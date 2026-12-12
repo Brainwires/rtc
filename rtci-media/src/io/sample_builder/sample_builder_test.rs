@@ -1,7 +1,6 @@
 use rtp::Header;
 use rtp::Packet;
 use rtp::packetizer::Depacketizer;
-use shared::error::Result;
 
 use super::*;
 
@@ -39,7 +38,7 @@ impl FakeDepacketizer {
 }
 
 impl Depacketizer for FakeDepacketizer {
-    fn depacketize(&mut self, b: &Bytes) -> Result<bytes::Bytes> {
+    fn depacketize(&mut self, b: &Bytes) -> rtp::Result<bytes::Bytes> {
         Ok(b.clone())
     }
 

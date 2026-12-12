@@ -2,7 +2,7 @@
 mod alert_test;
 
 use super::content::*;
-use shared::error::Result;
+use crate::error::Result;
 
 use byteorder::{ReadBytesExt, WriteBytesExt};
 use std::fmt;

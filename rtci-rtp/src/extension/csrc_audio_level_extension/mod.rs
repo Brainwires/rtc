@@ -1,10 +1,8 @@
 #[cfg(test)]
 mod csrc_audio_level_extension_test;
 
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use crate::error::{Error, Result};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut};
 
@@ -46,11 +44,10 @@ impl CsrcAudioLevelExtension {
     /// number and order (RFC 6465 section 3), so anything else cannot be attributed.
     pub fn pair_with(&self, csrc: &[u32]) -> Result<Vec<(u32, u8)>> {
         if self.levels.len() != csrc.len() {
-            return Err(Error::Other(format!(
-                "csrc-audio-level: {} levels for {} CSRCs",
-                self.levels.len(),
-                csrc.len()
-            )));
+            return Err(Error::CsrcAudioLevelCountMismatch {
+                levels: self.levels.len(),
+                csrcs: csrc.len(),
+            });
         }
         Ok(csrc
             .iter()
@@ -61,6 +58,8 @@ impl CsrcAudioLevelExtension {
 }
 
 impl Unmarshal for CsrcAudioLevelExtension {
+    type Error = crate::Error;
+
     /// Reads the whole buffer: one level per byte. An empty element has no level.
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where
@@ -68,11 +67,10 @@ impl Unmarshal for CsrcAudioLevelExtension {
         B: Buf,
     {
         if raw_packet.remaining() > CSRC_AUDIO_LEVEL_MAX_COUNT {
-            return Err(Error::Other(format!(
-                "csrc-audio-level: {} levels, more than the {CSRC_AUDIO_LEVEL_MAX_COUNT} CSRCs \
-                 a packet can have",
-                raw_packet.remaining()
-            )));
+            return Err(Error::TooManyCsrcAudioLevels {
+                count: raw_packet.remaining(),
+                max: CSRC_AUDIO_LEVEL_MAX_COUNT,
+            });
         }
         let mut levels = Vec::with_capacity(raw_packet.remaining());
         while raw_packet.has_remaining() {
@@ -90,6 +88,8 @@ impl MarshalSize for CsrcAudioLevelExtension {
 }
 
 impl Marshal for CsrcAudioLevelExtension {
+    type Error = crate::Error;
+
     /// # Errors
     ///
     /// Fails for more than 15 levels (RFC 6465 section 4: they MUST NOT be included) and for a

@@ -3,7 +3,7 @@
 
 use std::io::Cursor;
 
-use shared::error::{Error, Result};
+use crate::error::{Error, Result};
 
 use super::common::*;
 use super::media::*;

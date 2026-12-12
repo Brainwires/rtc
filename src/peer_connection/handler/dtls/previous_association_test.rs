@@ -668,7 +668,7 @@ fn the_exporter_secret_is_erased_once_the_handshake_completes() -> Result<()> {
     );
     assert!(matches!(
         state.export_keying_material("EXTRACTOR-dtls_srtp", &[], 60),
-        Err(Error::ExporterSecretForgotten)
+        Err(dtls::Error::ExporterSecretForgotten)
     ));
     assert!(
         old.get_connection_state(handler_addr())

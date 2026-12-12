@@ -4,8 +4,8 @@
 
 use super::handshake_test::*;
 use crate::config::{ConfigBuilder, DtlsVersion};
+use crate::error::Result;
 use bytes::BytesMut;
-use shared::error::Result;
 use std::net::SocketAddr;
 
 fn dtls13(builder: ConfigBuilder, connection_id: Option<usize>) -> ConfigBuilder {

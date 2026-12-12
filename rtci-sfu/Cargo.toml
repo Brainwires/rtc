@@ -27,9 +27,9 @@ shard = ["dep:rtci-stream-driver", "rtci-stream-driver/shard"]
 virtual-time = ["whip", "driver", "rtci-stream-driver/runtime-mock"]
 
 [dependencies]
-rtci = { version = "0.8.3", path = "..", default-features = false }
-rtci-stream-driver = { version = "0.8.3", path = "../examples/stream-driver", default-features = false, optional = true }
-rtci-whip = { version = "0.8.3", path = "../rtci-whip", optional = true }
+rtci = { version = "0.9.0-dev", path = "..", default-features = false }
+rtci-stream-driver = { version = "0.9.0-dev", path = "../examples/stream-driver", default-features = false, optional = true }
+rtci-whip = { version = "0.9.0-dev", path = "../rtci-whip", optional = true }
 http = { version = "1", optional = true }
 bytes.workspace = true
 log.workspace = true

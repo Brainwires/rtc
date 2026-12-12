@@ -1,8 +1,8 @@
 #[cfg(test)]
 mod opus_test;
 
+use crate::error::{Error, Result};
 use crate::packetizer::{Depacketizer, MarkerRule, Payloader};
-use shared::error::{Error, Result};
 
 use bytes::Bytes;
 

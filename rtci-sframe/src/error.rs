@@ -68,11 +68,12 @@ pub enum Error {
     RatchetExhausted,
     /// The crypto provider failed, or does not implement what the cipher suite needs.
     #[error("crypto provider: {0}")]
-    Crypto(CryptoError),
+    Crypto(#[source] CryptoError),
 }
 
 /// The three kinds of decryption failure the W3C Encoded Transform API reports
 /// (`SFrameTransformErrorEventType`).
+#[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ErrorKind {
     /// The data does not follow the SFrame format (`"syntax"`).

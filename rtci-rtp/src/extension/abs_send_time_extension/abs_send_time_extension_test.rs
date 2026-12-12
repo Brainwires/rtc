@@ -1,5 +1,5 @@
 use super::*;
-use shared::error::Result;
+use crate::error::Result;
 use std::ops::Sub;
 
 use bytes::BytesMut;

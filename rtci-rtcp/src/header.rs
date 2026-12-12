@@ -6,10 +6,8 @@
 //!
 //! The length field is why RTCP is compound: several packets can be concatenated in one
 //! datagram and walked by stepping over each header's length.
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use crate::error::{Error, Result};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut, Bytes};
 
@@ -198,6 +196,8 @@ impl MarshalSize for Header {
 }
 
 impl Marshal for Header {
+    type Error = crate::Error;
+
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         if self.count > 31 {
             return Err(Error::InvalidHeader);
@@ -226,6 +226,8 @@ impl Marshal for Header {
 }
 
 impl Unmarshal for Header {
+    type Error = crate::Error;
+
     /// Unmarshal decodes the Header from binary
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where

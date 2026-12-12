@@ -66,17 +66,17 @@ fn test_address_error_code_decoding_ignores_the_reserved_bits() -> Result<()> {
 fn test_address_error_code_refuses_malformed_values() {
     let mut short = Message::new();
     short.add(ATTR_ADDRESS_ERROR_CODE, &[0x02, 0, 4]);
-    assert_eq!(
+    assert!(matches!(
         AddressErrorCode::default().get_from(&short),
         Err(Error::ErrUnexpectedEof)
-    );
+    ));
 
     let mut family = Message::new();
     family.add(ATTR_ADDRESS_ERROR_CODE, &[0x07, 0, 4, 40]);
-    assert_eq!(
+    assert!(matches!(
         AddressErrorCode::default().get_from(&family),
-        Err(Error::ErrInvalidRequestedFamilyValue)
-    );
+        Err(Error::InvalidAddressFamily(_))
+    ));
 
     let mut m = Message::new();
     assert!(

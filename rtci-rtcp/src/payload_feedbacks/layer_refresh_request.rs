@@ -4,11 +4,9 @@
 //! which a temporal or spatial layer can be decoded without the pictures of that layer before
 //! it. VP9 and AV1 (AV1 RTP specification §8.2) use it to switch layers up without a full key
 //! frame.
+use crate::error::{Error, Result};
 use crate::{header::*, packet::*, util::*};
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut};
 use std::fmt;
@@ -195,6 +193,8 @@ impl MarshalSize for LayerRefreshRequest {
 }
 
 impl Marshal for LayerRefreshRequest {
+    type Error = crate::Error;
+
     fn marshal_to(&self, buf: &mut [u8]) -> Result<usize> {
         // The FCI contains one or more entries.
         if self.entries.is_empty() {
@@ -239,6 +239,8 @@ impl Marshal for LayerRefreshRequest {
 }
 
 impl Unmarshal for LayerRefreshRequest {
+    type Error = crate::Error;
+
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where
         Self: Sized,

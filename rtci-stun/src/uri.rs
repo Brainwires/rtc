@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod uri_test;
 
-use shared::error::*;
+use crate::error::*;
 
 use std::fmt;
 

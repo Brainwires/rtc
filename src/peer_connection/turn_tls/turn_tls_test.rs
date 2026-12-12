@@ -100,7 +100,9 @@ impl Pipe {
                     while !chunk.is_empty() {
                         self.server.read_tls(&mut chunk).unwrap();
                     }
-                    self.server.process_new_packets().map_err(tls_error)?;
+                    self.server
+                        .process_new_packets()
+                        .map_err(tls_stream_error)?;
                     rest = &rest[n..];
                 }
                 self.table

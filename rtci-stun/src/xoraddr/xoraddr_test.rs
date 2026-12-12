@@ -65,9 +65,8 @@ fn test_xormapped_address_get_from() -> Result<()> {
         };
         let result = addr.get_from(&m);
         if let Err(err) = result {
-            assert_eq!(
-                Error::ErrUnexpectedEof,
-                err,
+            assert!(
+                matches!(err, Error::ErrUnexpectedEof),
                 "len(v) = 4 should render <{}> error, got <{}>",
                 Error::ErrUnexpectedEof,
                 err

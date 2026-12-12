@@ -701,7 +701,7 @@ impl RTCPeerConnection {
         self.pipeline_context.observe(now);
         let result = self.streams_inner_mut().table.handle_event(event);
         self.process_stream_notices(now);
-        result
+        Ok(result?)
     }
 
     /// The driver accepted a connection from `remote` on `listener`, arriving on `local`.
@@ -751,7 +751,7 @@ impl RTCPeerConnection {
             Ok(messages) => messages,
             Err(err) => {
                 self.process_stream_notices(now);
-                return Err(err);
+                return Err(err.into());
             }
         };
         if info.tag == TURN {

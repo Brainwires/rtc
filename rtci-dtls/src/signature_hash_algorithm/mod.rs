@@ -6,7 +6,7 @@ pub(crate) mod tls12_ecdsa_test;
 use std::fmt;
 
 use crate::crypto::*;
-use shared::error::*;
+use crate::error::*;
 
 // HashAlgorithm is used to indicate the hash algorithm used
 // https://www.iana.org/assignments/tls-parameters/tls-parameters.xhtml#tls-parameters-18

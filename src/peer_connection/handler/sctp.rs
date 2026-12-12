@@ -654,13 +654,13 @@ impl<'a> SctpHandler<'a> {
         // with an error.
         let mut stream = match conn.stream(id) {
             Ok(stream) => stream,
-            Err(Error::ErrStreamNotExisted) => {
+            Err(sctp::Error::ErrStreamNotExisted) => {
                 if let Some(c) = cold.as_deref_mut() {
                     c.pending_readable.remove(&(ch, id));
                 }
                 return Ok(());
             }
-            Err(err) => return Err(err),
+            Err(err) => return Err(err.into()),
         };
         loop {
             if *budget == 0 {
@@ -682,8 +682,8 @@ impl<'a> SctpHandler<'a> {
             // comes as one part.
             let part = match stream.read_part_payload() {
                 Ok(part) => part,
-                Err(Error::ErrStreamClosed) => None,
-                Err(err) => return Err(err),
+                Err(sctp::Error::ErrStreamClosed) => None,
+                Err(err) => return Err(err.into()),
             };
             let Some(part) = part else {
                 if let Some(c) = cold.as_deref_mut() {
@@ -1097,14 +1097,14 @@ impl<'a> SctpHandler<'a> {
                 reliability_type,
                 data_channel_open.reliability_parameter,
             ) {
-                Ok(()) | Err(Error::ErrStreamClosed) => {}
-                Err(err) => return Err(err),
+                Ok(()) | Err(sctp::Error::ErrStreamClosed) => {}
+                Err(err) => return Err(err.into()),
             }
             // RFC 8831 section 6.4: the channel's priority is its stream's weight (see the
             // OPEN this side writes, in `handle_write`).
             match stream.set_priority(data_channel_open.priority) {
-                Ok(()) | Err(Error::ErrStreamClosed) => {}
-                Err(err) => return Err(err),
+                Ok(()) | Err(sctp::Error::ErrStreamClosed) => {}
+                Err(err) => return Err(err.into()),
             }
         }
         Ok(())
@@ -1763,10 +1763,10 @@ impl<'a>
                             let mut stream = match conn.open_stream(message.stream_id, message.ppi)
                             {
                                 Ok(s) => s,
-                                Err(Error::ErrStreamAlreadyExist) => {
+                                Err(sctp::Error::ErrStreamAlreadyExist) => {
                                     conn.stream(message.stream_id)?
                                 }
-                                Err(e) => return Err(e),
+                                Err(e) => return Err(e.into()),
                             };
                             // RFC 8832 section 6: until the peer has answered on the
                             // stream, user data on a channel opened in band is sent ordered

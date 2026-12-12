@@ -8,7 +8,7 @@
 //! contacted (an unverifiable TLS server is no better than none).
 
 use shared::error::{Error, Result};
-use shared::stream::StreamLayer;
+use shared::stream::{StreamError, StreamLayer, StreamResult};
 use std::io::{Read, Write};
 use std::sync::Arc;
 
@@ -268,18 +268,18 @@ impl TlsLayer {
     }
 }
 
-fn tls_error(e: impl std::fmt::Display) -> Error {
-    Error::Other(format!("TURN TLS: {e}"))
+fn tls_stream_error(e: impl std::error::Error + Send + Sync + 'static) -> StreamError {
+    StreamError::Layer(Box::new(e))
 }
 
 impl StreamLayer for TlsLayer {
-    fn receive(&mut self, mut data: &[u8]) -> Result<()> {
+    fn receive(&mut self, mut data: &[u8]) -> StreamResult<()> {
         while !data.is_empty() {
-            let n = self.conn.read_tls(&mut data).map_err(tls_error)?;
+            let n = self.conn.read_tls(&mut data)?;
             if n == 0 {
                 break;
             }
-            let state = self.conn.process_new_packets().map_err(tls_error)?;
+            let state = self.conn.process_new_packets().map_err(tls_stream_error)?;
             if state.peer_has_closed() {
                 self.peer_closed = true;
             }
@@ -287,7 +287,7 @@ impl StreamLayer for TlsLayer {
         Ok(())
     }
 
-    fn read_plaintext(&mut self, out: &mut Vec<u8>) -> Result<()> {
+    fn read_plaintext(&mut self, out: &mut Vec<u8>) -> StreamResult<()> {
         let mut buf = [0u8; 16 * 1024];
         loop {
             match self.conn.reader().read(&mut buf) {
@@ -299,7 +299,7 @@ impl StreamLayer for TlsLayer {
                     self.peer_closed = true;
                     break;
                 }
-                Err(e) => return Err(tls_error(e)),
+                Err(e) => return Err(StreamError::Io(e)),
             }
         }
         Ok(())
@@ -309,13 +309,14 @@ impl StreamLayer for TlsLayer {
         !self.conn.is_handshaking()
     }
 
-    fn send(&mut self, plaintext: &[u8]) -> Result<()> {
-        self.conn.writer().write_all(plaintext).map_err(tls_error)
+    fn send(&mut self, plaintext: &[u8]) -> StreamResult<()> {
+        self.conn.writer().write_all(plaintext)?;
+        Ok(())
     }
 
-    fn write_wire(&mut self, out: &mut Vec<u8>) -> Result<()> {
+    fn write_wire(&mut self, out: &mut Vec<u8>) -> StreamResult<()> {
         while self.conn.wants_write() {
-            self.conn.write_tls(out).map_err(tls_error)?;
+            self.conn.write_tls(out)?;
         }
         Ok(())
     }

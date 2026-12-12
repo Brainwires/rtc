@@ -18,7 +18,7 @@ use parser::*;
 use question::*;
 use resource::*;
 
-use shared::error::*;
+use crate::error::*;
 
 // Message formats
 

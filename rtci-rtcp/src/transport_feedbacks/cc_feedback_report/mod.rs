@@ -41,11 +41,9 @@
 #[cfg(test)]
 mod cc_feedback_report_test;
 
+use crate::error::{Error, Result};
 use crate::{header::*, packet::*, util::*};
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut};
 use std::any::Any;
@@ -350,6 +348,8 @@ impl MarshalSize for CcFeedbackReport {
 }
 
 impl Marshal for CcFeedbackReport {
+    type Error = crate::Error;
+
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         if buf.remaining_mut() < self.marshal_size() {
             return Err(Error::BufferTooShort);
@@ -374,6 +374,8 @@ impl Marshal for CcFeedbackReport {
 }
 
 impl Unmarshal for CcFeedbackReport {
+    type Error = crate::Error;
+
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where
         Self: Sized,

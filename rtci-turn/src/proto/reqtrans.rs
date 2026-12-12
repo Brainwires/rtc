@@ -8,7 +8,7 @@ use stun::checks::*;
 use stun::message::*;
 
 use super::*;
-use shared::error::Result;
+use stun::error::Result;
 
 /// `RequestedTransport` represents `REQUESTED-TRANSPORT` attribute.
 ///

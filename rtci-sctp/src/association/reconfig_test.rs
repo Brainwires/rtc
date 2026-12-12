@@ -228,7 +228,7 @@ fn no_request_is_sent_to_a_peer_without_the_extension() -> Result<()> {
     stream.write_sctp(now, &Bytes::from_static(b"data"), PPI)?;
     let refused = stream.stop(now);
     assert!(
-        matches!(&refused, Err(Error::OtherSctpErr(text)) if text.contains("re-configuration")),
+        matches!(&refused, Err(Error::ReconfigNotSupportedByPeer)),
         "{refused:?}"
     );
     assert!(a.request_incoming_stream_reset(&[1]).is_err());

@@ -12,7 +12,7 @@ use super::conn::*;
 use super::handshake_test::*;
 use super::messages;
 use super::record::RecordNumber;
-use shared::error::Result;
+use crate::error::Result;
 
 /// A server that has sent its flight and waits for the client's: it takes the client's
 /// protected handshake messages from `next_receive_seq_for_test()` on.

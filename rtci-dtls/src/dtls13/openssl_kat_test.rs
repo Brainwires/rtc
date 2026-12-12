@@ -11,9 +11,9 @@ use super::messages::*;
 use super::openssl_recordings::*;
 use super::record::*;
 use super::suite::Suite13;
+use crate::error::Result;
 use crate::signature_hash_algorithm::{SignatureAlgorithm, SignatureHashAlgorithm};
 use crypto::{PublicKey, PublicKeyEncoding, RTCCryptoProvider};
-use shared::error::Result;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 

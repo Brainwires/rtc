@@ -6,7 +6,7 @@ use super::link_test::{Link, first_chunk_type};
 use super::*;
 use crate::chunk::chunk_payload_data::PayloadProtocolIdentifier;
 use crate::chunk::chunk_type::CT_INIT_ACK;
-use shared::error::Result;
+use crate::error::Result;
 use std::time::Duration;
 
 /// A link to an accepting endpoint limited to one association.

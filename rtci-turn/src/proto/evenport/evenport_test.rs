@@ -1,5 +1,4 @@
 use super::*;
-use shared::error::Error;
 
 #[test]
 fn test_even_port_string() -> Result<()> {
@@ -57,9 +56,8 @@ fn test_even_port_add_to() -> Result<()> {
             let mut m = Message::new();
             let mut handle = EvenPort::default();
             if let Err(err) = handle.get_from(&m) {
-                assert_eq!(
-                    Error::ErrAttributeNotFound,
-                    err,
+                assert!(
+                    matches!(err, stun::Error::ErrAttributeNotFound),
                     "{err} should be not found"
                 );
             }

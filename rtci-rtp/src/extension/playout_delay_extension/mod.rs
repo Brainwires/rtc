@@ -1,8 +1,8 @@
 #[cfg(test)]
 mod playout_delay_extension_test;
 
+use crate::error::{Error, Result};
 use bytes::BufMut;
-use shared::error::{Error, Result};
 use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 /// The extension's encoded size: two 12-bit values packed into 3 bytes.
@@ -26,6 +26,8 @@ pub struct PlayoutDelayExtension {
 }
 
 impl Unmarshal for PlayoutDelayExtension {
+    type Error = crate::Error;
+
     /// Unmarshal parses the passed byte slice and stores the result in the members.
     fn unmarshal<B>(buf: &mut B) -> Result<Self>
     where
@@ -58,6 +60,8 @@ impl MarshalSize for PlayoutDelayExtension {
 }
 
 impl Marshal for PlayoutDelayExtension {
+    type Error = crate::Error;
+
     /// MarshalTo serializes the members to buffer
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         if buf.remaining_mut() < PLAYOUT_DELAY_EXTENSION_SIZE {

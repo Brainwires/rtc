@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use shared::error::Result;
+use crate::error::Result;
 
 use super::{TypedAttribute, string_attribute};
 use crate::description::session::SEMANTIC_TOKEN_BUNDLE;

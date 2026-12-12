@@ -27,7 +27,7 @@ use std::sync::Arc;
 
 use super::client_certificate_type::*;
 use super::record_layer::record_layer_header::*;
-use shared::error::*;
+use crate::error::*;
 
 use cipher_suite_aes_128_gcm_sha256::*;
 use cipher_suite_aes_256_cbc_sha::*;
@@ -365,9 +365,7 @@ pub trait CipherSuite: Send {
         _raw: &[u8],
         _connection_id: &[u8],
     ) -> Result<Vec<u8>> {
-        Err(Error::Other(
-            "the cipher suite has no tls12_cid records".to_owned(),
-        ))
+        Err(Error::Tls12CidNotSupported)
     }
 
     /// [`Self::decrypt`] for a `tls12_cid` record (RFC 9146), given without its connection
@@ -381,9 +379,7 @@ pub trait CipherSuite: Send {
         _input: &[u8],
         _connection_id: &[u8],
     ) -> Result<Vec<u8>> {
-        Err(Error::Other(
-            "the cipher suite has no tls12_cid records".to_owned(),
-        ))
+        Err(Error::Tls12CidNotSupported)
     }
 }
 

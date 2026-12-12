@@ -6,7 +6,7 @@
 use super::*;
 use crate::association::state::AssociationState;
 use crate::association::{Association, AssociationError};
-use shared::error::Result;
+use crate::error::Result;
 
 const T1: Timer = Timer::T1Init;
 const T3: Timer = Timer::T3RTX;

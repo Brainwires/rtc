@@ -1,5 +1,5 @@
 use super::*;
-use shared::error::*;
+use crate::error::*;
 
 // pack_bytes appends the wire format of field to msg.
 pub(crate) fn pack_bytes(mut msg: Vec<u8>, field: &[u8]) -> Vec<u8> {

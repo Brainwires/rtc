@@ -8,7 +8,7 @@
 //! attributes are expressed.
 use std::fmt;
 
-use shared::error::Result;
+use crate::error::Result;
 
 use super::session::ATTR_KEY_CANDIDATE;
 use crate::grammar::{self, invalid, syntax};

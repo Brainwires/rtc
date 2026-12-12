@@ -1,7 +1,7 @@
 use super::common::*;
 use super::media::*;
 use super::session::*;
-use shared::error::{Error, Result};
+use crate::error::{Error, Result};
 
 use std::io::Cursor;
 
@@ -660,10 +660,10 @@ fn test_unmarshal_repeat_times_overflow() -> Result<()> {
     let mut reader = Cursor::new(REPEAT_TIMES_OVERFLOW_SDP.as_bytes());
     let result = SessionDescription::unmarshal(&mut reader);
     assert!(result.is_err());
-    assert_eq!(
-        Error::SdpInvalidValue("typed-time: `106751991167301d`".to_owned()),
-        result.unwrap_err()
-    );
+    assert!(matches!(
+        result.unwrap_err(),
+        Error::SdpInvalidValue(ref s) if s == "typed-time: `106751991167301d`"
+    ));
     Ok(())
 }
 
@@ -735,7 +735,10 @@ fn test_unmarshal_media_empty_proto_errors() -> Result<()> {
     let mut reader = Cursor::new(MEDIA_NAME_EMPTY_PROTO_SDP.as_bytes());
     let result = SessionDescription::unmarshal(&mut reader);
     assert!(result.is_err());
-    assert_eq!(Error::SdpInvalidValue("//".to_owned()), result.unwrap_err());
+    assert!(matches!(
+        result.unwrap_err(),
+        Error::SdpInvalidValue(ref s) if s == "//"
+    ));
     Ok(())
 }
 

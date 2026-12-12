@@ -241,7 +241,7 @@ impl DataConnection {
             msg.raw = raw.to_vec();
             if let Err(err) = msg.decode() {
                 self.fail(RequestError::Failed(Error::Other(err.to_string())));
-                return Err(err);
+                return Err(err.into());
             }
             // Only the answer to the request that is out counts; a response to one that was
             // sent again, or anything else, is passed over.

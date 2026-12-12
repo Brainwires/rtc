@@ -1,6 +1,7 @@
 //! Splitting a TURN-over-TCP (or TLS) byte stream into messages (RFC 8656 section 12.5).
 
-use stun::server::{StreamError, stream_message_len};
+use stun::Error as StreamError;
+use stun::server::stream_message_len;
 
 const CHANNEL_DATA_HEADER: usize = 4;
 

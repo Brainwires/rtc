@@ -7,6 +7,7 @@
 //! from, gets an association. A spoofed source address therefore costs the server one small
 //! datagram and no memory.
 
+use crate::error::{Error, Result};
 use crate::handshake::handshake_header::HANDSHAKE_HEADER_LENGTH;
 use crate::handshake::handshake_message_client_hello::MAX_SESSION_ID_LENGTH;
 use crate::handshake::handshake_random::HANDSHAKE_RANDOM_LENGTH;
@@ -14,7 +15,6 @@ use crate::record_layer::record_layer_header::{
     DTLS_VERSION_MAJOR, PROTOCOL_VERSION1_2, ProtocolVersion, RECORD_LAYER_HEADER_SIZE,
 };
 use crypto::{HmacAlgorithm, RTCCryptoProvider};
-use shared::error::{Error, Result};
 use std::net::{IpAddr, SocketAddr};
 use std::time::{Duration, Instant};
 use zeroize::Zeroize;
@@ -194,7 +194,7 @@ impl CookieSecrets {
             provider
                 .random()
                 .fill_secret(&mut secret)
-                .map_err(|err| Error::Crypto(err.to_string()))?;
+                .map_err(|err| Error::Crypto(err))?;
             // The secret before stays good for one more lifetime; one that has been idle for
             // two is too old to vouch for anything.
             let recent = age.is_some_and(|age| age < 2 * COOKIE_SECRET_LIFETIME);
@@ -237,7 +237,7 @@ impl CookieSecrets {
         let mut mac = provider
             .crypto()
             .new_hmac(HmacAlgorithm::Sha256, secret)
-            .map_err(|err| Error::Crypto(err.to_string()))?;
+            .map_err(|err| Error::Crypto(err))?;
         let mut tag = vec![0u8; mac.output_len()];
         mac.sign(
             &[
@@ -251,7 +251,7 @@ impl CookieSecrets {
             ],
             &mut tag,
         )
-        .map_err(|err| Error::Crypto(err.to_string()))?;
+        .map_err(|err| Error::Crypto(err))?;
         let mut cookie = [0u8; STATELESS_COOKIE_LENGTH];
         cookie.copy_from_slice(&tag[..STATELESS_COOKIE_LENGTH]);
         Ok(cookie)
@@ -285,7 +285,7 @@ impl CookieSecrets {
     ) -> Result<[u8; STATELESS_COOKIE_LENGTH]> {
         self.rotate(now, provider)?;
         let Some((secret, _)) = &self.current else {
-            return Err(Error::Crypto("no cookie secret".to_owned()));
+            return Err(Error::MissingCookieSecret);
         };
         Self::mac(secret, provider, remote, hello)
     }

@@ -3,7 +3,7 @@
 use core::fmt;
 use std::fmt::Display;
 
-use shared::error::{Error, Result};
+use crate::error::{Error, Result};
 
 pub(crate) const END_LINE: &str = "\r\n";
 

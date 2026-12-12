@@ -32,13 +32,11 @@ pub use unknown::UnknownReportBlock;
 pub use vm::VoIPMetricsReportBlock;
 
 use crate::Packet;
+use crate::error::{Error, Result};
 use crate::header::{HEADER_LENGTH, Header, PacketType, SSRC_LENGTH, read_packet};
 use crate::util::get_padding_size;
 use bytes::{Buf, BufMut, Bytes};
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 use std::any::Any;
 use std::fmt;
 
@@ -156,6 +154,8 @@ impl MarshalSize for XRHeader {
 }
 
 impl Marshal for XRHeader {
+    type Error = crate::Error;
+
     /// marshal_to encodes the ExtendedReport in binary
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         if buf.remaining_mut() < XR_HEADER_LENGTH {
@@ -171,6 +171,8 @@ impl Marshal for XRHeader {
 }
 
 impl Unmarshal for XRHeader {
+    type Error = crate::Error;
+
     /// Unmarshal decodes the ExtendedReport from binary
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where
@@ -272,6 +274,8 @@ impl MarshalSize for ExtendedReport {
 }
 
 impl Marshal for ExtendedReport {
+    type Error = crate::Error;
+
     /// marshal_to encodes the ExtendedReport in binary
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         if buf.remaining_mut() < self.marshal_size() {
@@ -337,6 +341,8 @@ impl ExtendedReport {
 }
 
 impl Unmarshal for ExtendedReport {
+    type Error = crate::Error;
+
     /// Unmarshal decodes the ExtendedReport from binary
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where

@@ -434,7 +434,7 @@ impl FramePacketizer {
     /// structure does not have.
     pub fn set_active_decode_targets(&mut self, active_decode_targets: u32) -> Result<()> {
         match &mut self.descriptors {
-            Some(writer) => writer.set_active_decode_targets(active_decode_targets),
+            Some(writer) => Ok(writer.set_active_decode_targets(active_decode_targets)?),
             None => Err(Error::Other(
                 "this stream writes no Dependency Descriptor".to_owned(),
             )),

@@ -31,6 +31,8 @@ impl MarshalSize for DataChannelThreshold {
 }
 
 impl Marshal for DataChannelThreshold {
+    type Error = shared::error::Error;
+
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         match *self {
             DataChannelThreshold::Low(threshold) => {
@@ -48,6 +50,8 @@ impl Marshal for DataChannelThreshold {
 }
 
 impl Unmarshal for DataChannelThreshold {
+    type Error = shared::error::Error;
+
     fn unmarshal<B>(buf: &mut B) -> Result<Self>
     where
         Self: Sized,

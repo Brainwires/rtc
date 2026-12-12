@@ -1,8 +1,8 @@
 #[cfg(test)]
 mod dontfrag_test;
 
-use shared::error::Result;
 use stun::attributes::*;
+use stun::error::Result;
 use stun::message::*;
 
 /// `DontFragmentAttr` represents `DONT-FRAGMENT` attribute.

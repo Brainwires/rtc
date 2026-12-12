@@ -22,12 +22,16 @@ impl MarshalSize for DataChannelAck {
 }
 
 impl Marshal for DataChannelAck {
+    type Error = shared::error::Error;
+
     fn marshal_to(&self, _buf: &mut [u8]) -> Result<usize> {
         Ok(0)
     }
 }
 
 impl Unmarshal for DataChannelAck {
+    type Error = shared::error::Error;
+
     fn unmarshal<B>(_buf: &mut B) -> Result<Self>
     where
         Self: Sized,

@@ -47,7 +47,7 @@ fn build_rtcp_context() -> Result<Context> {
 }
 
 fn rtp_packet(ssrc: u32, sequence_number: u16, payload: Bytes) -> Result<BytesMut> {
-    rtp::Packet {
+    Ok(rtp::Packet {
         header: rtp::Header {
             version: 2,
             ssrc,
@@ -57,7 +57,7 @@ fn rtp_packet(ssrc: u32, sequence_number: u16, payload: Bytes) -> Result<BytesMu
         },
         payload,
     }
-    .marshal()
+    .marshal()?)
 }
 
 #[test]

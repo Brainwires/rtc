@@ -4,7 +4,7 @@ mod data_test;
 use stun::attributes::*;
 use stun::message::*;
 
-use shared::error::Result;
+use stun::error::Result;
 
 /// `Data` represents `DATA` attribute.
 ///

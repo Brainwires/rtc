@@ -4,6 +4,7 @@ use super::*;
 use crate::compression_methods::*;
 use crate::config::*;
 use crate::content::*;
+use crate::error::Error;
 use crate::extension::extension_use_srtp::*;
 use crate::extension::*;
 use crate::handshake::handshake_message_client_hello::*;
@@ -12,7 +13,6 @@ use crate::handshake::handshake_message_server_key_exchange::*;
 use crate::handshake::*;
 use crate::record_layer::record_layer_header::*;
 use crate::record_layer::*;
-use shared::error::Error;
 
 use crate::cipher_suite::cipher_suite_for_id;
 use crate::prf::{prf_pre_master_secret, prf_psk_pre_master_secret};
@@ -388,9 +388,7 @@ fn process_server_hello(
                             alert_level: AlertLevel::Fatal,
                             alert_description: AlertDescription::IllegalParameter,
                         }),
-                        Some(Error::Other(
-                            "the server selected an application protocol not offered".to_owned(),
-                        )),
+                        Some(Error::UnexpectedAlpnProtocol),
                     ));
                 }
             },

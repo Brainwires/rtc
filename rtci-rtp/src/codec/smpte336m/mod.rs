@@ -8,8 +8,8 @@
 #[cfg(test)]
 mod smpte336m_test;
 
+use crate::error::Result;
 use crate::packetizer::{Depacketizer, Payloader};
-use shared::error::Result;
 
 use bytes::Bytes;
 

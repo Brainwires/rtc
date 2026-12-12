@@ -336,7 +336,7 @@ impl Harness {
 struct AlternateServer(MappedAddress);
 
 impl Setter for AlternateServer {
-    fn add_to(&self, m: &mut Message) -> rtci::shared::error::Result<()> {
+    fn add_to(&self, m: &mut Message) -> rtci::stun::Result<()> {
         self.0.add_to_as(m, ATTR_ALTERNATE_SERVER)
     }
 }

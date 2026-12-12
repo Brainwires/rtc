@@ -10,8 +10,8 @@ use crate::codec::av1::obu::{
     OBU_HAS_SIZE_BIT, OBU_TYPE_MASK, OBU_TYPE_REDUNDANT_FRAME_HEADER, OBU_TYPE_TEMPORAL_DELIMITER,
     OBU_TYPE_TILE_GROUP, OBU_TYPE_TILE_LIST,
 };
+use crate::error::{Error, Result};
 use crate::packetizer::Depacketizer;
-use shared::error::{Error, Result};
 
 // AV1 Aggregation Header bit masks
 const AV1_Z_MASK: u8 = 0b1000_0000;
