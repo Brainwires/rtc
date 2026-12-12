@@ -36,8 +36,8 @@ CITED = {
     "sha1": "0.11.0",
     # The ring provider's ML-KEM-768 and ML-KEM-1024 (X25519MLKEM768, SecP384r1MLKEM1024): its
     # decapsulation key erases itself.
-    "ml-kem": "0.3.7",
-    "module-lattice": "0.2.6",
+    "ml-kem": "0.3.8",
+    "module-lattice": "0.2.7",
     "openssl-sys": "0.9.118",
     "openssl-src": "300.6.1+3.6.3",
 }

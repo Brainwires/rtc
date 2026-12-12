@@ -1,5 +1,5 @@
 {
-  "name": "rtc-sfu-interop",
+  "name": "rtci-sfu-interop",
   "private": true,
   "type": "module",
   "description": "External SFU interop dependencies for rtci (scripts/test-env)",
