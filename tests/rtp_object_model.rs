@@ -12,6 +12,7 @@ use jsep_common::{
     SESSION, TRANSPORT, TestResult, crlf, default_peer, exchange, media_sections, port_of,
     video_track,
 };
+use rtci::Error;
 use rtci::media_stream::MediaStreamTrack;
 use rtci::peer_connection::configuration::media_engine::{
     MIME_TYPE_OPUS, MIME_TYPE_RTX, MIME_TYPE_VP8, MediaEngine,
@@ -27,7 +28,6 @@ use rtci::rtp_transceiver::{
     RTCRtpSenderId, RTCRtpTransceiverDirection, RTCRtpTransceiverId, RTCRtpTransceiverInit,
 };
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 
 const MID_URI: &str = "urn:ietf:params:rtp-hdrext:sdes:mid";
 
@@ -94,11 +94,11 @@ fn init(
     direction: RTCRtpTransceiverDirection,
     send_encodings: Vec<RTCRtpEncodingParameters>,
 ) -> Option<RTCRtpTransceiverInit> {
-    Some(RTCRtpTransceiverInit {
-        direction,
-        streams: vec![],
-        send_encodings,
-    })
+    Some(
+        RTCRtpTransceiverInit::with_direction(direction)
+            .with_streams(vec![])
+            .with_send_encodings(send_encodings),
+    )
 }
 
 fn sender_track_id(pc: &mut RTCPeerConnection, id: RTCRtpTransceiverId) -> Option<String> {
@@ -202,10 +202,10 @@ fn add_transceiver_from_a_kind_defaults_to_sendrecv() -> TestResult {
         negotiation_needed(&mut pc) > 0,
         "addTransceiver needs negotiation"
     );
-    assert_eq!(
+    assert!(matches!(
         pc.add_transceiver_from_kind(RtpCodecKind::Unspecified, None),
         Err(Error::ErrPeerConnAddTransceiverFromKindSupport)
-    );
+    ));
     Ok(())
 }
 
@@ -393,10 +393,10 @@ fn add_transceiver_keeps_at_most_the_maximum_number_of_encodings() -> TestResult
 fn add_track_refuses_a_track_a_sender_already_has() -> TestResult {
     let mut pc = default_peer()?;
     pc.add_track(video_track("video", 0x0c01_0101))?;
-    assert_eq!(
+    assert!(matches!(
         pc.add_track(video_track("video", 0x0c01_0101)),
         Err(Error::InvalidAccessError)
-    );
+    ));
     assert_eq!(pc.get_transceivers().count(), 1);
     Ok(())
 }
@@ -506,36 +506,42 @@ fn a_closed_connection_refuses_the_object_model_methods() -> TestResult {
     let id = RTCRtpTransceiverId::from(sender);
     pc.close()?;
 
-    assert_eq!(
+    assert!(matches!(
         pc.add_track(video_track("late", 0x0c05_0506)),
         Err(Error::ErrConnectionClosed)
-    );
-    assert_eq!(pc.remove_track(sender), Err(Error::ErrConnectionClosed));
-    assert_eq!(
+    ));
+    assert!(matches!(
+        pc.remove_track(sender),
+        Err(Error::ErrConnectionClosed)
+    ));
+    assert!(matches!(
         pc.add_transceiver_from_kind(RtpCodecKind::Audio, None),
         Err(Error::ErrConnectionClosed)
-    );
-    assert_eq!(
+    ));
+    assert!(matches!(
         pc.add_transceiver_from_track(audio_track("late-audio", 0x0c05_0507), None),
         Err(Error::ErrConnectionClosed)
-    );
-    assert_eq!(
+    ));
+    assert!(matches!(
         pc.rtp_sender(sender).expect("sender").set_streams(vec![]),
         Err(Error::ErrConnectionClosed)
-    );
+    ));
     let mut transceiver = pc.rtp_transceiver(id).expect("transceiver");
-    assert_eq!(
+    assert!(matches!(
         transceiver.set_direction(RTCRtpTransceiverDirection::Inactive),
         Err(Error::ErrConnectionClosed)
-    );
-    assert_eq!(transceiver.stop(), Err(Error::ErrConnectionClosed));
+    ));
+    assert!(matches!(
+        transceiver.stop(),
+        Err(Error::ErrConnectionClosed)
+    ));
     // replaceTrack chains its steps on the operations chain, which a closed connection
     // refuses with InvalidStateError ("chain an operation", step 1); the track stays.
     let mut handle = pc.rtp_sender(sender).expect("sender");
-    assert_eq!(
+    assert!(matches!(
         handle.replace_track(Some(video_track("after-close", 0x0c05_0508))),
         Err(Error::InvalidStateError)
-    );
+    ));
     assert_eq!(
         handle.track().map(|track| track.track_id().as_str()),
         Some("video")
@@ -581,14 +587,14 @@ fn replace_track_with_none_stops_sending() -> TestResult {
     let mut packet = rtci::rtp::Packet::default();
     packet.header.ssrc = 0x0a01_0101;
     packet.header.payload_type = 96;
-    assert_eq!(
+    assert!(matches!(
         handle.write_rtp(Instant::now(), packet),
         Err(Error::ErrRTPSenderTrackRemoved)
-    );
-    assert_eq!(
+    ));
+    assert!(matches!(
         handle.replace_track(Some(audio_track("audio", 0x0d02_0202))),
         Err(Error::ErrRTPSenderNewTrackHasIncorrectKind)
-    );
+    ));
     Ok(())
 }
 
@@ -599,13 +605,13 @@ fn replace_track_on_a_stopping_transceiver_is_an_invalid_state_error() -> TestRe
         .rtp_transceiver(sender.into())
         .expect("transceiver")
         .stop()?;
-    assert_eq!(
+    assert!(matches!(
         offerer
             .rtp_sender(sender)
             .expect("sender")
             .replace_track(Some(video_track("late", 0x0d03_0303))),
         Err(Error::InvalidStateError)
-    );
+    ));
     Ok(())
 }
 
@@ -922,16 +928,20 @@ fn get_parameters_keeps_its_transaction_until_set_parameters() -> TestResult {
         "rtcp.cname is the connection's CNAME"
     );
     handle.set_parameters(first.clone(), None)?;
-    assert_eq!(
-        handle.set_parameters(first.clone(), None),
-        Err(Error::InvalidStateError),
+    assert!(
+        matches!(
+            handle.set_parameters(first.clone(), None),
+            Err(Error::InvalidStateError)
+        ),
         "set_parameters needs a get_parameters first"
     );
     let second = handle.get_parameters().clone();
     assert_ne!(second.transaction_id, first.transaction_id);
-    assert_eq!(
-        handle.set_parameters(first, None),
-        Err(Error::InvalidModificationError),
+    assert!(
+        matches!(
+            handle.set_parameters(first, None),
+            Err(Error::InvalidModificationError)
+        ),
         "a stale transaction id"
     );
     Ok(())
@@ -954,10 +964,10 @@ fn set_parameters_refuses_reordered_encodings() -> TestResult {
     let mut reordered = handle.get_parameters().clone();
     assert_eq!(reordered.encodings.len(), 2);
     reordered.encodings.swap(0, 1);
-    assert_eq!(
+    assert!(matches!(
         handle.set_parameters(reordered, None),
         Err(Error::InvalidModificationError)
-    );
+    ));
     let mut changed = handle.get_parameters().clone();
     changed.encodings[1].active = false;
     handle.set_parameters(changed, None)?;
@@ -973,9 +983,11 @@ fn set_parameters_refuses_what_the_spec_refuses() -> TestResult {
 
     let mut fewer = handle.get_parameters().clone();
     fewer.encodings.clear();
-    assert_eq!(
-        handle.set_parameters(fewer, None),
-        Err(Error::InvalidModificationError),
+    assert!(
+        matches!(
+            handle.set_parameters(fewer, None),
+            Err(Error::InvalidModificationError)
+        ),
         "the number of encodings differs"
     );
 
@@ -985,9 +997,11 @@ fn set_parameters_refuses_what_the_spec_refuses() -> TestResult {
         clock_rate: 90000,
         ..Default::default()
     };
-    assert_eq!(
-        handle.set_parameters(unknown_codec, None),
-        Err(Error::InvalidModificationError),
+    assert!(
+        matches!(
+            handle.set_parameters(unknown_codec, None),
+            Err(Error::InvalidModificationError)
+        ),
         "a codec the sender cannot choose"
     );
 
@@ -1000,9 +1014,11 @@ fn set_parameters_refuses_what_the_spec_refuses() -> TestResult {
 
     let mut read_only = handle.get_parameters().clone();
     read_only.rtp_parameters.rtcp.cname = "changed".to_owned();
-    assert_eq!(
-        handle.set_parameters(read_only, None),
-        Err(Error::InvalidModificationError),
+    assert!(
+        matches!(
+            handle.set_parameters(read_only, None),
+            Err(Error::InvalidModificationError)
+        ),
         "rtcp is read-only"
     );
 
@@ -1170,7 +1186,7 @@ fn an_answer_rejects_a_stopping_transceivers_section_when_asked() -> TestResult 
             .with_media_engine(media_engine)
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_stopping_transceiver_rejected_in_answer(true)
+                    .sdp(|s| s.with_stopping_transceiver_rejected_in_answer(true))
                     .build(),
             )
             .build(Instant::now())?;
@@ -1225,26 +1241,28 @@ fn set_direction_on_a_stopping_transceiver_is_an_invalid_state_error() -> TestRe
     let (mut offerer, _answerer, sender) = negotiated_both_ways()?;
     let mut transceiver = offerer.rtp_transceiver(sender.into()).expect("transceiver");
     transceiver.stop()?;
-    assert_eq!(
+    assert!(matches!(
         transceiver.set_direction(RTCRtpTransceiverDirection::Sendonly),
         Err(Error::InvalidStateError)
-    );
+    ));
     assert_eq!(transceiver.direction(), RTCRtpTransceiverDirection::Stopped);
-    assert_eq!(
+    assert!(matches!(
         offerer
             .rtp_transceiver(sender.into())
             .expect("transceiver")
             .set_direction(RTCRtpTransceiverDirection::Stopped),
         Err(Error::InvalidStateError)
-    );
+    ));
 
     let mut pc = default_peer()?;
     let id = pc.add_transceiver_from_kind(RtpCodecKind::Video, None)?;
-    assert_eq!(
-        pc.rtp_transceiver(id)
-            .expect("transceiver")
-            .set_direction(RTCRtpTransceiverDirection::Stopped),
-        Err(Error::ErrInvalidDirection),
+    assert!(
+        matches!(
+            pc.rtp_transceiver(id)
+                .expect("transceiver")
+                .set_direction(RTCRtpTransceiverDirection::Stopped),
+            Err(Error::ErrInvalidDirection)
+        ),
         "\"stopped\" is not a direction to set"
     );
     Ok(())
@@ -1268,11 +1286,13 @@ fn set_codec_preferences_matches_clock_rate_and_channels() -> TestResult {
     let mut pc = default_peer()?;
     let video = pc.add_transceiver_from_kind(RtpCodecKind::Video, None)?;
     let audio = pc.add_transceiver_from_kind(RtpCodecKind::Audio, None)?;
-    assert_eq!(
-        pc.rtp_transceiver(video)
-            .expect("transceiver")
-            .set_codec_preferences(vec![video_codec(MIME_TYPE_VP8, 48000, 0)]),
-        Err(Error::InvalidModificationError),
+    assert!(
+        matches!(
+            pc.rtp_transceiver(video)
+                .expect("transceiver")
+                .set_codec_preferences(vec![video_codec(MIME_TYPE_VP8, 48000, 0)]),
+            Err(Error::InvalidModificationError)
+        ),
         "VP8 at another clock rate is not a VP8 the engine has"
     );
     let mut mono = RTCRtpCodecParameters {
@@ -1280,11 +1300,13 @@ fn set_codec_preferences_matches_clock_rate_and_channels() -> TestResult {
         payload_type: 0,
     };
     mono.rtp_codec.channels = 1;
-    assert_eq!(
-        pc.rtp_transceiver(audio)
-            .expect("transceiver")
-            .set_codec_preferences(vec![mono]),
-        Err(Error::InvalidModificationError),
+    assert!(
+        matches!(
+            pc.rtp_transceiver(audio)
+                .expect("transceiver")
+                .set_codec_preferences(vec![mono]),
+            Err(Error::InvalidModificationError)
+        ),
         "opus with one channel is not the registered opus"
     );
     Ok(())
@@ -1294,12 +1316,12 @@ fn set_codec_preferences_matches_clock_rate_and_channels() -> TestResult {
 fn set_codec_preferences_refuses_a_list_of_only_repair_formats() -> TestResult {
     let mut pc = default_peer()?;
     let id = pc.add_transceiver_from_kind(RtpCodecKind::Video, None)?;
-    assert_eq!(
+    assert!(matches!(
         pc.rtp_transceiver(id)
             .expect("transceiver")
             .set_codec_preferences(vec![video_codec(MIME_TYPE_RTX, 90000, 0)]),
         Err(Error::InvalidModificationError)
-    );
+    ));
     Ok(())
 }
 
@@ -1403,14 +1425,14 @@ fn add_transceiver_validates_the_extension_members() -> TestResult {
         adaptive_ptime: true,
         ..Default::default()
     };
-    assert_eq!(
+    assert!(matches!(
         pc.add_transceiver_from_kind(
             RtpCodecKind::Audio,
             init(RTCRtpTransceiverDirection::Sendonly, vec![both])
         )
         .err(),
         Some(Error::InvalidModificationError)
-    );
+    ));
     let audio = pc.add_transceiver_from_kind(
         RtpCodecKind::Audio,
         init(
@@ -1450,17 +1472,17 @@ fn set_parameters_validates_the_extension_members() -> TestResult {
     let mut sender = pc.rtp_sender(id.into()).expect("sender");
     let mut partly = sender.get_parameters().clone();
     partly.encodings[0].scale_resolution_down_to = down_to("a", 640, 360).scale_resolution_down_to;
-    assert_eq!(
+    assert!(matches!(
         sender.set_parameters(partly, None),
         Err(Error::InvalidModificationError)
-    );
+    ));
     let mut adaptive = sender.get_parameters().clone();
     adaptive.encodings[0].ptime = Some(20);
     adaptive.encodings[0].adaptive_ptime = true;
-    assert_eq!(
+    assert!(matches!(
         sender.set_parameters(adaptive, None),
         Err(Error::InvalidModificationError)
-    );
+    ));
     let mut all = sender.get_parameters().clone();
     for encoding in &mut all.encodings {
         encoding.scale_resolution_down_to = down_to("", 640, 360).scale_resolution_down_to;

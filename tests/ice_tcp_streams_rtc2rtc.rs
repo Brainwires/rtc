@@ -190,7 +190,7 @@ fn a_passive_candidate_answers_checks_only_on_connections_it_accepted() -> Resul
     let mut net = Net::new();
     let mut peers = peers(&net, || {
         SettingEngineBuilder::new()
-            .with_tcp_simultaneous_open(false)
+            .ice(|s| s.with_tcp_simultaneous_open(false))
             .build()
     });
     let channel = negotiate(&mut peers, &net)?;
@@ -241,9 +241,11 @@ fn reads_cut_into_single_bytes_and_slow_writes_change_nothing() -> Result<()> {
     net.latency = Duration::from_millis(40);
     let mut peers = peers(&net, || {
         SettingEngineBuilder::new()
-            .with_stream_limits(rtci::shared::stream::StreamConfig {
-                window: 4096,
-                ..Default::default()
+            .ice(|s| {
+                s.with_stream_limits(rtci::shared::stream::StreamConfig {
+                    window: 4096,
+                    ..Default::default()
+                })
             })
             .build()
     });
@@ -453,7 +455,7 @@ fn freeing_an_unused_tcp_connection_proposes_its_pairs_removal_first() -> Result
         net.udp = true;
         let mut peers = peers(&net, || {
             SettingEngineBuilder::new()
-                .with_candidate_pair_proposals(true)
+                .ice(|s| s.with_candidate_pair_proposals(true))
                 .build()
         });
         let _channel = negotiate(&mut peers, &net)?;
@@ -533,7 +535,7 @@ fn with_the_close_of_unused_connections_off_they_stay_open() -> Result<()> {
     net.udp = true;
     let mut peers = peers(&net, || {
         SettingEngineBuilder::new()
-            .with_tcp_close_unused_connections(false)
+            .ice(|s| s.with_tcp_close_unused_connections(false))
             .build()
     });
     let channel = negotiate(&mut peers, &net)?;
@@ -851,7 +853,7 @@ fn a_refused_connection_fails_its_pair_at_once() -> Result<()> {
     net.refuse_plain_listeners = true;
     let mut peers = peers(&net, || {
         SettingEngineBuilder::new()
-            .with_tcp_simultaneous_open(false)
+            .ice(|s| s.with_tcp_simultaneous_open(false))
             .build()
     });
     negotiate(&mut peers, &net)?;
@@ -908,7 +910,7 @@ fn a_frame_that_is_neither_stun_dtls_nor_rtp_resets_its_connection() -> Result<(
 fn no_stream_command_when_tcp_gathering_is_off_or_the_policy_is_relay() -> Result<()> {
     use rtci::peer_connection::configuration::RTCIceTransportPolicy;
     let off = SettingEngineBuilder::new()
-        .with_tcp_candidate_gathering(false)
+        .ice(|s| s.with_tcp_candidate_gathering(false))
         .build();
     let mut a = Peer::new(pc(off, Instant::now()), 0);
     let relay = RTCPeerConnectionBuilder::new()
@@ -1079,7 +1081,7 @@ fn nat_1to1_addresses_apply_to_the_engines_tcp_candidates() -> Result<()> {
         (RTCIceCandidateType::Srflx, false, true),
     ] {
         let settings = SettingEngineBuilder::new()
-            .with_nat_1to1_ips(vec!["203.0.113.7".to_owned()], kind)
+            .ice(|s| s.with_nat_1to1_ips(vec!["203.0.113.7".to_owned()], kind))
             .build();
         let mut p = Peer::new(pc(settings, Instant::now()), 0);
         // The engine's TCP candidates are surfaced once a local description represents their ICE
@@ -1145,11 +1147,11 @@ fn negotiate_two_transports(
     let now = net.now;
     peers[0].pc.add_transceiver_from_kind(
         RtpCodecKind::Audio,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendonly,
-            streams: vec![],
-            send_encodings: vec![],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                .with_streams(vec![])
+                .with_send_encodings(vec![]),
+        ),
     )?;
     let channel = peers[0].pc.create_data_channel("tcp", None)?.id();
     let offer = peers[0].pc.create_offer(None)?;
@@ -1281,11 +1283,10 @@ fn a_shared_passive_port_serves_every_transport_by_the_ufrag_of_its_first_check(
     net.shared_passive_port = Some(7000);
     let mut peers = max_compat_peers(&net, || {
         SettingEngineBuilder::new()
-            .with_tcp_simultaneous_open(false)
-            // Both sides sharing their credentials leave nothing in a first check on the
-            // shared passive port that names a transport (docs/conformance.md, several
-            // transports, mt-9).
-            .with_unique_transport_credentials(true)
+            .ice(|s| {
+                s.with_tcp_simultaneous_open(false)
+                    .with_unique_transport_credentials(true)
+            })
             .build()
     })?;
     let channel = negotiate_two_transports(&mut peers, &net)?;
@@ -1345,14 +1346,14 @@ fn rtp_and_rtcp_of_two_ssrcs_share_one_tcp_connection() -> Result<()> {
     for kind in [RtpCodecKind::Audio, RtpCodecKind::Video] {
         let transceiver = peers[0].pc.add_transceiver_from_kind(
             kind,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Sendonly,
-                streams: vec![],
-                send_encodings: vec![RTCRtpEncodingParameters {
-                    active: true,
-                    ..Default::default()
-                }],
-            }),
+            Some(
+                RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                    .with_streams(vec![])
+                    .with_send_encodings(vec![RTCRtpEncodingParameters {
+                        active: true,
+                        ..Default::default()
+                    }]),
+            ),
         )?;
         senders.push(
             peers[0]
@@ -1470,8 +1471,10 @@ fn a_reopened_connection_on_a_shared_port_waits_for_a_check_to_name_its_transpor
     net.shared_passive_port = Some(7000);
     let mut peers = max_compat_peers(&net, || {
         SettingEngineBuilder::new()
-            .with_tcp_simultaneous_open(false)
-            .with_unique_transport_credentials(true)
+            .ice(|s| {
+                s.with_tcp_simultaneous_open(false)
+                    .with_unique_transport_credentials(true)
+            })
             .build()
     })?;
     let channel = negotiate_two_transports(&mut peers, &net)?;
@@ -1676,15 +1679,12 @@ fn every_stream_transmit_carries_the_highest_flows_codepoint() -> Result<()> {
         let mut net = Net::new();
         let mut peers = peers(&net, || {
             SettingEngineBuilder::new()
-                .with_dscp_marking(marking)
+                .congestion(|s| s.with_dscp_marking(marking))
                 .build()
         });
         peers[0].pc.create_data_channel(
             "urgent",
-            Some(RTCDataChannelInit {
-                priority: RTCPriorityType::High.dcep_priority(),
-                ..Default::default()
-            }),
+            Some(RTCDataChannelInit::new().with_priority(RTCPriorityType::High.dcep_priority())),
         )?;
         let channel = negotiate(&mut peers, &net)?;
         let expected_messages = messages();
@@ -1714,7 +1714,9 @@ fn every_stream_transmit_carries_the_highest_flows_codepoint() -> Result<()> {
 // --- RFC 6544 section 6.1: two lite agents over TCP ---
 
 fn lite() -> SettingEngine {
-    SettingEngineBuilder::new().with_lite(true).build()
+    SettingEngineBuilder::new()
+        .ice(|s| s.with_lite(true))
+        .build()
 }
 
 /// One pair: peer 0's active TCP candidate and peer 1's passive one are the only candidates

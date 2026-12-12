@@ -12,6 +12,7 @@ use crate::rtp_transceiver::{RTCRtpReceiverId, RTCRtpTransceiverId, RtpStreamId}
 /// muted and is unmuted by its first RTP packet
 /// ([`RTCTrackEvent::OnUnmute`]).
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct RTCRemoteTrackEventInit {
     /// The receiver whose track this is.
     pub receiver_id: RTCRtpReceiverId,
@@ -28,6 +29,7 @@ pub struct RTCRemoteTrackEventInit {
 /// removed from and added to by a description (mediacapture-main `removetrack` and
 /// `addtrack` on those streams).
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct RTCRemoteStreamsChange {
     /// The receiver's track.
     pub track_id: MediaStreamTrackId,
@@ -103,6 +105,7 @@ impl RTCRemoteStreamsChange {
 /// ```
 #[allow(clippy::enum_variant_names)]
 #[derive(Default, Debug, Clone)]
+#[non_exhaustive]
 pub struct RTCTrackEventInit {
     /// ID of the RTP receiver handling this track.
     ///

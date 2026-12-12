@@ -21,7 +21,7 @@ use rtci::peer_connection::transport::{
 use std::time::{Instant, SystemTime};
 
 fn engine(role: RTCDtlsRole) -> SettingEngineBuilder {
-    SettingEngineBuilder::new().with_answering_dtls_role(role)
+    SettingEngineBuilder::new().dtls(|s| s.with_answering_role(role))
 }
 
 fn ice_state(peer: &Peer) -> Option<RTCIceTransportState> {
@@ -109,9 +109,9 @@ fn of_several_certificates_the_first_is_presented() -> Result<()> {
 fn a_role_conflict_leaves_the_ice_role_the_conflict_decided() -> Result<()> {
     let mut pair = Pair::with_setting_engines(
         "127.0.0.1:52120",
-        engine(RTCDtlsRole::Client).with_ice_tie_breaker(1),
+        engine(RTCDtlsRole::Client).ice(|s| s.with_tie_breaker(1)),
         "127.0.0.1:52121",
-        engine(RTCDtlsRole::Server).with_ice_tie_breaker(u64::MAX),
+        engine(RTCDtlsRole::Server).ice(|s| s.with_tie_breaker(u64::MAX)),
     )?;
     pair.offerer.pc.create_data_channel("data", None)?;
     pair.exchange_with(
@@ -177,12 +177,15 @@ fn an_ice_restart_takes_a_failed_transport_back_to_checking() -> Result<()> {
 fn a_dtls_failure_this_side_ended_names_the_alert_it_sent() -> Result<()> {
     let mut pair = Pair::with_setting_engines(
         "127.0.0.1:52130",
-        engine(RTCDtlsRole::Server)
-            .with_dtls_cipher_suites(vec![CipherSuiteId::Tls_Ecdhe_Ecdsa_With_Aes_128_Gcm_Sha256]),
+        engine(RTCDtlsRole::Server).dtls(|s| {
+            s.with_cipher_suites(vec![CipherSuiteId::Tls_Ecdhe_Ecdsa_With_Aes_128_Gcm_Sha256])
+        }),
         "127.0.0.1:52131",
-        engine(RTCDtlsRole::Client).with_dtls_cipher_suites(vec![
-            CipherSuiteId::Tls_Ecdhe_Ecdsa_With_ChaCha20_Poly1305_Sha256,
-        ]),
+        engine(RTCDtlsRole::Client).dtls(|s| {
+            s.with_cipher_suites(vec![
+                CipherSuiteId::Tls_Ecdhe_Ecdsa_With_ChaCha20_Poly1305_Sha256,
+            ])
+        }),
     )?;
     pair.offerer.tolerate_read_errors = true;
     pair.answerer.tolerate_read_errors = true;

@@ -10,8 +10,8 @@
 //! What counts as the response is checked as section 6.3 says: it comes from the server, is a
 //! success or error response of the request's method, has a valid FINGERPRINT if it has one,
 //! and carries no comprehension-required attribute the client does not know.
+use crate::error::*;
 use bytes::BytesMut;
-use shared::error::*;
 use std::collections::{HashMap, VecDeque};
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -476,7 +476,9 @@ impl sansio::Protocol<TaggedBytesMut, TaggedMessage, ()> for Client {
                 );
                 return Ok(());
             }
-            Err(Rejection::Crypto(error)) => return Err(Error::Crypto(error)),
+            Err(Rejection::Crypto(error)) => {
+                return Err(Error::Crypto(crypto::CryptoError::Provider(error)));
+            }
         };
 
         // Karn's algorithm: only a request that was sent once gives a round-trip time.
@@ -547,11 +549,10 @@ impl sansio::Protocol<TaggedBytesMut, TaggedMessage, ()> for Client {
         if self.settings.max_outstanding != 0
             && self.transactions.len() >= self.settings.max_outstanding
         {
-            return Err(Error::Other(format!(
-                "{} transactions are outstanding to {}, the limit of RFC 8489 section 6.2",
-                self.transactions.len(),
-                self.remote
-            )));
+            return Err(Error::TooManyOutstandingTransactions {
+                count: self.transactions.len(),
+                remote: self.remote,
+            });
         }
 
         let mut ct = ClientTransaction {

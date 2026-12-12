@@ -4,12 +4,21 @@ mod replay_detector_test;
 
 use fixed_big_int::*;
 
+mod sealed {
+    pub trait Sealed {}
+    impl Sealed for super::SlidingWindowDetector {}
+    impl Sealed for super::WrappedSlidingWindowDetector {}
+    impl Sealed for super::NoOpReplayDetector {}
+}
+
 // ReplayDetector is the interface of sequence replay detector.
 /// Tracks which sequence numbers have already been seen, so replayed packets can be dropped.
 ///
 /// Both DTLS and SRTP require this: an attacker who captures a packet must not be able to
 /// have it accepted a second time.
-pub trait ReplayDetector: Send + Sync {
+///
+/// This trait is sealed and cannot be implemented outside `rtci-shared`.
+pub trait ReplayDetector: sealed::Sealed + Send + Sync {
     /// Returns `true` if `seq` has not been seen before and is inside the window.
     ///
     /// This only tests; call [`Self::accept`] afterwards to record the packet as received.

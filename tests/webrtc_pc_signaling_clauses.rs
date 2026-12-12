@@ -12,6 +12,7 @@ use jsep_common::{
     SESSION, TRANSPORT, TestResult, crlf, default_peer, exchange, media_sections, mid_of,
     video_track,
 };
+use rtci::Error;
 use rtci::data_channel::RTCDataChannelInit;
 use rtci::peer_connection::RTCPeerConnection;
 use rtci::peer_connection::RTCPeerConnectionBuilder;
@@ -28,7 +29,6 @@ use rtci::peer_connection::transport::{
 use rtci::rtp_transceiver::rtp_sender::{RTCRtpCodec, RTCRtpEncodingParameters, RtpCodecKind};
 use rtci::rtp_transceiver::{RTCRtpTransceiverDirection, RTCRtpTransceiverInit};
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 
 fn events(pc: &mut RTCPeerConnection) -> Vec<RTCPeerConnectionEvent> {
     let mut events = vec![];
@@ -561,11 +561,11 @@ fn create_data_channel_refuses_what_the_spec_refuses() -> TestResult {
     let mut pc = default_peer()?;
     let both = pc.create_data_channel(
         "both",
-        Some(RTCDataChannelInit {
-            max_packet_life_time: Some(10),
-            max_retransmits: Some(1),
-            ..Default::default()
-        }),
+        Some(
+            RTCDataChannelInit::new()
+                .with_max_packet_life_time(10)
+                .with_max_retransmits(1),
+        ),
     );
     assert!(
         matches!(both, Err(Error::ErrRetransmitsOrPacketLifeTime)),
@@ -576,11 +576,11 @@ fn create_data_channel_refuses_what_the_spec_refuses() -> TestResult {
     let negotiated = pc
         .create_data_channel(
             "negotiated",
-            Some(RTCDataChannelInit {
-                negotiated: Some(7),
-                max_retransmits: Some(u16::MAX),
-                ..Default::default()
-            }),
+            Some(
+                RTCDataChannelInit::new()
+                    .with_negotiated(7)
+                    .with_max_retransmits(u16::MAX),
+            ),
         )?
         .id();
     assert!(!pc.data_channel(in_band).expect("channel").negotiated());
@@ -665,19 +665,19 @@ fn add_transceiver_refuses_an_encoding_codec_outside_the_capabilities() -> TestR
     let mut pc = default_peer()?;
     let refused = pc.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendonly,
-            streams: vec![],
-            send_encodings: vec![RTCRtpEncodingParameters {
-                active: true,
-                codec: RTCRtpCodec {
-                    mime_type: "video/no-such-codec".to_owned(),
-                    clock_rate: 90000,
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                .with_streams(vec![])
+                .with_send_encodings(vec![RTCRtpEncodingParameters {
+                    active: true,
+                    codec: RTCRtpCodec {
+                        mime_type: "video/no-such-codec".to_owned(),
+                        clock_rate: 90000,
+                        ..Default::default()
+                    },
                     ..Default::default()
-                },
-                ..Default::default()
-            }],
-        }),
+                }]),
+        ),
     );
     assert!(refused.is_err(), "{refused:?}");
     assert_eq!(pc.get_transceivers().count(), 0);
@@ -691,11 +691,11 @@ fn init_streams_and_directions_are_what_the_offer_signals() -> TestResult {
     let mut pc = default_peer()?;
     pc.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendonly,
-            streams: vec!["stream-a".to_owned(), "stream-b".to_owned()],
-            send_encodings: vec![],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                .with_streams(vec!["stream-a".to_owned(), "stream-b".to_owned()])
+                .with_send_encodings(vec![]),
+        ),
     )?;
     pc.add_transceiver_from_kind(RtpCodecKind::Audio, Some(RTCRtpTransceiverInit::recvonly()))?;
     let offer = pc.create_offer(None)?;
@@ -1137,12 +1137,7 @@ fn answer_options_leave_the_answer_unchanged() -> TestResult {
     answerer.set_remote_description(Instant::now(), offer)?;
     let plain = answerer.create_answer(None)?;
     let with_vad = answerer.create_answer(Some(
-        rtci::peer_connection::configuration::RTCAnswerOptions {
-            // W3C 4.2.6: the dictionary has no members. The one this API has is RFC 9429
-            // section 5.3.3.1's, and left unset (the empty dictionary) it changes nothing; set,
-            // it asks for silence suppression (`tests/jsep_voice_activity_detection.rs`).
-            voice_activity_detection: None,
-        },
+        rtci::peer_connection::configuration::RTCAnswerOptions::new(),
     ))?;
     assert_eq!(
         without_random_lines(&plain.sdp),

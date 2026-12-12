@@ -8,6 +8,7 @@ pub const DEFAULT_INITIAL_MS: f64 = 12.5;
 /// Which time step the threshold adaptation of draft-ietf-rmcat-gcc-02 section 5.4 takes,
 /// `del_var_th(i) = del_var_th(i-1) + (t(i)-t(i-1)) * K(i) * (|m(i)| - del_var_th(i-1))`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum ThresholdTimeBase {
     /// The draft's, the default: t(i) is the arrival time of group i on the receiver's clock
     /// (section 5.3), the step not capped.

@@ -21,9 +21,9 @@
 #[cfg(test)]
 mod opaque_test;
 
+use crate::error::{Error, Result};
 use crate::packetizer::{Depacketizer, Payloader};
 use bytes::{BufMut, Bytes, BytesMut};
-use shared::error::{Error, Result};
 
 /// Size of the payload header.
 pub const OPAQUE_HEADER_SIZE: usize = 1;

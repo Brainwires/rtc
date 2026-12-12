@@ -45,7 +45,7 @@ pub fn default_peer() -> Result<RTCPeerConnection, Box<dyn std::error::Error>> {
 }
 
 /// A peer with the default codecs whose answers also list the formats the offer lacks
-/// (`SettingEngineBuilder::with_answer_offered_formats_only(false)`; the default before 0.3.0,
+/// (`SdpSettings::with_answer_offered_formats_only(false)`; the default before 0.3.0,
 /// the `StrictRfc` profile's form: RFC 9429 section 5.3.1 "MUST be added after all existing
 /// formats").
 pub fn peer_adding_formats() -> Result<RTCPeerConnection, Box<dyn std::error::Error>> {
@@ -55,7 +55,7 @@ pub fn peer_adding_formats() -> Result<RTCPeerConnection, Box<dyn std::error::Er
         .with_media_engine(media_engine)
         .with_setting_engine(
             rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder::new()
-                .with_answer_offered_formats_only(false)
+                .sdp(|s| s.with_answer_offered_formats_only(false))
                 .build(),
         )
         .build(Instant::now())?)

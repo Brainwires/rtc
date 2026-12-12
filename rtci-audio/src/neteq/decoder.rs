@@ -303,6 +303,7 @@ impl AudioDecoder for Pcm16Decoder {
 
 /// ITU-T G.711 companding variant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum G711Codec {
     /// G.711 μ-law (PCMU, RTP payload type 0).
     Pcmu,

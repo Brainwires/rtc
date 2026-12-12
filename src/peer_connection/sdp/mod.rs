@@ -321,6 +321,7 @@ pub use imageattr::RTCVideoResolutionRange;
 pub use sdp_type::RTCSdpType;
 pub use session_description::RTCSessionDescription;
 
+use crate::error::{Error, Result};
 use crate::media_stream::MediaStreamId;
 use crate::media_stream::track::{MediaStreamTrack, MediaStreamTrackId};
 use crate::peer_connection::RTCPeerConnection;
@@ -357,7 +358,6 @@ use sdp::description::media::*;
 use sdp::description::session::*;
 use sdp::extmap::ExtMap;
 use sdp::util::ConnectionRole;
-use shared::error::{Error, Result};
 use std::collections::{HashMap, HashSet};
 use url::Url;
 
@@ -1529,32 +1529,32 @@ pub(crate) struct AddTransceiverSdpParams {
     dtls_role: ConnectionRole,
     ice_gathering_state: RTCIceGatheringState,
     ignore_rid_pause_for_recv: bool,
-    /// `SettingEngineBuilder::with_rid_pause_marks`: `~` is written without RFC 7728.
+    /// `SdpSettings::with_rid_pause_marks`: `~` is written without RFC 7728.
     rid_pause_marks: bool,
     /// The video receive limits (`a=imageattr`, RFC 9429 section 3.6.1): for every codec,
     /// and by MIME type.
     video_receive_limits: Option<RTCVideoResolutionRange>,
     codec_video_receive_limits: Vec<(String, RTCVideoResolutionRange)>,
-    /// `SettingEngineBuilder::with_w3c_simulcast_answer`: an answer's `a=rid` lines have no
+    /// `SdpSettings::with_w3c_simulcast_answer`: an answer's `a=rid` lines have no
     /// restrictions.
     w3c_simulcast_answer: bool,
-    /// `SettingEngineBuilder::with_msid_appdata`: `a=msid` lines carry the track id.
+    /// `SdpSettings::with_msid_appdata`: `a=msid` lines carry the track id.
     msid_appdata: bool,
     write_ssrc_attributes_for_simulcast: bool,
     /// An offer (initial or subsequent) rather than an answer.
     is_offer: bool,
     /// The RTCP mux policy is "require".
     rtcp_mux_only: bool,
-    /// `SettingEngineBuilder::with_rtcp_mux_only_in_subsequent_offers`: a section a subsequent
+    /// `SdpSettings::with_rtcp_mux_only_in_subsequent_offers`: a section a subsequent
     /// offer carries over says `a=rtcp-mux-only` again (RFC 8858 section 4.5).
     rtcp_mux_only_renegotiated: bool,
-    /// `SettingEngineBuilder::with_ecn` with the initiation it prefers, unless ECN is used
+    /// `CongestionSettings::with_ecn` with the initiation it prefers, unless ECN is used
     /// without signalling (`with_ecn_without_signalling`): `a=ecn-capable-rtp` is written.
     ecn: Option<interceptor::EcnInitiation>,
     /// The payload type each format an answer may add (RFC 9429 section 5.3.1) takes, by
     /// (SFrame numbering, kind, the format's own payload type): see `answer_payload_types`.
     answer_payload_types: HashMap<(bool, RtpCodecKind, u8), u8>,
-    /// `SettingEngineBuilder::with_answer_offered_formats_only`: an answer lists only formats
+    /// `SdpSettings::with_answer_offered_formats_only`: an answer lists only formats
     /// the offer has.
     answer_offered_formats_only: bool,
 }
@@ -1639,7 +1639,7 @@ impl RTCPeerConnection {
         } else {
             transceiver.get_codecs(media_engine)
         };
-        // `SettingEngineBuilder::with_answer_offered_formats_only`: the answer lists the
+        // `SdpSettings::with_answer_offered_formats_only`: the answer lists the
         // offered formats only (RFC 9429 section 5.3.1 "MAY include formats that are locally
         // supported but not present in the offer"; libwebrtc's form), also when codec
         // preferences name a format the offer lacks.
@@ -1767,7 +1767,7 @@ impl RTCPeerConnection {
         // section 6). The numbers come from `answer_payload_types`, the same for every section
         // of the answer: a payload type the offer uses for another format is never taken,
         // which in a BUNDLE group would give it two configurations (RFC 9143 section 9.1.1).
-        // `SettingEngineBuilder::with_answer_offered_formats_only` leaves them out.
+        // `SdpSettings::with_answer_offered_formats_only` leaves them out.
         if !is_offer
             && !params.answer_offered_formats_only
             && !transceiver.has_application_codec_preferences()
@@ -2585,7 +2585,7 @@ fn reject_written_section(media: &mut MediaDescription) -> bool {
 /// categories of RFC 8859), which "the offerer MUST NOT include ... in bundle-only 'm='
 /// sections" (RFC 9143 section 7.1.3): they are the offerer-tagged section's.
 ///
-/// With `rtcp_mux` (`SettingEngineBuilder::with_bundle_only_sections_in_browser_form`)
+/// With `rtcp_mux` (`SdpSettings::with_bundle_only_sections_in_browser_form`)
 /// an RTP section keeps one BUNDLE attribute, `a=rtcp-mux`, against RFC 9143 sections 7.1.3 and
 /// 9.3.1.1: Chromium, WebKit and Firefox refuse an offer whose bundle-only RTP section lacks it.
 fn make_bundle_only(media: &mut MediaDescription, rtcp_mux: bool) {
@@ -2919,7 +2919,7 @@ pub(crate) struct PopulateSdpParams {
     /// The RTCP mux policy is "require" (the default): new m= sections of an offer say
     /// `a=rtcp-mux-only`.
     pub(crate) rtcp_mux_only: bool,
-    /// `SettingEngineBuilder::with_rtcp_mux_only_in_subsequent_offers`: under the "require"
+    /// `SdpSettings::with_rtcp_mux_only_in_subsequent_offers`: under the "require"
     /// policy the sections a subsequent offer carries over say `a=rtcp-mux-only` too.
     pub(crate) rtcp_mux_only_renegotiated: bool,
     /// The bundle policy (RFC 9429 section 4.1.1), `Unspecified` being the default,
@@ -2930,15 +2930,15 @@ pub(crate) struct PopulateSdpParams {
     /// (RFC 9429 section 5.2.2: in a subsequent offer "an 'a=bundle-only' line ... MUST NOT
     /// be added").
     pub(crate) initial_offer: bool,
-    /// `SettingEngineBuilder::with_bundle_attributes_repeated(false)`: the form of RFC 9143
+    /// `SdpSettings::with_bundle_attributes_repeated(false)`: the form of RFC 9143
     /// section 7.1.3.
     pub(crate) bundle_attributes_in_tagged_section_only: bool,
-    /// `SettingEngineBuilder::with_bundle_only_sections_in_browser_form`:
+    /// `SdpSettings::with_bundle_only_sections_in_browser_form`:
     /// an initial offer's bundle-only RTP sections say `a=rtcp-mux`, every bundle-only section
     /// says its group's ICE credentials, and when it has a bundle-only section its fingerprints
     /// are at session level too.
     pub(crate) bundle_only_browser_form: bool,
-    /// `SettingEngineBuilder::with_answer_offered_formats_only`: an answer lists only formats
+    /// `SdpSettings::with_answer_offered_formats_only`: an answer lists only formats
     /// the offer has.
     pub(crate) answer_offered_formats_only: bool,
     pub(crate) sctp_max_message_size: usize,
@@ -2951,19 +2951,19 @@ pub(crate) struct PopulateSdpParams {
     /// The video receive limits (`a=imageattr`, RFC 9429 section 3.6.1).
     pub(crate) video_receive_limits: Option<RTCVideoResolutionRange>,
     pub(crate) codec_video_receive_limits: Vec<(String, RTCVideoResolutionRange)>,
-    /// `SettingEngineBuilder::with_w3c_simulcast_answer`.
+    /// `SdpSettings::with_w3c_simulcast_answer`.
     pub(crate) w3c_simulcast_answer: bool,
-    /// `SettingEngineBuilder::with_msid_appdata`.
+    /// `SdpSettings::with_msid_appdata`.
     pub(crate) msid_appdata: bool,
     pub(crate) write_ssrc_attributes_for_simulcast: bool,
     /// The Ta this endpoint proposes (`ice::Agent::proposed_pacing`): `a=ice-pacing` when it is
     /// not the default.
     pub(crate) ice_pacing: Option<std::time::Duration>,
-    /// `SettingEngineBuilder::with_ice_options_in_media_sections`: `a=ice-options` after each
+    /// `SdpSettings::with_ice_options_in_media_sections`: `a=ice-options` after each
     /// section's `a=ice-pwd` instead of at session level.
     pub(crate) ice_options_in_media_sections: bool,
     /// The options of the `a=ice-options` line, in order (empty: no line): `trickle ice2` in an
-    /// offer; in an answer as `SettingEngineBuilder::with_answer_ice_options` says.
+    /// offer; in an answer as `SdpSettings::with_answer_ice_options` says.
     pub(crate) ice_options: Vec<&'static str>,
     /// In an offer, the `a=group:LS` groups of the most recent answer; in an answer, the
     /// offer's (RFC 9429 sections 5.2.2, 5.3.1).
@@ -3405,7 +3405,7 @@ impl RTCPeerConnection {
             d = d.with_property_attribute(ATTR_KEY_ICELITE.to_owned());
         }
         // Offers say `trickle ice2`, lite agents' too. An answer says what
-        // `SettingEngineBuilder::with_answer_ice_options` gives: by default RFC 9429 section
+        // `SdpSettings::with_answer_ice_options` gives: by default RFC 9429 section
         // 5.3.1's form, each of the two only "if such an option was present in the offer",
         // against RFC 8840 section 4.1.3 and RFC 8445 section 10 (`answer_ice_options`;
         // spec-issues row 28). No line for no option (RFC 8839 section 5.6: one or more tags).
@@ -3609,7 +3609,7 @@ impl RTCPeerConnection {
         }
         make_msid_pairs_unique(&mut d);
 
-        // `SettingEngineBuilder::with_bundle_only_sections_in_browser_form`: each bundle-only
+        // `SdpSettings::with_bundle_only_sections_in_browser_form`: each bundle-only
         // section says its group's ICE credentials (the tagged section's), against RFC 9429
         // section 5.2.1 ("Bundle-only "m=" sections MUST NOT contain any ICE credentials") and
         // RFC 9143 section 7.1.3. Firefox compares each m= section's credentials in a later
@@ -3809,7 +3809,7 @@ pub(crate) fn extract_fingerprints(desc: &SessionDescription) -> Result<Vec<RTCD
     fingerprints_in_force(desc, false)
 }
 
-/// The hardening of `SettingEngineBuilder::with_bundled_fingerprints_agreeing`: every bundled
+/// The hardening of `SdpSettings::with_bundled_fingerprints_agreeing`: every bundled
 /// section's fingerprints must agree with the tagged section's, as those of sections outside
 /// the group already must ([`Error::ErrSessionDescriptionConflictingFingerprints`]). Stricter
 /// than RFC 8859 section 4.5, which takes the tagged section's and ignores the others.
@@ -4402,7 +4402,7 @@ pub(crate) fn discard_stray_bundle_only(desc: &mut SessionDescription, answers: 
 ///   line is discarded" (`section_rids`).
 ///
 /// Unless `strict`, white space at the end of a value is not held against it
-/// (`SettingEngineBuilder::with_strict_sdp_attribute_grammar`: webrtc-rs 0.17.x ends an
+/// (`SdpSettings::with_strict_attribute_grammar`: webrtc-rs 0.17.x ends an
 /// `a=rtcp-fb` without parameters with a space, against RFC 4585 section 4.2's
 /// `rtcp-fb-param`; Pion did before v4.1.5).
 ///
@@ -5703,7 +5703,7 @@ fn answer_payload_types(
 }
 
 /// The formats of `codecs` (an answer's, in its order) that `offered` has
-/// (`SettingEngineBuilder::with_answer_offered_formats_only`), matched as a remote description
+/// (`SdpSettings::with_answer_offered_formats_only`), matched as a remote description
 /// is (`RTCRtpTransceiverInternal::match_remote_codecs`): an exact match, or a match by name
 /// for a format whose parameters are not its configuration. A repair format stays only with
 /// what it repairs: an RTX format when the offer has RTX and its `apt` names a kept format, a
@@ -6805,10 +6805,10 @@ a=candidate:1 1 udp 1 10.0.0.2 2000 typ host\r\n";
             section("audio", "0", 9, a),
             section("video", "1", 9, b)
         ));
-        assert_eq!(
+        assert!(matches!(
             extract_ice_details(&s).unwrap_err(),
             Error::ErrSessionDescriptionConflictingIceUfrag
-        );
+        ));
         Ok(())
     }
 
@@ -6828,9 +6828,11 @@ a=candidate:1 1 udp 1 10.0.0.2 2000 typ host\r\n";
             ("ETE", "OtSK0WpNtpUjkY4+86js7Z/l"),
             ("ETEn", "OtSK0WpNtpUjkY4+86js7"),
         ] {
-            assert_eq!(
-                with(ufrag, pwd).unwrap_err(),
-                Error::ErrSessionDescriptionInvalidIceCredentials,
+            assert!(
+                matches!(
+                    with(ufrag, pwd).unwrap_err(),
+                    Error::ErrSessionDescriptionInvalidIceCredentials
+                ),
                 "{ufrag} {pwd}"
             );
         }
@@ -6843,10 +6845,10 @@ a=candidate:1 1 udp 1 10.0.0.2 2000 typ host\r\n";
         assert!(extract_ice_details(&rejected)?.is_none());
         // A section that is used still needs credentials.
         let bare = parse(&format!("{HEAD}{}", section("audio", "0", 9, "")));
-        assert_eq!(
+        assert!(matches!(
             extract_ice_details(&bare).unwrap_err(),
             Error::ErrSessionDescriptionMissingIceUfrag
-        );
+        ));
         // bundle-only m-sections have port 0 but aren't rejected (RFC 8843 §6).
         let bundle_only = parse(&format!(
             "{HEAD}a=group:BUNDLE 0\r\n{}",
@@ -6880,10 +6882,10 @@ a=candidate:1 1 udp 1 10.0.0.2 2000 typ host\r\n";
             section("audio", "0", 9, &two),
             section("video", "1", 9, &format!("a=fingerprint:sha-256 {a}\r\n"))
         ));
-        assert_eq!(
+        assert!(matches!(
             extract_fingerprints(&s).unwrap_err(),
             Error::ErrSessionDescriptionConflictingFingerprints
-        );
+        ));
         Ok(())
     }
 
@@ -6923,7 +6925,7 @@ a=candidate:1 1 udp 1 10.0.0.2 2000 typ host\r\n";
             bb
         );
         // One section overrides it and the other takes it: two fingerprints for one transport.
-        assert_eq!(
+        assert!(matches!(
             extract_fingerprints(&parse(&format!(
                 "{HEAD}{a}{}{}",
                 section("audio", "0", 9, &b),
@@ -6931,7 +6933,7 @@ a=candidate:1 1 udp 1 10.0.0.2 2000 typ host\r\n";
             )))
             .unwrap_err(),
             Error::ErrSessionDescriptionConflictingFingerprints
-        );
+        ));
         // A rejected section has no transport: what it carries is not compared.
         assert_eq!(
             values(format!(
@@ -6942,11 +6944,11 @@ a=candidate:1 1 udp 1 10.0.0.2 2000 typ host\r\n";
             aa
         );
         // With no fingerprint in force anywhere, the description has none.
-        assert_eq!(
+        assert!(matches!(
             extract_fingerprints(&parse(&format!("{HEAD}{}", section("audio", "0", 9, ""))))
                 .unwrap_err(),
             Error::ErrSessionDescriptionNoFingerprint
-        );
+        ));
         Ok(())
     }
 
@@ -6991,18 +6993,18 @@ a=candidate:1 1 udp 1 10.0.0.2 2000 typ host\r\n";
             extract_tls_id(&sdp(&line(TLS_ID), &line(TLS_ID)))?.as_deref(),
             Some(TLS_ID)
         );
-        assert_eq!(
+        assert!(matches!(
             extract_tls_id(&sdp(&line(TLS_ID), &line("abc3de65cddef001be83"))),
             Err(Error::ErrSessionDescriptionInvalidTlsId)
-        );
-        assert_eq!(
+        ));
+        assert!(matches!(
             extract_tls_id(&sdp(&line("tooshort"), "")),
             Err(Error::ErrSessionDescriptionInvalidTlsId)
-        );
-        assert_eq!(
+        ));
+        assert!(matches!(
             extract_tls_id(&sdp("a=tls-id\r\n", "")),
             Err(Error::ErrSessionDescriptionInvalidTlsId)
-        );
+        ));
         // A session-level attribute is not the media-level `tls-id`.
         assert_eq!(
             extract_tls_id(&parse(&format!(
@@ -7033,29 +7035,26 @@ a=candidate:1 1 udp 1 10.0.0.2 2000 typ host\r\n";
                 section("video", "1", 0, video)
             ))
         };
-        assert_eq!(validate_dtls_attributes(&sdp("", "", ""), false), Ok(()));
-        assert_eq!(
-            validate_dtls_attributes(&sdp(&good, &good, &good), false),
-            Ok(())
-        );
+        assert!(validate_dtls_attributes(&sdp("", "", ""), false).is_ok());
+        assert!(validate_dtls_attributes(&sdp(&good, &good, &good), false).is_ok());
         let bad = "a=fingerprint:sha-256 AA:BB\r\n";
         for (session, audio, video) in [(bad, "", ""), ("", bad, ""), ("", "", bad)] {
-            assert_eq!(
+            assert!(matches!(
                 validate_dtls_attributes(&sdp(session, audio, video), false),
                 Err(Error::ErrSessionDescriptionInvalidFingerprint)
-            );
+            ));
         }
-        assert_eq!(
+        assert!(matches!(
             validate_dtls_attributes(&sdp("a=fingerprint\r\n", "", ""), false),
             Err(Error::ErrSessionDescriptionInvalidFingerprint)
-        );
+        ));
         let holdconn = "a=setup:holdconn\r\n";
         for (session, audio, video) in [(holdconn, "", ""), ("", holdconn, ""), ("", "", holdconn)]
         {
-            assert_eq!(
+            assert!(matches!(
                 validate_dtls_attributes(&sdp(session, audio, video), false),
                 Err(Error::ErrSessionDescriptionInvalidSetup)
-            );
+            ));
         }
         // Two transports (no BUNDLE group), each with its own association's `tls-id`: valid;
         // two sections of one BUNDLE group with different ones are not.
@@ -7066,16 +7065,16 @@ a=candidate:1 1 udp 1 10.0.0.2 2000 typ host\r\n";
                 section("video", "1", 9, "a=tls-id:abc3de65cddef001be83\r\n")
             ))
         };
-        assert_eq!(validate_dtls_attributes(&two(""), false), Ok(()));
-        assert_eq!(
+        assert!(validate_dtls_attributes(&two(""), false).is_ok());
+        assert!(matches!(
             validate_dtls_attributes(&two("a=group:BUNDLE 0 1\r\n"), false),
             Err(Error::ErrSessionDescriptionInvalidTlsId)
-        );
+        ));
         for (audio, video) in [("a=tls-id:short\r\n", ""), ("", "a=tls-id:short\r\n")] {
-            assert_eq!(
+            assert!(matches!(
                 validate_dtls_attributes(&sdp("", audio, video), false),
                 Err(Error::ErrSessionDescriptionInvalidTlsId)
-            );
+            ));
         }
     }
 

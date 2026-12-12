@@ -285,7 +285,7 @@ fn a_lost_address_lets_its_turn_allocation_go_with_one_release() -> Result<()> {
     let mut pc = peer(
         start,
         turn_server_config(),
-        SettingEngineBuilder::new().with_tcp_candidate_gathering(false),
+        SettingEngineBuilder::new().ice(|s| s.with_tcp_candidate_gathering(false)),
         &[LOST, KEPT],
     )?;
     world.run(&mut pc, start + Duration::from_secs(5))?;
@@ -396,7 +396,7 @@ fn a_lost_address_stops_its_keepalives_and_listeners() -> Result<()> {
             urls: vec![format!("stun:{STUN}")],
             ..Default::default()
         }],
-        SettingEngineBuilder::new().with_tcp_simultaneous_open(false),
+        SettingEngineBuilder::new().ice(|s| s.with_tcp_simultaneous_open(false)),
         &[LOST],
     )?;
     world.run(&mut pc, start + Duration::from_secs(5))?;
@@ -456,7 +456,7 @@ fn a_rollback_does_not_bring_back_the_candidates_of_a_lost_address() -> Result<(
     let mut pc = peer(
         start,
         vec![],
-        SettingEngineBuilder::new().with_tcp_candidate_gathering(false),
+        SettingEngineBuilder::new().ice(|s| s.with_tcp_candidate_gathering(false)),
         &[LOST, KEPT],
     )?;
     world.run(&mut pc, start + Duration::from_secs(1))?;

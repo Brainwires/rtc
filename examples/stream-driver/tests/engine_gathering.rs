@@ -62,7 +62,11 @@ fn peer_with_settings(
                 .with_ice_servers(servers)
                 .build(),
         )
-        .with_setting_engine(settings.with_tcp_candidate_gathering(false).build())
+        .with_setting_engine(
+            settings
+                .ice(|s| s.with_tcp_candidate_gathering(false))
+                .build(),
+        )
         .build(runtime.now())?;
     Ok(Peer {
         driver: PeerDriver::with_runtime(runtime, pc, config),
@@ -436,7 +440,7 @@ fn a_lite_connection_gets_one_address_per_family_and_mode_2_follows_the_turn_rou
         shared.clone(),
         vec![],
         PeerDriverConfig::on_interfaces(AddressSelection::new()),
-        SettingEngineBuilder::new().with_lite(true),
+        SettingEngineBuilder::new().ice(|s| s.with_lite(true)),
     )?;
     let mut b = Peer::new(shared.clone(), B)?;
     runtime.run(async {
@@ -695,9 +699,12 @@ fn restart_after_losing_an_address(by: RestartBy) -> Result<()> {
         }
         _ => config.with_interface_check_interval(None),
     };
-    let settings = SettingEngineBuilder::new().with_discard_local_candidates_during_ice_restart(
-        matches!(by, RestartBy::ApplicationDiscarding),
-    );
+    let settings = SettingEngineBuilder::new().ice(|s| {
+        s.with_discard_local_candidates_during_ice_restart(matches!(
+            by,
+            RestartBy::ApplicationDiscarding
+        ))
+    });
     let mut a = peer_with_settings(shared.clone(), vec![], config, settings)?;
     let mut b = Peer::new(shared, B)?;
     runtime.run(common::connect_and_exchange(&mut a, &mut b, STEP, 10_000))?;

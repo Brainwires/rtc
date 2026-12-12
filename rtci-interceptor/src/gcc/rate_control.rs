@@ -32,6 +32,7 @@ pub const MAX_ESTIMATE_TO_RECEIVED_RATIO: f64 = 1.5;
 /// a camera that was turned off, a key frame that has left the measurement window, a call
 /// that has only just started at the start rate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum ReceivedRateBound {
     /// The bound limits the increase: an estimate at or above it is not increased, and is
     /// left where it is until over-use sets it to `beta * R_hat` (which is within the

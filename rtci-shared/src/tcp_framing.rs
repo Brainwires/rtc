@@ -463,10 +463,10 @@ mod tests {
         decoder.push(&vec![2u8; MAX_FRAMED_PACKET_SIZE]).unwrap();
         // ...and past the limit nothing is taken.
         let before = decoder.buffered_len();
-        assert_eq!(
+        assert!(matches!(
             decoder.push(&[3u8; FRAMING_HEADER_LEN + 1]),
             Err(crate::error::Error::ErrBufferFull)
-        );
+        ));
         assert_eq!(decoder.buffered_len(), before);
         // Taking the complete frame makes room again.
         assert_eq!(

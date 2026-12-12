@@ -23,8 +23,8 @@ const STEP: Duration = Duration::from_millis(10);
 
 fn publishing() -> SettingEngineBuilder {
     SettingEngineBuilder::new()
-        .with_multicast_dns_mode(MulticastDnsMode::QueryAndGather)
-        .with_tcp_candidate_gathering(false)
+        .mdns(|s| s.with_mode(MulticastDnsMode::QueryAndGather))
+        .ice(|s| s.with_tcp_candidate_gathering(false))
 }
 
 /// The offset just past the DNS name at `at` (labels, or a compression pointer).

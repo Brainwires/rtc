@@ -12,7 +12,7 @@
 //!   or late release would turn the new Allocate into a 437 and two minutes without that server.
 //! - Section 8.2 has the server delete the allocation at once. coturn does not: it answers the
 //!   release and keeps the allocation for one second more (`refresh_relay_connection`). For
-//!   such a server `SettingEngineBuilder::with_turn_reallocation_delay` waits longer.
+//!   such a server `TurnSettings::with_reallocation_delay` waits longer.
 //! - A new peer connection on the socket a closed one released knows nothing of that release:
 //!   with coturn it meets the 437 if it allocates within that second. The remedies are the
 //!   application's: wait (after `OnTurnAllocationReleased`) or use another socket.
@@ -86,9 +86,10 @@ struct Peer {
 impl Peer {
     fn new(now: Instant, hosts: &[&str], reallocation_delay: Option<Duration>) -> Result<Self> {
         common::install_crypto_provider();
-        let mut settings = SettingEngineBuilder::new().with_tcp_candidate_gathering(false);
+        let mut settings =
+            SettingEngineBuilder::new().ice(|s| s.with_tcp_candidate_gathering(false));
         if let Some(delay) = reallocation_delay {
-            settings = settings.with_turn_reallocation_delay(delay);
+            settings = settings.turn(|s| s.with_reallocation_delay(delay));
         }
         let mut pc = RTCPeerConnectionBuilder::new()
             .with_configuration(config("u1", "p1"))
@@ -649,7 +650,7 @@ fn a_rolled_back_first_offer_releases_its_allocation_and_the_next_gathers_anew()
         .with_configuration(config("u1", "p1"))
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_tcp_candidate_gathering(false)
+                .ice(|s| s.with_tcp_candidate_gathering(false))
                 .build(),
         )
         .build(run.now)?;

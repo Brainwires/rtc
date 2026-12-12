@@ -21,12 +21,9 @@ impl RTCPeerConnection {
     /// The W3C member is `RTCConfiguration`'s (`with_always_negotiate_data_channels`), which
     /// cannot change after construction (webrtc-extensions 13.2); this engine setting may
     /// until a description has been set, and is then refused (`InvalidModificationError`).
-    pub fn set_always_negotiate_data_channels(
-        &mut self,
-        always: bool,
-    ) -> shared::error::Result<()> {
+    pub fn set_always_negotiate_data_channels(&mut self, always: bool) -> crate::Result<()> {
         if always != self.always_negotiate_data_channels && self.a_description_was_set() {
-            return Err(shared::error::Error::InvalidModificationError);
+            return Err(crate::Error::InvalidModificationError);
         }
         self.always_negotiate_data_channels = always;
         self.configuration.always_negotiate_data_channels = always;

@@ -550,7 +550,7 @@
 //! module).
 //!
 //! An application with one fixed socket, which cannot move to a new port, turns it off with
-//! [`SettingEngineBuilder::with_dtls_new_association_on_previous_addresses(true)`](peer_connection::configuration::setting_engine::SettingEngineBuilder::with_dtls_new_association_on_previous_addresses):
+//! [`DtlsSettings::with_new_association_on_previous_addresses(true)`](peer_connection::configuration::setting_engine::DtlsSettings::with_new_association_on_previous_addresses):
 //! the candidates are kept, their addresses accepted, and no event fires; the new association
 //! then shares the previous one's 3-tuple, which RFC 8842 section 5.1 allows only when the
 //! peer allocates a new one.
@@ -685,11 +685,7 @@
 //!
 //! # fn example(mut pc: RTCPeerConnection) -> Result<(), Box<dyn std::error::Error>> {
 //! // Create data channel with ordered, reliable delivery
-//! let init = RTCDataChannelInit {
-//!     ordered: true,
-//!     max_retransmits: None,
-//!     ..Default::default()
-//! };
+//! let init = RTCDataChannelInit::new().with_ordered(true);
 //!
 //! let mut dc = pc.create_data_channel("my-channel", Some(init))?;
 //! let channel_id = dc.id();
@@ -879,6 +875,8 @@ pub use {
 };
 
 pub mod data_channel;
+/// Top-level error type and result alias for the `rtci` engine.
+pub mod error;
 pub mod frame;
 /// Entry points for stateful fuzz targets. Gated behind `cfg(fuzzing)`; not part of the
 /// supported API.
@@ -889,6 +887,8 @@ pub mod observability;
 pub mod peer_connection;
 pub mod rtp_transceiver;
 pub mod statistics;
+
+pub use error::{Error, Result};
 
 // The README's Rust examples are doctests: CI compiles them (they are `no_run`, they bind
 // sockets), so the README cannot drift from the API.

@@ -133,7 +133,7 @@ fn main() {
                     out_frame_numbers.push(rewritten.frame_number);
                     forwarded += 1;
                 }
-                Decision::Drop => {
+                Decision::Drop | _ => {
                     rewriter.skip_frame(dd.frame_number);
                     dropped += 1;
                 }

@@ -16,10 +16,10 @@
 
 use super::decoder::FlexFec03Decoder;
 use crate::Interceptor;
+use crate::error::Error;
 use crate::stream_info::StreamInfo;
 use crate::{Attribute, AttributedPacket, Packet, TaggedPacket};
 use sansio::Protocol;
-use shared::error::Error;
 use std::collections::{BTreeMap, VecDeque};
 use std::time::Instant;
 

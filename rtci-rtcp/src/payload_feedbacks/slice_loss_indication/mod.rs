@@ -1,11 +1,9 @@
 #[cfg(test)]
 mod slice_loss_indication_test;
 
+use crate::error::{Error, Result};
 use crate::{header::*, packet::*, util::*};
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut};
 use std::any::Any;
@@ -118,6 +116,8 @@ impl MarshalSize for SliceLossIndication {
 }
 
 impl Marshal for SliceLossIndication {
+    type Error = crate::Error;
+
     /// Marshal encodes the SliceLossIndication in binary
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         // RFC 4585 6.3.2: "The FCI field MUST contain at least one SLI."
@@ -156,6 +156,8 @@ impl Marshal for SliceLossIndication {
 }
 
 impl Unmarshal for SliceLossIndication {
+    type Error = crate::Error;
+
     /// Unmarshal decodes the SliceLossIndication from binary
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where

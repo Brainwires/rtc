@@ -14,6 +14,7 @@ use std::fmt;
 #[derive(
     Default, Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
 )]
+#[non_exhaustive]
 pub enum RTCPriorityType {
     /// `very-low` (DCEP "below normal", 128).
     #[serde(rename = "very-low")]
@@ -80,7 +81,7 @@ pub enum RTCFlowType {
 }
 
 /// How a connection marks its datagrams
-/// ([`SettingEngineBuilder::with_dscp_marking`](crate::peer_connection::configuration::setting_engine::SettingEngineBuilder::with_dscp_marking)).
+/// ([`CongestionSettings::with_dscp_marking`](crate::peer_connection::configuration::setting_engine::CongestionSettings::with_dscp_marking)).
 #[derive(Default, Debug, Copy, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum RTCDscpMarking {
@@ -370,7 +371,7 @@ const DATA_CHANNEL_SAMPLE_INTERVAL: std::time::Duration = std::time::Duration::f
 
 /// The data channels' part in the connection's congestion control (RFC 8836 section 2,
 /// requirement 6a; RFC 8835 section 4.1;
-/// [`SettingEngineBuilder::with_data_channel_congestion_coupling`](crate::peer_connection::configuration::setting_engine::SettingEngineBuilder::with_data_channel_congestion_coupling)).
+/// [`CongestionSettings::with_data_channel_congestion_coupling`](crate::peer_connection::configuration::setting_engine::CongestionSettings::with_data_channel_congestion_coupling)).
 #[derive(Debug, Default)]
 pub(crate) struct DataChannelCoupling {
     /// What the associations had sent in all, sampled at each timeout: (when, octets).
@@ -433,7 +434,7 @@ impl crate::peer_connection::RTCPeerConnection {
     /// Writes the encodings' priorities to the pacer ([`pacer_priorities`]), and the codepoints
     /// their packets are marked with to the congestion controller
     /// ([`Self::flow_codepoints`]).
-    pub(crate) fn write_pacer_priorities(&mut self) -> shared::error::Result<()> {
+    pub(crate) fn write_pacer_priorities(&mut self) -> crate::Result<()> {
         let weights = pacer_priorities(&self.rtp_transceivers);
         let now = self.pipeline_context.now;
         self.interceptor
@@ -443,11 +444,12 @@ impl crate::peer_connection::RTCPeerConnection {
 
     /// Writes the codepoints of the streams sent ([`Self::flow_codepoints`]) to the congestion
     /// controller (`interceptor::FlowCodepoints`).
-    pub(crate) fn write_flow_codepoints(&mut self) -> shared::error::Result<()> {
+    pub(crate) fn write_flow_codepoints(&mut self) -> crate::Result<()> {
         let codepoints = self.flow_codepoints();
         let now = self.pipeline_context.now;
-        self.interceptor
-            .handle_write(interceptor::FlowCodepoints::new(codepoints).into_packet(now))
+        Ok(self
+            .interceptor
+            .handle_write(interceptor::FlowCodepoints::new(codepoints).into_packet(now))?)
     }
 
     /// The DSCP each stream the connection sends is marked with, by SSRC: each encoding's
@@ -457,7 +459,7 @@ impl crate::peer_connection::RTCPeerConnection {
     /// codepoint's packets on its own (RFC 8836 section 2, requirement 9: "The algorithm
     /// SHOULD attempt to leverage DSCP markings when they're available"). Sorted by SSRC.
     pub(crate) fn flow_codepoints(&self) -> Vec<(u32, u8)> {
-        let off = self.setting_engine.dscp_marking == RTCDscpMarking::Off;
+        let off = self.setting_engine.congestion.dscp_marking == RTCDscpMarking::Off;
         let mut codepoints: Vec<(u32, u8)> = self
             .rtp_transceivers
             .iter()
@@ -488,7 +490,7 @@ impl crate::peer_connection::RTCPeerConnection {
 
     /// RFC 8836 section 2, requirement 6a: the data channels "share information and adaptation"
     /// with the media's congestion control
-    /// ([`SettingEngineBuilder::with_data_channel_congestion_coupling`](crate::peer_connection::configuration::setting_engine::SettingEngineBuilder::with_data_channel_congestion_coupling)).
+    /// ([`CongestionSettings::with_data_channel_congestion_coupling`](crate::peer_connection::configuration::setting_engine::CongestionSettings::with_data_channel_congestion_coupling)).
     /// Run at each timeout: their send rate (the associations' octets sent, over the last
     /// [`DATA_CHANNEL_RATE_WINDOW`]) becomes a flow of the transport's division of the target,
     /// weighted by the highest priority of the open channels and capped at
@@ -530,7 +532,9 @@ impl crate::peer_connection::RTCPeerConnection {
             .max()
             .map(bandwidth_weight);
         let coupled = match (
-            self.setting_engine.data_channel_congestion_coupling,
+            self.setting_engine
+                .congestion
+                .data_channel_congestion_coupling,
             weight,
             cold.map_or(0, |c| c.transport_targets.len()),
             self.pipeline_context.transports.len() <= 1,
@@ -647,18 +651,18 @@ impl crate::peer_connection::RTCPeerConnection {
     /// them"). RTCP and what the engine cannot place go with Default Forwarding.
     ///
     /// Video is interactive video unless
-    /// [`SettingEngineBuilder::with_non_interactive_video`] says otherwise (the AF3x values
+    /// [`CongestionSettings::with_non_interactive_video`] says otherwise (the AF3x values
     /// RFC 8837 section 5 lets a non-browser use for playback).
     ///
     /// Under [`RTCDscpMarking::Rfc8837`] (the default) a media flow whose marked packets the
     /// network blocks goes back to DSCP 0 ([`dscp_blocked_flows`](Self::dscp_blocked_flows));
     /// under [`RTCDscpMarking::Off`] every datagram is DSCP 0
-    /// ([`SettingEngineBuilder::with_dscp_marking`]).
+    /// ([`CongestionSettings::with_dscp_marking`]).
     ///
-    /// [`SettingEngineBuilder::with_non_interactive_video`]: crate::peer_connection::configuration::setting_engine::SettingEngineBuilder::with_non_interactive_video
-    /// [`SettingEngineBuilder::with_dscp_marking`]: crate::peer_connection::configuration::setting_engine::SettingEngineBuilder::with_dscp_marking
+    /// [`CongestionSettings::with_non_interactive_video`]: crate::peer_connection::configuration::setting_engine::CongestionSettings::with_non_interactive_video
+    /// [`CongestionSettings::with_dscp_marking`]: crate::peer_connection::configuration::setting_engine::CongestionSettings::with_dscp_marking
     pub fn dscp(&self, datagram: &shared::TaggedBytesMut) -> u8 {
-        if self.setting_engine.dscp_marking == RTCDscpMarking::Off {
+        if self.setting_engine.congestion.dscp_marking == RTCDscpMarking::Off {
             return DSCP_DF;
         }
         if datagram.transport.transport_protocol == shared::TransportProtocol::TCP {
@@ -728,11 +732,11 @@ impl crate::peer_connection::RTCPeerConnection {
     }
 
     /// Whether ECN reporting is enabled on this connection
-    /// ([`SettingEngineBuilder::with_ecn`](crate::peer_connection::configuration::setting_engine::SettingEngineBuilder::with_ecn)).
+    /// ([`CongestionSettings::with_ecn`](crate::peer_connection::configuration::setting_engine::CongestionSettings::with_ecn)).
     /// Socket drivers can skip `IP_RECVTOS` / `IPV6_RECVTCLASS` control-message reception when
     /// this is `false`.
     pub fn ecn_enabled(&self) -> bool {
-        self.setting_engine.ecn
+        self.setting_engine.congestion.ecn
     }
 
     /// The whole IPv4 TOS / IPv6 Traffic Class byte to send `datagram` with: its
@@ -751,7 +755,7 @@ impl crate::peer_connection::RTCPeerConnection {
     ///
     /// `true` for the DTLS records of a UDP path (also inside TURN ChannelData) while SCTP
     /// discovers the path MTU
-    /// ([`SettingEngineBuilder::with_sctp_path_mtu_discovery`], on by default): the
+    /// ([`SctpSettings::with_path_mtu_discovery`], on by default): the
     /// association's probes and packets travel in them, and a probe the network fragmented
     /// would tell SCTP the path carries a size it does not. RFC 8261 section 5: "If path MTU
     /// discovery is performed by the SCTP layer and IPv4 is used as the network-layer
@@ -761,7 +765,7 @@ impl crate::peer_connection::RTCPeerConnection {
     /// the state of the DF bit (in IPv4) or prohibit local fragmentation (in IPv6)".
     ///
     /// `false` for every other datagram (STUN, RTP, RTCP, anything over TCP), and for all of
-    /// them when discovery is off or a fixed [`SettingEngineBuilder::with_sctp_mtu`] is set:
+    /// them when discovery is off or a fixed [`SctpSettings::with_mtu`] is set:
     /// the packet size then stays within the safe initial path MTU (RFC 8261 section 5,
     /// RFC 8831 section 5), and the operating system's default applies.
     ///
@@ -774,8 +778,8 @@ impl crate::peer_connection::RTCPeerConnection {
     /// source fragmentation for it (`IPV6_DONTFRAG` off). New fragments are cut to the new
     /// size and go with DF.
     ///
-    /// [`SettingEngineBuilder::with_sctp_path_mtu_discovery`]: crate::peer_connection::configuration::setting_engine::SettingEngineBuilder::with_sctp_path_mtu_discovery
-    /// [`SettingEngineBuilder::with_sctp_mtu`]: crate::peer_connection::configuration::setting_engine::SettingEngineBuilder::with_sctp_mtu
+    /// [`SctpSettings::with_path_mtu_discovery`]: crate::peer_connection::configuration::setting_engine::SctpSettings::with_path_mtu_discovery
+    /// [`SctpSettings::with_mtu`]: crate::peer_connection::configuration::setting_engine::SctpSettings::with_mtu
     pub fn dont_fragment(&self, datagram: &shared::TaggedBytesMut) -> bool {
         if datagram.transport.transport_protocol != shared::TransportProtocol::UDP
             || !self.sctp_transport().discovers_path_mtu()
@@ -798,7 +802,7 @@ impl crate::peer_connection::RTCPeerConnection {
     }
 
     fn video_flow(&self) -> RTCFlowType {
-        if self.setting_engine.non_interactive_video {
+        if self.setting_engine.congestion.non_interactive_video {
             RTCFlowType::NonInteractiveVideo
         } else {
             RTCFlowType::InteractiveVideo
@@ -870,7 +874,7 @@ impl crate::peer_connection::RTCPeerConnection {
     /// to switch the whole media flow to DSCP 0, since all traffic for a single media flow
     /// needs to be on the same queue").
     pub(crate) fn detect_blocked_dscp(&mut self, now: std::time::Instant) {
-        if self.setting_engine.dscp_marking != RTCDscpMarking::Rfc8837 {
+        if self.setting_engine.congestion.dscp_marking != RTCDscpMarking::Rfc8837 {
             return;
         }
         // A flow already found delivered or blocked, or whose effective DSCP is default-forwarding
@@ -956,7 +960,7 @@ impl crate::peer_connection::RTCPeerConnection {
     /// The codepoint of the connection's stream transmits: every TCP connection carries one
     /// (RFC 8837 section 5 MUST), the highest-priority flow's.
     pub(crate) fn stream_dscp(&self) -> u8 {
-        if self.setting_engine.dscp_marking == RTCDscpMarking::Off {
+        if self.setting_engine.congestion.dscp_marking == RTCDscpMarking::Off {
             DSCP_DF
         } else {
             self.highest_dscp()
@@ -965,7 +969,7 @@ impl crate::peer_connection::RTCPeerConnection {
 
     /// The DSCP of the SCTP association: that of its highest-priority data channel.
     fn data_dscp(&self) -> Option<u8> {
-        if self.setting_engine.dscp_marking == RTCDscpMarking::Off {
+        if self.setting_engine.congestion.dscp_marking == RTCDscpMarking::Off {
             return None;
         }
         self.data_channels

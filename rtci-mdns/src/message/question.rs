@@ -3,7 +3,7 @@ use std::fmt;
 
 use super::name::*;
 use super::*;
-use shared::error::Result;
+use crate::error::Result;
 
 // A question is a DNS query.
 #[derive(Default, Debug, PartialEq, Eq, Clone)]

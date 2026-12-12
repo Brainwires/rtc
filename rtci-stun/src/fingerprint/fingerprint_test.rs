@@ -87,9 +87,9 @@ fn test_fingerprint_that_is_not_last_does_not_check() -> Result<()> {
     m.add(crate::attributes::ATTR_SOFTWARE, b"late");
     let mut received = Message::new();
     received.unmarshal_binary(&m.raw)?;
-    assert_eq!(
+    assert!(matches!(
         FINGERPRINT.check(&received),
         Err(Error::ErrFingerprintMismatch)
-    );
+    ));
     Ok(())
 }

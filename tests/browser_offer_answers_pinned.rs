@@ -10,7 +10,7 @@
 //! RFC 3264 section 6.1: "if a particular codec was referenced with a specific payload type
 //! number in the offer, that same payload type number SHOULD be used for that codec in the
 //! answer"; the default answers here do, and only
-//! `SettingEngineBuilder::with_own_payload_types_in_answers` numbers them otherwise
+//! `SdpSettings::with_own_payload_types_in_answers` numbers them otherwise
 //! (`tests/payload_type_numbering_rtc2rtc.rs`).
 //!
 //! The answering peer has the default codecs and the default interceptors, and nothing to

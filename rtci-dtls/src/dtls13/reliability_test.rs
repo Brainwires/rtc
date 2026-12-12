@@ -10,9 +10,9 @@ use crate::config::{ConfigBuilder, DtlsVersion};
 use crate::conn::DTLSConn;
 use crate::crypto::Certificate;
 use crate::endpoint::EndpointEvent;
+use crate::error::{Error, Result};
 use bytes::BytesMut;
 use crypto::{CryptoError, PublicKey, SecretVec, SignatureScheme, SigningKey};
-use shared::error::{Error, Result};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -955,7 +955,7 @@ fn the_limits_of_a_key_are_kept() -> Result<()> {
     }
     let (index, err) = refused.expect("a write is refused at the limit");
     assert!(index <= 16, "refused at write {index}");
-    assert_eq!(err, Error::ErrSequenceNumberOverflow);
+    assert!(matches!(err, Error::ErrSequenceNumberOverflow));
 
     // Authentication failures: at half the limit the peer is asked to update its keys, and
     // at the limit the association is closed.

@@ -5,6 +5,7 @@
 mod jsep_common;
 
 use jsep_common::{TestResult, default_peer, video_track, vp8};
+use rtci::Error;
 use rtci::media_stream::MediaStreamTrack;
 use rtci::peer_connection::RTCPeerConnectionBuilder;
 use rtci::peer_connection::configuration::media_engine::MediaEngine;
@@ -13,7 +14,6 @@ use rtci::rtp_transceiver::RTCRtpTransceiverId;
 use rtci::rtp_transceiver::rtp_sender::{
     RTCRtpCodingParameters, RTCRtpEncodingParameters, RtpCodecKind,
 };
-use rtci::shared::error::Error;
 use std::time::Instant;
 
 #[test]
@@ -25,10 +25,10 @@ fn set_parameters_needs_the_last_returned_parameters() -> TestResult {
     let params = s.get_parameters().clone();
     s.set_parameters(params.clone(), None)?;
     // The parameters a set_parameters consumed are not the last returned any more.
-    assert_eq!(
+    assert!(matches!(
         s.set_parameters(params, None).unwrap_err(),
         Error::InvalidStateError
-    );
+    ));
     Ok(())
 }
 
@@ -40,10 +40,10 @@ fn set_parameters_checks_the_transaction_id() -> TestResult {
 
     let mut params = s.get_parameters().clone();
     params.transaction_id.push('x');
-    assert_eq!(
+    assert!(matches!(
         s.set_parameters(params, None).unwrap_err(),
         Error::InvalidModificationError
-    );
+    ));
     Ok(())
 }
 
@@ -55,10 +55,10 @@ fn set_parameters_refuses_a_changed_read_only_member() -> TestResult {
 
     let mut params = s.get_parameters().clone();
     params.rtp_parameters.rtcp.reduced_size = !params.rtp_parameters.rtcp.reduced_size;
-    assert_eq!(
+    assert!(matches!(
         s.set_parameters(params, None).unwrap_err(),
         Error::InvalidModificationError
-    );
+    ));
     Ok(())
 }
 
@@ -91,10 +91,10 @@ fn a_stopped_transceivers_sender_takes_no_parameters() -> TestResult {
         .rtp_sender(sender)
         .expect("a stopping transceiver keeps its sender");
     let params = s.get_parameters().clone();
-    assert_eq!(
+    assert!(matches!(
         s.set_parameters(params, None),
         Err(Error::InvalidStateError)
-    );
+    ));
     Ok(())
 }
 
@@ -109,7 +109,7 @@ fn an_inactive_encoding_is_a_paused_rid_only_when_pause_marks_are_written() -> T
         let mut pc = RTCPeerConnectionBuilder::new()
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_rid_pause_marks(rid_pause_marks)
+                    .sdp(|s| s.with_rid_pause_marks(rid_pause_marks))
                     .build(),
             )
             .with_media_engine(media_engine)

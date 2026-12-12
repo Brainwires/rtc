@@ -26,7 +26,6 @@ deterministic = []
 
 [dependencies]
 thiserror.workspace = true
-substring.workspace = true
 bytes.workspace = true
 url.workspace = true
 rand.workspace = true

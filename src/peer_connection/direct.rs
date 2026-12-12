@@ -22,7 +22,7 @@
 
 use std::time::Instant;
 
-use shared::error::{Error, Result};
+use crate::error::{Error, Result};
 use shared::util::math_rand_alpha;
 
 use crate::media_stream::MediaStreamTrackId;

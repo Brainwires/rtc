@@ -18,7 +18,7 @@ fn an_mdns_host_candidate_is_never_the_default_destination()
         .with_media_engine(media_engine)
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_multicast_dns_mode(rtci::ice::mdns::MulticastDnsMode::QueryAndGather)
+                .mdns(|s| s.with_mode(rtci::ice::mdns::MulticastDnsMode::QueryAndGather))
                 .build(),
         )
         .build(Instant::now())?;

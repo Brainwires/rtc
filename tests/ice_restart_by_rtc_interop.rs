@@ -153,7 +153,7 @@ async fn test_ice_restart_by_rtc_interop() -> Result<()> {
 
         // Create RTC peer connection
         let setting_engine = SettingEngineBuilder::new()
-            .with_answering_dtls_role(RTCDtlsRole::Server)
+            .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
             .build();
 
         // No ICE server: an empty `urls` is a SyntaxError (W3C "set a configuration").

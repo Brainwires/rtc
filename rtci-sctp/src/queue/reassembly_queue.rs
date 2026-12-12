@@ -1,7 +1,7 @@
 use crate::StreamId;
 use crate::chunk::chunk_payload_data::{ChunkPayloadData, PayloadProtocolIdentifier};
+use crate::error::{Error, Result};
 use crate::util::*;
-use shared::error::{Error, Result};
 
 use super::aug_tree::AugTree;
 use bytes::{Bytes, BytesMut};
@@ -103,7 +103,7 @@ impl Chunks {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::ErrShortBuffer`](shared::error::Error::ErrShortBuffer) if `buf` cannot
+    /// Returns [`Error::ErrShortBuffer`](crate::error::Error::ErrShortBuffer) if `buf` cannot
     /// hold the whole message; the partial copy is left in place.
     pub fn read(&self, buf: &mut [u8]) -> Result<usize> {
         let mut n_written = 0;
@@ -920,6 +920,7 @@ pub struct MessagePart {
 /// Either a complete single-chunk message (returned directly without wrapping in a `Vec` of
 /// fragments) or a multi-chunk / partial [`MessagePart`].
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum ReadyMessagePart {
     /// Complete single-chunk message, ready to deliver whole (`first == true`,
     /// `end_of_record == true`).

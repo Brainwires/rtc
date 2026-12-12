@@ -2,11 +2,11 @@
 
 use super::receiver_stream::ReceiverStream;
 use crate::Interceptor;
+use crate::error::Error;
 use crate::stream_info::StreamInfo;
 use crate::{AttributedPacket, Packet, TaggedPacket};
 use sansio::Protocol;
 use shared::TransportContext;
-use shared::error::Error;
 use shared::time::SystemInstant;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::{Duration, Instant};

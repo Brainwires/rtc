@@ -191,14 +191,14 @@ impl World {
         };
         let transceiver = world.peers[0].pc.add_transceiver_from_kind(
             RtpCodecKind::Video,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Sendonly,
-                streams: vec![],
-                send_encodings: vec![RTCRtpEncodingParameters {
-                    active: true,
-                    ..Default::default()
-                }],
-            }),
+            Some(
+                RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                    .with_streams(vec![])
+                    .with_send_encodings(vec![RTCRtpEncodingParameters {
+                        active: true,
+                        ..Default::default()
+                    }]),
+            ),
         )?;
         world.negotiate()?;
         for i in 0..2 {
@@ -313,13 +313,14 @@ fn rtp_unmutes_the_remote_track_and_a_bye_mutes_it_without_ending_it() -> Result
 }
 
 /// RFC 8830 section 3: "a MediaStreamTrack ... has ended when all of its SSRCs have ended
-/// (BYE, timeout)", the form of `SettingEngineBuilder::with_source_departure_ends_track(true)`:
+/// (BYE, timeout)", the form of `MediaSettings::with_source_departure_ends_track(true)`:
 /// the BYE of the sender's only stream ends the receiving track (`OnClose`) instead of muting
 /// it. The default is the W3C webrtc 9.3 form above.
 #[test]
 fn with_departure_ending_tracks_a_bye_ends_the_remote_track() -> Result<()> {
-    let (mut world, sender) =
-        World::connected_with(SettingEngineBuilder::new().with_source_departure_ends_track(true))?;
+    let (mut world, sender) = World::connected_with(
+        SettingEngineBuilder::new().media(|s| s.with_source_departure_ends_track(true)),
+    )?;
     world.send_media(sender, 100, 10)?;
     world.peers[1].take_mute_events();
     world.peers[0].pc.close()?;

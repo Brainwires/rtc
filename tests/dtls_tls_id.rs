@@ -332,14 +332,14 @@ fn a_malformed_tls_id_is_refused() -> Result<()> {
     Ok(())
 }
 
-/// `SettingEngineBuilder::with_disable_sdp_tls_id`: nothing is written, in offers or answers.
+/// `SdpSettings::with_disable_tls_id`: nothing is written, in offers or answers.
 #[test]
 fn tls_id_can_be_left_out() -> Result<()> {
     let quiet = |addr: &str| {
         Peer::new(
             addr,
             SettingEngineBuilder::new()
-                .with_disable_sdp_tls_id(true)
+                .sdp(|s| s.with_disable_tls_id(true))
                 .build(),
         )
     };

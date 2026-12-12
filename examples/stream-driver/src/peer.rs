@@ -35,13 +35,13 @@
 //! release under way) is kept open after ICE is done with it, and
 //! [`PeerDriver::shutdown`] waits for the releases (RFC 8656 section 8.1).
 //!
-//! With `SettingEngineBuilder::with_dtls_new_association_on_previous_addresses(true)` the
+//! With `DtlsSettings::with_new_association_on_previous_addresses(true)` the
 //! engine keeps the candidates and fires no event: the driver keeps its sockets and gives their
 //! candidates to each new ICE generation again.
 //!
 //! # mDNS
 //!
-//! A connection with mDNS on (`SettingEngineBuilder::with_multicast_dns_mode`) publishes its
+//! A connection with mDNS on (`MdnsSettings::with_mode`) publishes its
 //! host addresses behind `.local` names and resolves the peer's: its ICE agents write their
 //! mDNS datagrams from local port 5353. At the first one the driver binds the host's mDNS
 //! sockets, port 5353 joined to 224.0.0.251 and, where the host has IPv6, to ff02::fb (shared
@@ -97,7 +97,7 @@
 //! (`RTCPeerConnection::set_multicast_dns_publishing`): a host address of a family without one
 //! cannot have its name published (draft-ietf-mmusic-mdns-ice-candidates section 3.1.1 step
 //! 4), and its candidates go out under a `.local` name that is not published, or not at all
-//! when the connection fails closed (`SettingEngineBuilder::with_multicast_dns_fail_closed`).
+//! when the connection fails closed (`MdnsSettings::with_fail_closed`).
 //! [`PeerDriverConfig::mdns_sockets`] `false` binds none.
 //!
 //! Every mDNS datagram takes one message from a budget shared by every driver of the process
@@ -145,8 +145,8 @@ use rtci::peer_connection::transport::{
     RTCIceTransportState, RTCTransportId,
 };
 use rtci::sansio::Protocol;
-use rtci::shared::error::{Error, IoError, Result};
 use rtci::shared::{EcnCodepoint, TaggedBytesMut, TransportContext, TransportProtocol};
+use rtci::{Error, Result};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io;
 use std::net::{IpAddr, SocketAddr};
@@ -365,6 +365,7 @@ impl MdnsFailure {
 
 /// What failed in a [`MdnsFailure`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum MdnsStage {
     /// The mDNS socket could not be bound or joined to the group.
     Bind,
@@ -2429,7 +2430,7 @@ fn names_socket(address: &str, port: u16, local: SocketAddr) -> bool {
 }
 
 fn io_error(e: io::Error) -> Error {
-    Error::Io(IoError(e))
+    Error::Io(e)
 }
 
 /// The host candidate of `local` for section `mid`.

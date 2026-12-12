@@ -3,11 +3,11 @@
 //! `setHeaderExtensionsToNegotiate`, and `[[NegotiatedHeaderExtensions]]` as an answer sets
 //! them.
 
+use crate::error::{Error, Result};
 use crate::peer_connection::configuration::media_engine::MediaEngine;
 use crate::rtp_transceiver::RTCRtpTransceiverDirection;
 use crate::rtp_transceiver::rtp_sender::{RTCRtpHeaderExtensionToNegotiate, RtpCodecKind};
 use sdp::MediaDescription;
-use shared::error::{Error, Result};
 
 /// Extensions the engine cannot do without when they are negotiated at all: the BUNDLE
 /// media identification (RFC 8843 section 9.2: "MUST ... use the SDES item"). An application

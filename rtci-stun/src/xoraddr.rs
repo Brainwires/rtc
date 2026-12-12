@@ -3,8 +3,8 @@ mod xoraddr_test;
 
 use crate::addr::*;
 use crate::attributes::*;
+use crate::error::*;
 use crate::message::*;
-use shared::error::*;
 
 use std::fmt;
 use std::mem;

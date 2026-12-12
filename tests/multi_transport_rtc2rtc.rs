@@ -9,6 +9,7 @@
 
 use anyhow::{Context, Result, bail};
 use bytes::{Bytes, BytesMut};
+use rtci::Error;
 use rtci::data_channel::RTCDataChannelId;
 use rtci::interceptor::Registry;
 use rtci::peer_connection::configuration::RTCBundlePolicy;
@@ -37,7 +38,6 @@ use rtci::rtp::header::Header;
 use rtci::rtp_transceiver::rtp_sender::{RTCRtpEncodingParameters, RtpCodecKind};
 use rtci::rtp_transceiver::{RTCRtpSenderId, RTCRtpTransceiverDirection, RTCRtpTransceiverInit};
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use rtci::statistics::StatsSelector;
 use rtci::statistics::report::RTCStatsReportEntry;
@@ -80,7 +80,7 @@ impl Peer {
             ip,
             policy,
             options,
-            SettingEngineBuilder::new().with_unique_transport_credentials(unique),
+            SettingEngineBuilder::new().ice(|s| s.with_unique_transport_credentials(unique)),
         )
     }
 
@@ -756,14 +756,14 @@ impl World {
         for kind in kinds.iter().copied() {
             let transceiver = self.peers[0].pc.add_transceiver_from_kind(
                 kind,
-                Some(RTCRtpTransceiverInit {
-                    direction: RTCRtpTransceiverDirection::Sendonly,
-                    streams: vec![],
-                    send_encodings: vec![RTCRtpEncodingParameters {
-                        active: true,
-                        ..Default::default()
-                    }],
-                }),
+                Some(
+                    RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                        .with_streams(vec![])
+                        .with_send_encodings(vec![RTCRtpEncodingParameters {
+                            active: true,
+                            ..Default::default()
+                        }]),
+                ),
             )?;
             senders.push(
                 self.peers[0]
@@ -1597,14 +1597,14 @@ fn bundling_by_media_type_sends_each_type_on_a_transport_of_its_own() -> Result<
     ] {
         let transceiver = world.peers[0].pc.add_transceiver_from_kind(
             kind,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Sendonly,
-                streams: vec![],
-                send_encodings: vec![RTCRtpEncodingParameters {
-                    active: true,
-                    ..Default::default()
-                }],
-            }),
+            Some(
+                RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                    .with_streams(vec![])
+                    .with_send_encodings(vec![RTCRtpEncodingParameters {
+                        active: true,
+                        ..Default::default()
+                    }]),
+            ),
         )?;
         senders.push(
             world.peers[0]
@@ -1712,14 +1712,14 @@ fn two_bundle_groups_run_on_two_transports() -> Result<()> {
     for kind in [RtpCodecKind::Audio, RtpCodecKind::Video] {
         let transceiver = world.peers[0].pc.add_transceiver_from_kind(
             kind,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Sendonly,
-                streams: vec![],
-                send_encodings: vec![RTCRtpEncodingParameters {
-                    active: true,
-                    ..Default::default()
-                }],
-            }),
+            Some(
+                RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                    .with_streams(vec![])
+                    .with_send_encodings(vec![RTCRtpEncodingParameters {
+                        active: true,
+                        ..Default::default()
+                    }]),
+            ),
         )?;
         senders.push(
             world.peers[0]
@@ -2571,9 +2571,10 @@ fn restart_dropping_candidates(
 /// its own per transport (`unique`) or shared.
 fn dropping_candidates(unique: bool) -> impl Fn() -> SettingEngineBuilder {
     move || {
-        SettingEngineBuilder::new()
-            .with_unique_transport_credentials(unique)
-            .with_discard_local_candidates_during_ice_restart(true)
+        SettingEngineBuilder::new().ice(|s| {
+            s.with_unique_transport_credentials(unique)
+                .with_discard_local_candidates_during_ice_restart(true)
+        })
     }
 }
 
@@ -2585,14 +2586,14 @@ fn negotiate_two_bundle_groups(world: &mut World) -> Result<Vec<RTCRtpSenderId>>
     for kind in [RtpCodecKind::Audio, RtpCodecKind::Video] {
         let transceiver = world.peers[0].pc.add_transceiver_from_kind(
             kind,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Sendonly,
-                streams: vec![],
-                send_encodings: vec![RTCRtpEncodingParameters {
-                    active: true,
-                    ..Default::default()
-                }],
-            }),
+            Some(
+                RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                    .with_streams(vec![])
+                    .with_send_encodings(vec![RTCRtpEncodingParameters {
+                        active: true,
+                        ..Default::default()
+                    }]),
+            ),
         )?;
         senders.push(
             world.peers[0]
@@ -2686,7 +2687,7 @@ fn automatic_srtp_re_keying_renews_every_transport_on_new_addresses() -> Result<
             "10.0.0.1",
             RTCBundlePolicy::MaxCompat,
             None,
-            SettingEngineBuilder::new().with_srtp_key_lifetime(lifetime),
+            SettingEngineBuilder::new().srtp(|s| s.with_key_lifetime(lifetime)),
         )?,
         Peer::with_setting_engine(
             "10.0.0.2",
@@ -3036,11 +3037,11 @@ fn a_rollback_keeps_the_unbundled_transports(edit: fn(String) -> String) -> Resu
     let now = world.now;
     world.peers[1].pc.add_transceiver_from_kind(
         RtpCodecKind::Audio,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Recvonly,
-            streams: vec![],
-            send_encodings: vec![],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Recvonly)
+                .with_streams(vec![])
+                .with_send_encodings(vec![]),
+        ),
     )?;
     let theirs = world.peers[1].pc.create_offer(None)?;
     world.peers[1]
@@ -3471,11 +3472,11 @@ fn media_for_a_section_staged_on_its_own_transport_arrives_on_the_groups_before_
 
     world.peers[0].pc.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Recvonly,
-            streams: vec![],
-            send_encodings: vec![],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Recvonly)
+                .with_streams(vec![])
+                .with_send_encodings(vec![]),
+        ),
     )?;
     let now = world.now;
     let offer = world.peers[0].pc.create_offer(None)?;
@@ -3871,7 +3872,7 @@ fn connected_step(peer: &Peer, local: SocketAddr, from: u64) -> Option<u64> {
 /// data), with `with_dtls_session_resumption(resumption)` on both, connected.
 fn three_unbundled_transports(resumption: bool) -> Result<(World, Vec<RTCRtpSenderId>)> {
     let mut world = World::with_setting_engines(RTCBundlePolicy::MaxCompat, || {
-        SettingEngineBuilder::new().with_dtls_session_resumption(resumption)
+        SettingEngineBuilder::new().dtls(|s| s.with_session_resumption(resumption))
     })?;
     let (senders, _) = world.negotiate(without_bundle_group)?;
     world.gather()?;
@@ -3891,7 +3892,7 @@ fn three_unbundled_transports(resumption: bool) -> Result<(World, Vec<RTCRtpSend
 #[test]
 fn unbundled_transports_wait_for_the_first_and_resume_its_dtls_session() -> Result<()> {
     let mut world = World::with_setting_engines(RTCBundlePolicy::MaxCompat, || {
-        SettingEngineBuilder::new().with_dtls_session_resumption(true)
+        SettingEngineBuilder::new().dtls(|s| s.with_session_resumption(true))
     })?;
     let (senders, _) = world.negotiate(without_bundle_group)?;
     world.gather()?;
@@ -3982,8 +3983,8 @@ fn a_new_dtls_association_after_a_resumed_one_is_a_full_handshake() -> Result<()
     // As `renewing_the_dtls_association_renews_every_transport`, with session resumption on.
     let mut world = World::with_setting_engines(RTCBundlePolicy::MaxCompat, || {
         SettingEngineBuilder::new()
-            .with_unique_transport_credentials(false)
-            .with_dtls_session_resumption(true)
+            .ice(|s| s.with_unique_transport_credentials(false))
+            .dtls(|s| s.with_session_resumption(true))
     })?;
     let (senders, _) = world.negotiate(without_bundle_group)?;
     world.gather()?;
@@ -4098,7 +4099,7 @@ fn wrong_fingerprint_in_the_second_section(
     use rtci::peer_connection::rtc_error::RTCErrorDetailType;
     let fingerprint = another_certificates_fingerprint()?;
     let mut world = World::with_setting_engines(RTCBundlePolicy::MaxCompat, || {
-        SettingEngineBuilder::new().with_dtls_session_resumption(resumption)
+        SettingEngineBuilder::new().dtls(|s| s.with_session_resumption(resumption))
     })?;
     world.tolerate_failure = true;
     let tamper = |sdp: String, here: bool| {
@@ -4259,27 +4260,29 @@ fn connected_count(peer: &Peer) -> usize {
 
 fn resumption_on() -> SettingEngineBuilder {
     SettingEngineBuilder::new()
-        .with_dtls_session_resumption(true)
-        .with_dtls_cookie_exchange(true)
-        .with_ice_data_before_nomination(false)
+        .dtls(|s| s.with_session_resumption(true).with_cookie_exchange(true))
+        .ice(|s| s.with_data_before_nomination(false))
 }
 
 fn resumption_off() -> SettingEngineBuilder {
     SettingEngineBuilder::new()
-        .with_dtls_session_resumption(false)
-        .with_dtls_cookie_exchange(true)
-        .with_ice_data_before_nomination(false)
+        .dtls(|s| s.with_session_resumption(false).with_cookie_exchange(true))
+        .ice(|s| s.with_data_before_nomination(false))
 }
 
 /// DTLS 1.2 only (an ECDHE suite, no DTLS 1.3 suite).
 fn dtls12_only(resumption: bool) -> SettingEngineBuilder {
     SettingEngineBuilder::new()
-        .with_dtls_session_resumption(resumption)
-        .with_dtls_cookie_exchange(true)
-        .with_ice_data_before_nomination(false)
-        .with_dtls_cipher_suites(vec![
-            dtls::cipher_suite::CipherSuiteId::Tls_Ecdhe_Ecdsa_With_Aes_128_Gcm_Sha256,
-        ])
+        .dtls(|s| {
+            s.with_session_resumption(resumption)
+                .with_cookie_exchange(true)
+        })
+        .ice(|s| s.with_data_before_nomination(false))
+        .dtls(|s| {
+            s.with_cipher_suites(vec![
+                dtls::cipher_suite::CipherSuiteId::Tls_Ecdhe_Ecdsa_With_Aes_128_Gcm_Sha256,
+            ])
+        })
 }
 
 /// Three unbundled transports; every DTLS datagram of the transport whose client sent the
@@ -4289,7 +4292,7 @@ fn dtls12_only(resumption: bool) -> SettingEngineBuilder {
 /// another transport's first.
 fn first_client_transport_never_completes(resumption: bool) -> Result<(usize, usize, Duration)> {
     let mut world = World::with_setting_engines(RTCBundlePolicy::MaxCompat, || {
-        SettingEngineBuilder::new().with_dtls_session_resumption(resumption)
+        SettingEngineBuilder::new().dtls(|s| s.with_session_resumption(resumption))
     })?;
     world.tolerate_failure = true;
     world.negotiate(without_bundle_group)?;
@@ -4496,7 +4499,7 @@ fn with_dtls12_the_transports_neither_wait_nor_ask_for_a_ticket() -> Result<()> 
 fn a_bundled_connection_exchanges_no_ticket_with_the_session_on() -> Result<()> {
     let run = |resumption: bool| -> Result<World> {
         let mut world = World::with_setting_engines(RTCBundlePolicy::Balanced, || {
-            SettingEngineBuilder::new().with_dtls_session_resumption(resumption)
+            SettingEngineBuilder::new().dtls(|s| s.with_session_resumption(resumption))
         })?;
         let kinds = [RtpCodecKind::Audio, RtpCodecKind::Video];
         world.negotiate_media(&kinds, false, |sdp| sdp)?;
@@ -4571,14 +4574,14 @@ fn a_transport_added_by_a_later_negotiation_runs_a_full_handshake() -> Result<()
     let from = world.steps + 1;
     world.peers[0].pc.add_transceiver_from_kind(
         RtpCodecKind::Audio,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendonly,
-            streams: vec![],
-            send_encodings: vec![RTCRtpEncodingParameters {
-                active: true,
-                ..Default::default()
-            }],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                .with_streams(vec![])
+                .with_send_encodings(vec![RTCRtpEncodingParameters {
+                    active: true,
+                    ..Default::default()
+                }]),
+        ),
     )?;
     let offer = world.renegotiate_with(without_bundle_group)?;
     for peer in &world.peers {
@@ -4645,9 +4648,10 @@ fn session_made_under_a_provisional_answer(
 ) -> Result<(World, String)> {
     use rtci::peer_connection::transport::RTCDtlsRole;
     let on = || {
-        SettingEngineBuilder::new()
-            .with_dtls_session_resumption(true)
-            .with_dtls_new_association_without_ice_restart(new_association_without_restart)
+        SettingEngineBuilder::new().dtls(|s| {
+            s.with_session_resumption(true)
+                .with_new_association_without_ice_restart(new_association_without_restart)
+        })
     };
     let mut world = World::new(RTCBundlePolicy::MaxCompat)?;
     world.peers = [
@@ -4657,7 +4661,7 @@ fn session_made_under_a_provisional_answer(
             RTCBundlePolicy::Balanced,
             None,
             if offerer_is_client {
-                on().with_answering_dtls_role(RTCDtlsRole::Server)
+                on().dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
             } else {
                 on()
             },
@@ -4667,14 +4671,14 @@ fn session_made_under_a_provisional_answer(
     for kind in [RtpCodecKind::Audio, RtpCodecKind::Video] {
         world.peers[0].pc.add_transceiver_from_kind(
             kind,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Sendonly,
-                streams: vec![],
-                send_encodings: vec![RTCRtpEncodingParameters {
-                    active: true,
-                    ..Default::default()
-                }],
-            }),
+            Some(
+                RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                    .with_streams(vec![])
+                    .with_send_encodings(vec![RTCRtpEncodingParameters {
+                        active: true,
+                        ..Default::default()
+                    }]),
+            ),
         )?;
     }
     world.peers[0].pc.create_data_channel("data", None)?;

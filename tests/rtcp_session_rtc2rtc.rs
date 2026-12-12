@@ -41,7 +41,6 @@ use rtci::rtp_transceiver::{
     RTCRtpTransceiverInit,
 };
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::time::SystemInstant;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::collections::VecDeque;
@@ -89,17 +88,17 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for TapInterceptor {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
-    fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), Error> {
+    fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), rtci::interceptor::Error> {
         self.read_queue.push_back(msg);
         Ok(())
     }
     fn poll_read(&mut self) -> Option<TaggedPacket> {
         self.read_queue.pop_front()
     }
-    fn handle_write(&mut self, msg: TaggedPacket) -> Result<(), Error> {
+    fn handle_write(&mut self, msg: TaggedPacket) -> Result<(), rtci::interceptor::Error> {
         match &msg.message.packet {
             Packet::Rtp(packet) => self
                 .tap
@@ -303,7 +302,7 @@ impl Peer {
             Self::media_engine(false)?,
             Registry::new(),
             SettingEngineBuilder::new()
-                .with_rtcp_session_omitted(omit_session)
+                .media(|s| s.with_rtcp_session_omitted(omit_session))
                 .build(),
         )
     }
@@ -636,16 +635,14 @@ impl World {
         };
         let transceiver = world.peers[0].pc.add_transceiver_from_kind(
             RtpCodecKind::Video,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Sendonly,
-                streams: vec![],
-                send_encodings: vec![RTCRtpEncodingParameters {
-                    active: true,
-                    // An encoding the application gives gets its RTX and FEC SSRCs from the
-                    // engine (`normalize_sender_track`): it names none.
-                    ..Default::default()
-                }],
-            }),
+            Some(
+                RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                    .with_streams(vec![])
+                    .with_send_encodings(vec![RTCRtpEncodingParameters {
+                        active: true,
+                        ..Default::default()
+                    }]),
+            ),
         )?;
         let sender = world.peers[0]
             .pc
@@ -1105,10 +1102,10 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for DeliverExtendedReports {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
-    fn handle_read(&mut self, mut msg: TaggedPacket) -> Result<(), Error> {
+    fn handle_read(&mut self, mut msg: TaggedPacket) -> Result<(), rtci::interceptor::Error> {
         if let Packet::Rtcp(packets) = &msg.message.packet
             && packets.iter().any(|p| {
                 p.as_any()
@@ -1123,7 +1120,7 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for DeliverExtendedReports {
     fn poll_read(&mut self) -> Option<TaggedPacket> {
         self.read_queue.pop_front()
     }
-    fn handle_write(&mut self, msg: TaggedPacket) -> Result<(), Error> {
+    fn handle_write(&mut self, msg: TaggedPacket) -> Result<(), rtci::interceptor::Error> {
         self.write_queue.push_back(msg);
         Ok(())
     }
@@ -1329,18 +1326,18 @@ fn shared_ssrc_world(signal: fn(&str) -> String) -> Result<(World, Vec<RTCRtpSen
     for peer in world.peers.iter_mut() {
         let transceiver = peer.pc.add_transceiver_from_kind(
             RtpCodecKind::Video,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Sendrecv,
-                streams: vec!["shared".to_owned()],
-                send_encodings: vec![RTCRtpEncodingParameters {
-                    active: true,
-                    rtp_coding_parameters: RTCRtpCodingParameters {
-                        ssrc: Some(SHARED),
+            Some(
+                RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendrecv)
+                    .with_streams(vec!["shared".to_owned()])
+                    .with_send_encodings(vec![RTCRtpEncodingParameters {
+                        active: true,
+                        rtp_coding_parameters: RTCRtpCodingParameters {
+                            ssrc: Some(SHARED),
+                            ..Default::default()
+                        },
                         ..Default::default()
-                    },
-                    ..Default::default()
-                }],
-            }),
+                    }]),
+            ),
         )?;
         senders.push(
             peer.pc
@@ -2317,14 +2314,14 @@ fn a_stream_minted_on_the_reporting_ssrc_does_not_restart_it_after_its_bye() -> 
     // The waiting stream: a sendonly transceiver the answerer adds, minted on `x`.
     let waiting = world.peers[1].pc.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendonly,
-            streams: vec![],
-            send_encodings: vec![RTCRtpEncodingParameters {
-                active: true,
-                ..Default::default()
-            }],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                .with_streams(vec![])
+                .with_send_encodings(vec![RTCRtpEncodingParameters {
+                    active: true,
+                    ..Default::default()
+                }]),
+        ),
     )?;
     let waiting = world.peers[1]
         .pc
@@ -3107,17 +3104,17 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for Impersonator {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
-    fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), Error> {
+    fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), rtci::interceptor::Error> {
         self.read_queue.push_back(msg);
         Ok(())
     }
     fn poll_read(&mut self) -> Option<TaggedPacket> {
         self.read_queue.pop_front()
     }
-    fn handle_write(&mut self, mut msg: TaggedPacket) -> Result<(), Error> {
+    fn handle_write(&mut self, mut msg: TaggedPacket) -> Result<(), rtci::interceptor::Error> {
         let target = *self.target.lock().expect("target");
         if let (Some(target), Packet::Rtcp(packets)) = (target, &mut msg.message.packet) {
             for packet in packets.iter_mut() {

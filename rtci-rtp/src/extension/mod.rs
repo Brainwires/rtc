@@ -1,10 +1,8 @@
 use std::borrow::Cow;
 use std::fmt;
 
-use shared::{
-    error::Result,
-    marshal::{Marshal, MarshalSize},
-};
+use crate::error::Result;
+use shared::marshal::{Marshal, MarshalSize};
 
 /// Absolute capture time: when a frame was captured, on the capturer's NTP clock.
 pub mod abs_capture_time_extension;
@@ -128,7 +126,7 @@ pub enum HeaderExtension {
         /// The extension's canonical URI, which is what SDP negotiates ids against.
         uri: Cow<'static, str>,
         /// The extension value, erased so extensions of different types can be held together.
-        extension: Box<dyn Marshal + 'static>,
+        extension: Box<dyn Marshal<Error = crate::Error> + 'static>,
     },
 }
 
@@ -187,6 +185,8 @@ impl MarshalSize for HeaderExtension {
 }
 
 impl Marshal for HeaderExtension {
+    type Error = crate::Error;
+
     fn marshal_to(&self, buf: &mut [u8]) -> Result<usize> {
         use HeaderExtension::*;
         match self {

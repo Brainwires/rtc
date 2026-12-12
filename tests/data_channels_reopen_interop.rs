@@ -123,7 +123,7 @@ async fn a_channel_reopened_on_the_stream_of_one_closed_mid_transfer_gets_every_
     let socket = UdpSocket::bind("127.0.0.1:0").await?;
     let local_addr = socket.local_addr()?;
     let setting_engine = SettingEngineBuilder::new()
-        .with_answering_dtls_role(RTCDtlsRole::Server)
+        .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
         .build();
     let mut rtc_pc = RTCPeerConnectionBuilder::new()
         .with_configuration(RTCConfigurationBuilder::new().build())

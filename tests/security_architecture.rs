@@ -7,10 +7,10 @@ use anyhow::Result;
 use dtls_sdp_common::{
     Peer, World, attribute_values, keep, replace_lines, session_part, with_session_line,
 };
+use rtci::Error;
 use rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder;
 use rtci::peer_connection::sdp::RTCSessionDescription;
 use rtci::rtp_transceiver::rtp_sender::RtpCodecKind;
-use rtci::shared::error::Error;
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
@@ -190,12 +190,12 @@ fn sdp_security_descriptions_are_not_used() -> Result<()> {
     let offer = offerer.pc.create_offer(None)?.sdp;
     let sdes_only = replace_lines(&with_crypto(&offer), "a=fingerprint:", None);
     let mut answerer = peer("10.0.0.2:5000")?;
-    assert_eq!(
+    assert!(matches!(
         answerer
             .pc
             .set_remote_description(Instant::now(), RTCSessionDescription::offer(sdes_only)?),
         Err(Error::ErrSessionDescriptionNoFingerprint)
-    );
+    ));
     Ok(())
 }
 
@@ -265,11 +265,13 @@ fn the_identity_assertion_is_carried_in_offers_and_answers() -> Result<()> {
 
     // A value that is not the attribute's syntax is refused, and could not smuggle a line.
     for invalid in ["", "not base64", "YWJj\r\na=setup:active"] {
-        assert_eq!(
-            world.peers[0]
-                .pc
-                .set_identity_assertion(Some(invalid.to_owned())),
-            Err(Error::ErrInvalidIdentityAssertion),
+        assert!(
+            matches!(
+                world.peers[0]
+                    .pc
+                    .set_identity_assertion(Some(invalid.to_owned())),
+                Err(Error::ErrInvalidIdentityAssertion)
+            ),
             "{invalid:?}"
         );
     }
@@ -303,7 +305,7 @@ fn the_local_ice_credentials_are_drawn_by_the_engine() -> Result<()> {
     let mut chosen = Peer::new(
         "10.0.0.1:5000",
         SettingEngineBuilder::new()
-            .with_ice_credentials("abcd".to_owned(), "a".repeat(22))
+            .ice(|s| s.with_credentials("abcd".to_owned(), "a".repeat(22)))
             .build(),
     )?;
     chosen.pc.create_data_channel("data", None)?;
@@ -348,12 +350,12 @@ fn the_peer_identity_is_bound_to_the_fingerprints_and_the_certificate_in_use() -
     };
 
     // Nothing to verify yet.
-    assert_eq!(
+    assert!(matches!(
         world.peers[1]
             .pc
             .set_peer_identity(verified("alice@example.org", vec![])),
         Err(Error::ErrNoRemoteIdentityAssertion)
-    );
+    ));
     let (offer, _) = world.connect()?;
     let described = fingerprints_of(&offer);
     assert!(!described.is_empty());
@@ -364,10 +366,10 @@ fn the_peer_identity_is_bound_to_the_fingerprints_and_the_certificate_in_use() -
     // refused; one that covers them all, and so the certificate in use, is the peer's.
     let mut fewer = described.clone();
     fewer[0].value = fewer[0].value.replace(|c: char| c.is_ascii_hexdigit(), "0");
-    assert_eq!(
+    assert!(matches!(
         bob.set_peer_identity(verified("alice@example.org", fewer)),
         Err(Error::ErrIdentityFingerprintsNotCovered)
-    );
+    ));
     bob.set_peer_identity(verified("alice@example.org", described.clone()))?;
     assert_eq!(bob.peer_identity(), Some("alice@example.org"));
 
@@ -400,7 +402,7 @@ fn an_identity_that_does_not_cover_the_certificate_in_use_is_refused() -> Result
     let unverified = Peer::new(
         "10.0.0.2:5000",
         SettingEngineBuilder::new()
-            .with_disable_certificate_fingerprint_verification(true)
+            .dtls(|s| s.with_disable_certificate_fingerprint_verification(true))
             .build(),
     )?;
     let mut world = World::new(peer("10.0.0.1:5000")?, unverified);
@@ -423,13 +425,13 @@ fn an_identity_that_does_not_cover_the_certificate_in_use_is_refused() -> Result
         algorithm: "sha-256".to_owned(),
         value: named.split_once(' ').unwrap().1.to_owned(),
     }];
-    assert_eq!(
+    assert!(matches!(
         world.peers[1].pc.set_peer_identity(RTCPeerIdentity {
             identity: "alice@example.org".to_owned(),
             fingerprints: described,
         }),
         Err(Error::ErrIdentityCertificateNotCovered)
-    );
+    ));
     assert_eq!(world.peers[1].pc.peer_identity(), None);
     Ok(())
 }

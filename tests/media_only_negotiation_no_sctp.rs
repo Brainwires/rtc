@@ -35,7 +35,7 @@ const DEFAULT_TIMEOUT_DURATION: Duration = Duration::from_secs(30);
 
 fn build_video_only_peer(role: RTCDtlsRole) -> Result<rtci::peer_connection::RTCPeerConnection> {
     let setting_engine = SettingEngineBuilder::new()
-        .with_answering_dtls_role(role)
+        .dtls(|s| s.with_answering_role(role))
         .build();
 
     let mut media_engine = MediaEngine::default();

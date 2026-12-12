@@ -9,7 +9,7 @@
 //! - When a data-channel-only session gains a media section, a new association with
 //!   `use_srtp` replaces the one that has no SRTP keys; the offer says so with a new `tls-id`
 //!   (RFC 8842 section 5.5).
-//! - `SettingEngineBuilder::with_dtls_use_srtp_on_every_association(true)` is the browsers' way, and
+//! - `DtlsSettings::with_use_srtp_on_every_association(true)` is the browsers' way, and
 //!   the default (no browser follows a new association):
 //!   offered on every association, so adding media needs no new one.
 
@@ -25,9 +25,9 @@ const GCM: &str = "SRTP_AEAD_AES_256_GCM";
 
 fn peer(addr: &str, always: bool, answering_role: Option<RTCDtlsRole>) -> Result<Peer> {
     let mut setting_engine =
-        SettingEngineBuilder::new().with_dtls_use_srtp_on_every_association(always);
+        SettingEngineBuilder::new().dtls(|s| s.with_use_srtp_on_every_association(always));
     if let Some(role) = answering_role {
-        setting_engine = setting_engine.with_answering_dtls_role(role);
+        setting_engine = setting_engine.dtls(|s| s.with_answering_role(role));
     }
     Peer::new(addr, setting_engine.build())
 }
@@ -251,10 +251,10 @@ fn as_the_dtls_server_the_engine_takes_aes_gcm_from_a_client_that_lists_aes_cm_f
     ] {
         let mut server = SettingEngineBuilder::new();
         if let Some(server_preference) = server_preference {
-            server = server.with_dtls_srtp_server_preference(server_preference);
+            server = server.srtp(|s| s.with_dtls_srtp_server_preference(server_preference));
         }
-        let client =
-            SettingEngineBuilder::new().with_srtp_protection_profiles(libwebrtc_order.clone());
+        let client = SettingEngineBuilder::new()
+            .srtp(|s| s.with_protection_profiles(libwebrtc_order.clone()));
         let mut world = World::new(
             Peer::new("10.0.0.1:5000", server.build())?,
             Peer::new("10.0.0.2:5000", client.build())?,

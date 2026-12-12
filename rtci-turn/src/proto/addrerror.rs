@@ -8,7 +8,7 @@ use stun::error_code::ErrorCode;
 use stun::message::*;
 
 use super::reqfamily::{REQUESTED_FAMILY_IPV4, REQUESTED_FAMILY_IPV6, RequestedAddressFamily};
-use shared::error::{Error, Result};
+use stun::error::{Error, Result};
 
 /// The `ADDRESS-ERROR-CODE` attribute type (0x8001), comprehension-optional.
 pub const ATTR_ADDRESS_ERROR_CODE: AttrType = AttrType(0x8001);
@@ -60,14 +60,14 @@ impl Setter for AddressErrorCode {
     /// Adds `ADDRESS-ERROR-CODE` to message. The reserved bits are zero.
     fn add_to(&self, m: &mut Message) -> Result<()> {
         if self.family != REQUESTED_FAMILY_IPV4 && self.family != REQUESTED_FAMILY_IPV6 {
-            return Err(Error::ErrInvalidRequestedFamilyValue);
+            return Err(Error::InvalidAddressFamily(0));
         }
         let (class, number) = (
             self.code.0 / ERROR_CODE_MODULO,
             self.code.0 % ERROR_CODE_MODULO,
         );
         if !(3..=6).contains(&class) || self.reason.len() > ADDRESS_ERROR_CODE_REASON_MAX {
-            return Err(Error::Other(format!(
+            return Err(Error::InvalidAttributeValue(format!(
                 "ADDRESS-ERROR-CODE cannot carry {}",
                 self.code.0
             )));
@@ -89,7 +89,7 @@ impl Getter for AddressErrorCode {
             return Err(Error::ErrUnexpectedEof);
         }
         if v[0] != REQUESTED_FAMILY_IPV4.0 && v[0] != REQUESTED_FAMILY_IPV6.0 {
-            return Err(Error::ErrInvalidRequestedFamilyValue);
+            return Err(Error::InvalidAddressFamily(0));
         }
         // Byte 1 and the upper five bits of byte 2 are reserved; the class is three bits.
         let class = u16::from(v[2] & 0x07);

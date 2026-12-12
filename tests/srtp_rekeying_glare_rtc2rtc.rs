@@ -902,11 +902,11 @@ fn check_glare(outcome: &Outcome, scenario_packets: u16, renewals: usize) {
 /// Both peers with the same short lifetime, each asking at the lifetime warning
 /// (`with_srtp_rekeying_dtls_client_first(false)`): their offers cross.
 fn both_short() -> [SettingEngineBuilder; 2] {
-    [0, 0].map(|extra| short(LIFETIME + extra).with_srtp_rekeying_dtls_client_first(false))
+    [0, 0].map(|extra| short(LIFETIME + extra).srtp(|s| s.with_rekeying_dtls_client_first(false)))
 }
 
 fn short(packets: u64) -> SettingEngineBuilder {
-    SettingEngineBuilder::new().with_srtp_key_lifetime(lifetime(packets))
+    SettingEngineBuilder::new().srtp(|s| s.with_key_lifetime(lifetime(packets)))
 }
 
 /// Both peers want a re-keying offer in the same step, twice in the call; the polite one
@@ -960,8 +960,8 @@ fn glare_re_keying_implicit_rollback_keeps_the_call() -> Result<()> {
 fn staggered_re_keying_offers_cross_and_the_call_goes_on() -> Result<()> {
     let scenario = Scenario {
         settings: [
-            short(LIFETIME).with_srtp_rekeying_dtls_client_first(false),
-            short(LIFETIME + 1).with_srtp_rekeying_dtls_client_first(false),
+            short(LIFETIME).srtp(|s| s.with_rekeying_dtls_client_first(false)),
+            short(LIFETIME + 1).srtp(|s| s.with_rekeying_dtls_client_first(false)),
         ],
         polite: 1,
         signal_delay: Duration::from_millis(50),
@@ -1108,7 +1108,7 @@ fn a_short_lifetime_on_a_slow_path_re_keys_by_the_margin_the_handshake_measured(
     let scenario = Scenario {
         settings: [
             short(960),
-            SettingEngineBuilder::new().with_answering_dtls_role(RTCDtlsRole::Server),
+            SettingEngineBuilder::new().dtls(|s| s.with_answering_role(RTCDtlsRole::Server)),
         ],
         polite: 1,
         path_delay: Duration::from_millis(250),

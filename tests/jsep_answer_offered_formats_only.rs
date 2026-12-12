@@ -1,4 +1,4 @@
-//! `SettingEngineBuilder::with_answer_offered_formats_only`, `true` by default since 0.3.0 (the
+//! `SdpSettings::with_answer_offered_formats_only`, `true` by default since 0.3.0 (the
 //! `Rfc`, `Chrome` and `Performance` profiles): an answer lists only the formats the offer has,
 //! in the offer's order, each repair format only with the primary it repairs (RFC 9429 section
 //! 5.3.1: the answer "MAY include formats that are locally supported but not present in the
@@ -39,7 +39,7 @@ fn build(settings: SettingEngineBuilder) -> Result<RTCPeerConnection, Box<dyn st
 
 /// A peer with the setting at `offered_only`.
 fn peer(offered_only: bool) -> Result<RTCPeerConnection, Box<dyn std::error::Error>> {
-    build(SettingEngineBuilder::new().with_answer_offered_formats_only(offered_only))
+    build(SettingEngineBuilder::new().sdp(|s| s.with_answer_offered_formats_only(offered_only)))
 }
 
 /// The formats of a section's m= line.

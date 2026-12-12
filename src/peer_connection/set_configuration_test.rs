@@ -2,10 +2,10 @@
 
 use std::time::Instant;
 
+use crate::error::Result;
 use crate::peer_connection::RTCPeerConnectionBuilder;
 use crate::peer_connection::configuration::{RTCConfigurationBuilder, RTCIceTransportPolicy};
 use crate::peer_connection::transport::{CandidateConfig, CandidateHostConfig, RTCIceCandidate};
-use shared::error::Result;
 
 fn host_candidate(port: u16) -> Result<crate::peer_connection::transport::RTCIceCandidateInit> {
     let candidate = CandidateHostConfig {
@@ -69,7 +69,7 @@ fn a_policy_set_later_reaches_every_transports_agent() -> Result<()> {
     assert_eq!(ids.len(), 2);
     assert!(ids.contains(&second));
     let host = |port: u16| -> Result<ice::candidate::Candidate> {
-        CandidateHostConfig {
+        Ok(CandidateHostConfig {
             base_config: CandidateConfig {
                 network: "udp".to_owned(),
                 address: "10.0.0.1".to_owned(),
@@ -79,7 +79,7 @@ fn a_policy_set_later_reaches_every_transports_agent() -> Result<()> {
             },
             ..Default::default()
         }
-        .new_candidate_host()
+        .new_candidate_host()?)
     };
 
     pc.set_configuration(policy(RTCIceTransportPolicy::Relay))?;
@@ -170,7 +170,7 @@ fn a_refused_configuration_changes_nothing() -> Result<()> {
 /// InvalidAccessError cases, in set_configuration and in the constructor.
 #[test]
 fn ice_server_urls_are_validated_as_the_spec_says() -> Result<()> {
-    use shared::error::Error;
+    use crate::error::Error;
     let mut pc = RTCPeerConnectionBuilder::new().build(Instant::now())?;
     let empty = crate::peer_connection::transport::RTCIceServer::default();
     for (servers, expected) in [
@@ -223,11 +223,21 @@ fn ice_server_urls_are_validated_as_the_spec_says() -> Result<()> {
         (vec![server("stun:example.org:99999")], Error::ErrInvalidUrl),
     ] {
         let refused = pc.set_configuration(with_servers(servers.clone()));
-        assert_eq!(refused.as_ref().err(), Some(&expected), "{servers:?}");
+        assert_eq!(
+            refused.as_ref().err().map(std::mem::discriminant),
+            Some(std::mem::discriminant(&expected)),
+            "{servers:?}: got {:?}",
+            refused.as_ref().err()
+        );
         let built = RTCPeerConnectionBuilder::new()
             .with_configuration(with_servers(servers.clone()))
             .build(Instant::now());
-        assert_eq!(built.err(), Some(expected), "constructor, {servers:?}");
+        assert_eq!(
+            built.as_ref().err().map(std::mem::discriminant),
+            Some(std::mem::discriminant(&expected)),
+            "constructor, {servers:?}: got {:?}",
+            built.err()
+        );
     }
     pc.set_configuration(with_servers(vec![server("turn:example.org?transport=tcp")]))?;
     // Non-ASCII that is an OpaqueString is taken.
@@ -297,8 +307,8 @@ fn ice_servers_past_the_maximum_are_ignored_and_an_empty_list_clears_them() -> R
 /// InvalidModificationError; getConfiguration reports them.
 #[test]
 fn the_certificates_cannot_change_and_are_reported() -> Result<()> {
+    use crate::error::Error;
     use crate::peer_connection::certificate::RTCCertificate;
-    use shared::error::Error;
     let crypto = crypto::default_provider().expect("crypto provider");
     let generate = || {
         RTCCertificate::generate_certificate(
@@ -324,13 +334,15 @@ fn the_certificates_cannot_change_and_are_reported() -> Result<()> {
     let other = RTCConfigurationBuilder::new()
         .with_certificates(vec![generate()?])
         .build();
-    assert_eq!(
+    assert!(matches!(
         pc.set_configuration(other),
         Err(Error::ErrModifyingCertificates)
-    );
-    assert_eq!(
-        pc.set_configuration(RTCConfigurationBuilder::new().build()),
-        Err(Error::ErrModifyingCertificates),
+    ));
+    assert!(
+        matches!(
+            pc.set_configuration(RTCConfigurationBuilder::new().build()),
+            Err(Error::ErrModifyingCertificates)
+        ),
         "dropping the certificates is a change too"
     );
     Ok(())

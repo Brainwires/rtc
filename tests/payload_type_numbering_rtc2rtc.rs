@@ -10,7 +10,7 @@
 //! used to determine payload types for the outgoing RTP streams".
 //!
 //! The answerer here numbers every format its own way
-//! (`SettingEngineBuilder::with_own_payload_types_in_answers`), and the two numberings cross:
+//! (`SdpSettings::with_own_payload_types_in_answers`), and the two numberings cross:
 //! the offerer's VP8 number is the answerer's RTX number and the reverse, so an endpoint that
 //! kept one numbering for both directions would read media as retransmissions. Audio is Opus
 //! in RED (RFC 2198), video VP8 with RTX (RFC 4588) and FlexFEC-03.
@@ -170,8 +170,8 @@ impl Peer {
             .with_media_engine(media_engine)
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_own_payload_types_in_answers(own_payload_types_in_answers)
-                    .with_audio_redundancy(AudioRedundancy::Always)
+                    .sdp(|s| s.with_own_payload_types_in_answers(own_payload_types_in_answers))
+                    .media(|s| s.with_audio_redundancy(AudioRedundancy::Always))
                     .build(),
             )
             .with_interceptor_registry(registry)
@@ -179,14 +179,14 @@ impl Peer {
         let mut transceiver = |kind| {
             pc.add_transceiver_from_kind(
                 kind,
-                Some(RTCRtpTransceiverInit {
-                    direction: RTCRtpTransceiverDirection::Sendrecv,
-                    streams: vec![],
-                    send_encodings: vec![RTCRtpEncodingParameters {
-                        active: true,
-                        ..Default::default()
-                    }],
-                }),
+                Some(
+                    RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendrecv)
+                        .with_streams(vec![])
+                        .with_send_encodings(vec![RTCRtpEncodingParameters {
+                            active: true,
+                            ..Default::default()
+                        }]),
+                ),
             )
         };
         let audio = transceiver(RtpCodecKind::Audio)?;

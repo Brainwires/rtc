@@ -62,12 +62,12 @@
 //! count and repair the RED packets that arrived, and wire-ward of the NACK generator
 //! (10_600), which then does not ask for a packet RED recovered.
 
+use crate::error::Error;
 use crate::stream_info::StreamInfo;
 use crate::{Interceptor, Packet, TaggedPacket};
 use bytes::Bytes;
 use rtp::codec::red::{RedDecoder, RedEncoder, RedPacket, parse_red_fmtp};
 use sansio::Protocol;
-use shared::error::Error;
 use std::collections::{BTreeMap, VecDeque};
 use std::time::Instant;
 
@@ -127,6 +127,7 @@ impl RedundantEncoding {
 /// When a local audio stream whose section negotiated RED (RFC 2198) is sent in RED. Received
 /// RED is taken apart in every case.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum AudioRedundancy {
     /// In RED when the remote description lists the RED format ahead of the stream's primary
     /// encoding, the remote side's preference (RFC 3264 sections 5.1 and 6.1; libwebrtc's

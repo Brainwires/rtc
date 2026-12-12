@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod util_test;
 
-use shared::error::{Error, Result};
+use crate::error::{Error, Result};
 
 use crate::attribute::{Fmtp, RtpMap, TypedAttribute};
 use std::collections::HashMap;

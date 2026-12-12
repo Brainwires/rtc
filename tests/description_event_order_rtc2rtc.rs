@@ -76,7 +76,7 @@ impl Peer {
     fn new(addr: &str, role: RTCDtlsRole) -> Result<Self> {
         Self::with_settings(
             addr,
-            SettingEngineBuilder::new().with_answering_dtls_role(role),
+            SettingEngineBuilder::new().dtls(|s| s.with_answering_role(role)),
         )
     }
 
@@ -174,14 +174,14 @@ impl Peer {
 }
 
 fn sendrecv() -> Option<RTCRtpTransceiverInit> {
-    Some(RTCRtpTransceiverInit {
-        direction: RTCRtpTransceiverDirection::Sendrecv,
-        streams: vec![],
-        send_encodings: vec![RTCRtpEncodingParameters {
-            active: true,
-            ..Default::default()
-        }],
-    })
+    Some(
+        RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendrecv)
+            .with_streams(vec![])
+            .with_send_encodings(vec![RTCRtpEncodingParameters {
+                active: true,
+                ..Default::default()
+            }]),
+    )
 }
 
 /// Both peers for `duration` of virtual time.
@@ -293,10 +293,7 @@ fn channels_without_an_id_fail_after_the_signaling_state_change_and_before_the_t
     for id in 0..u16::MAX {
         a.pc.create_data_channel(
             "pinned",
-            Some(RTCDataChannelInit {
-                negotiated: Some(id),
-                ..Default::default()
-            }),
+            Some(RTCDataChannelInit::new().with_negotiated(id)),
         )?;
     }
     a.channel("late one", None)?;
@@ -348,8 +345,8 @@ fn the_channels_of_a_rejected_data_section_close_after_the_descriptions_own_even
     let mut a = Peer::with_settings(
         "127.0.0.1:53020",
         SettingEngineBuilder::new()
-            .with_answering_dtls_role(RTCDtlsRole::Client)
-            .with_data_channel_send_before_ack(false),
+            .dtls(|s| s.with_answering_role(RTCDtlsRole::Client))
+            .sctp(|s| s.with_data_channel_send_before_ack(false)),
     )?;
     let mut b = Peer::new("127.0.0.1:53021", RTCDtlsRole::Server)?;
     a.pc.add_transceiver_from_kind(RtpCodecKind::Audio, sendrecv())?;

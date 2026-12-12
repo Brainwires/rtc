@@ -8,6 +8,7 @@ use crate::content::*;
 use crate::crypto::*;
 use crate::curve::named_curve::*;
 use crate::curve::*;
+use crate::error::Error;
 use crate::extension::extension_supported_point_formats::*;
 use crate::extension::extension_use_extended_master_secret::*;
 use crate::extension::extension_use_srtp::*;
@@ -22,7 +23,6 @@ use crate::prf::*;
 use crate::record_layer::record_layer_header::*;
 use crate::record_layer::*;
 use crate::signature_hash_algorithm::*;
-use shared::error::Error;
 
 use crate::extension::renegotiation_info::ExtensionRenegotiationInfo;
 
@@ -481,7 +481,7 @@ impl Flight for Flight4 {
                     alert_level: AlertLevel::Fatal,
                     alert_description: AlertDescription::InternalError,
                 }),
-                Some(Error::Other(err.to_string())),
+                Some(Error::CertificateVerification(err.to_string())),
             ));
         }
 
@@ -938,9 +938,11 @@ fn missing_client_certificate_alert(cfg: &HandshakeConfig) -> AlertDescription {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shared::error::Result;
+    use crate::error::Result;
 
     struct MockCipherSuite {}
+
+    impl crate::cipher_suite::sealed::Sealed for MockCipherSuite {}
 
     impl CipherSuite for MockCipherSuite {
         fn to_string(&self) -> String {
@@ -1142,7 +1144,7 @@ mod tests {
             move |_certificates: &[Vec<u8>],
                   _chains: &[rustls::pki_types::CertificateDer<'static>]| {
                 counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                peer_check.clone().map_err(Error::Other)
+                peer_check.clone().map_err(Error::PeerCertificateRejected)
             },
         );
         cfg.verify_peer_certificate = Some(check);
@@ -1192,15 +1194,17 @@ mod tests {
         let cache = client_flight_cache(&certificate, ECDSA_SHA256, false);
         let (cfg, calls) = config_counting_peer_checks(
             ECDSA_SHA256,
-            Err(Error::Other("fingerprint mismatch".to_owned())),
+            Err(Error::PeerCertificateRejected(
+                "fingerprint mismatch".to_owned(),
+            )),
         );
         let mut state = State::new(provider, false);
 
         let res = Flight4 {}.parse(&mut state, &cache, &cfg);
         match res {
-            Err((Some(alert), Some(Error::Other(message)))) => {
+            Err((Some(alert), Some(Error::PeerCertificateRejected(message)))) => {
                 assert_eq!(alert.alert_level, AlertLevel::Fatal);
-                assert_eq!(message, "fingerprint mismatch");
+                assert!(message.contains("fingerprint mismatch"), "{message}");
             }
             Err((alert, err)) => panic!("unexpected result: {alert:?} {err:?}"),
             Ok(next) => panic!("unexpected flight {next}"),

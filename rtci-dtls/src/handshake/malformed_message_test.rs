@@ -43,7 +43,7 @@ enum Expect {
 fn is_truncated(err: &Error) -> bool {
     match err {
         Error::ErrBufferTooSmall => true,
-        Error::Io(io) => io.0.kind() == std::io::ErrorKind::UnexpectedEof,
+        Error::Io(io) => io.kind() == std::io::ErrorKind::UnexpectedEof,
         _ => false,
     }
 }
@@ -55,13 +55,21 @@ fn check(name: &str, typ: u8, body: &[u8], expect: Expect) {
         (Expect::Ok, Ok(h)) => assert_eq!(h.handshake_header.handshake_type, typ.into(), "{name}"),
         (Expect::Truncated, Err(err)) => assert!(is_truncated(err), "{name}: {err:?}"),
         (Expect::BadLength, Err(err)) => {
-            assert_eq!(err, &Error::ErrInvalidPacketLength, "{name}")
+            assert!(matches!(err, Error::ErrInvalidPacketLength), "{name}")
         }
         (Expect::Malformed, Err(err)) => assert!(
-            is_truncated(err) || *err == Error::ErrInvalidPacketLength,
+            is_truncated(err) || matches!(err, Error::ErrInvalidPacketLength),
             "{name}: {err:?}"
         ),
-        (Expect::Is(expected), Err(err)) => assert_eq!(err, &expected(), "{name}"),
+        (Expect::Is(expected), Err(err)) => {
+            let expected = expected();
+            assert_eq!(
+                std::mem::discriminant(err),
+                std::mem::discriminant(&expected),
+                "{name}: got {err:?}, expected {expected:?}"
+            );
+            assert_eq!(err.to_string(), expected.to_string(), "{name}");
+        }
         (expect, result) => panic!("{name}: expected {expect:?}, got {result:?}"),
     }
 }
@@ -559,9 +567,11 @@ fn a_malformed_handshake_header_is_refused_by_the_parser() {
     assert!(Handshake::unmarshal(&mut header.as_slice()).is_ok());
     for typ in [0, 99] {
         let message = framed(typ, &[]);
-        assert_eq!(
-            Handshake::unmarshal(&mut message.as_slice()),
-            Err(Error::ErrNotImplemented),
+        assert!(
+            matches!(
+                Handshake::unmarshal(&mut message.as_slice()),
+                Err(Error::ErrNotImplemented)
+            ),
             "type {typ}"
         );
     }

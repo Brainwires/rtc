@@ -5,6 +5,7 @@
 //! is synchronous. Negotiation-needed is an [`RTCPeerConnectionEvent`] to poll rather than a
 //! callback.
 
+use crate::error::{Error, Result};
 use crate::media_stream::MediaStreamTrack;
 use crate::peer_connection::RTCPeerConnection;
 use crate::peer_connection::configuration::media_engine::{
@@ -18,7 +19,6 @@ use crate::rtp_transceiver::rtp_sender::{
     RtpCodecKind,
 };
 use sansio::Protocol;
-use shared::error::{Error, Result};
 use std::time::Instant;
 
 fn codec(mime_type: &str, clock_rate: u32, channels: u16, fmtp: &str) -> RTCRtpCodec {
@@ -88,13 +88,13 @@ fn test_rtp_transceiver_set_codec_preferences() -> Result<()> {
     let fail_test_cases = vec![vec![opus()], vec![vp8(96), opus()]];
 
     for test_case in fail_test_cases {
-        assert_eq!(
+        assert!(matches!(
             pc.rtp_transceiver(id)
                 .expect("transceiver")
                 .set_codec_preferences(test_case)
                 .unwrap_err(),
             Error::InvalidModificationError
-        );
+        ));
     }
 
     let success_test_cases = vec![

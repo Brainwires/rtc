@@ -408,21 +408,24 @@ fn test_short_term_success_carries_the_requests_integrity_algorithm() {
 fn test_stream_message_len_frames_stun_over_tcp() {
     let m = request(vec![Box::new(FINGERPRINT)]).raw;
     let max = DEFAULT_MAX_STREAM_MESSAGE;
-    assert_eq!(stream_message_len(&m[..19], max), Ok(None));
-    assert_eq!(stream_message_len(&m[..20], max), Ok(Some(m.len())));
+    assert_eq!(stream_message_len(&m[..19], max).unwrap(), None);
+    assert_eq!(stream_message_len(&m[..20], max).unwrap(), Some(m.len()));
     let two = [&m[..], &m[..]].concat();
-    assert_eq!(stream_message_len(&two, max), Ok(Some(m.len())));
-    assert_eq!(
+    assert_eq!(stream_message_len(&two, max).unwrap(), Some(m.len()));
+    assert!(matches!(
         stream_message_len(&m, m.len() - 1),
-        Err(StreamError::TooLong)
-    );
-    assert_eq!(
+        Err(crate::Error::TooLong)
+    ));
+    assert!(matches!(
         stream_message_len(b"GET / HTTP/1.1\r\nHost: x", max),
-        Err(StreamError::NotStun)
-    );
+        Err(crate::Error::NotStun)
+    ));
     let mut odd = m.clone();
     odd[3] |= 1;
-    assert_eq!(stream_message_len(&odd, max), Err(StreamError::NotStun));
+    assert!(matches!(
+        stream_message_len(&odd, max),
+        Err(crate::Error::NotStun)
+    ));
 }
 
 #[test]

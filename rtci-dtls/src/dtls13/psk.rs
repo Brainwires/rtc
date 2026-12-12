@@ -7,9 +7,9 @@ use super::key_schedule::{DTLS13_LABEL_PREFIX, KeySchedule, Transcript};
 use super::messages::CLIENT_HELLO;
 use super::suite::Suite13;
 use crate::cipher_suite::{CipherSuiteHash, CipherSuiteId};
+use crate::error::{Error, Result};
 use crate::session::{Dtls12Session, ExternalPsk, MAX_TICKET_LIFETIME, Tls13Session};
 use crypto::{AeadAlgorithm, HashAlgorithm, RTCCrypto, RTCCryptoProvider, SecretVec};
-use shared::error::{Error, Result};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -51,7 +51,7 @@ fn new_ticket_key(provider: &dyn RTCCryptoProvider) -> Result<SecretVec> {
 }
 
 fn crypto_error(error: crypto::CryptoError) -> Error {
-    Error::Crypto(error.to_string())
+    Error::Crypto(error)
 }
 
 pub(crate) fn hash_of(hash: CipherSuiteHash) -> HashAlgorithm {

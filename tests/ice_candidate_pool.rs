@@ -130,7 +130,7 @@ impl World {
         Self::with_early_gathering(configuration, delay, with_b, false)
     }
 
-    /// `early`: `SettingEngineBuilder::with_gathering_before_local_description` for A.
+    /// `early`: `IceSettings::with_gathering_before_local_description` for A.
     fn with_early_gathering(
         configuration: RTCConfiguration,
         delay: Duration,
@@ -143,8 +143,10 @@ impl World {
             .with_configuration(configuration)
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_tcp_candidate_gathering(false)
-                    .with_gathering_before_local_description(early)
+                    .ice(|s| {
+                        s.with_tcp_candidate_gathering(false)
+                            .with_gathering_before_local_description(early)
+                    })
                     .build(),
             )
             .build(now)?;
@@ -153,7 +155,7 @@ impl World {
                 RTCPeerConnectionBuilder::new()
                     .with_setting_engine(
                         SettingEngineBuilder::new()
-                            .with_tcp_candidate_gathering(false)
+                            .ice(|s| s.with_tcp_candidate_gathering(false))
                             .build(),
                     )
                     .build(now)?,

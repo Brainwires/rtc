@@ -1,17 +1,19 @@
 use super::flight2::*;
 use super::*;
+use crate::cipher_suite::{CipherSuiteId, cipher_suite_for_id};
 use crate::compression_methods::CompressionMethodId;
 use crate::config::*;
 use crate::conn::*;
 use crate::crypto::certificates_signed_within;
+use crate::error::Error;
+use crate::extension::extension_use_srtp::SrtpProtectionProfile;
 use crate::extension::*;
 use crate::handshake::handshake_message_client_hello::HandshakeMessageClientHello;
 use crate::handshake::*;
+use crate::select_srtp_profile;
 use crate::signature_hash_algorithm::{
     default_remote_signature_schemes, select_common_signature_scheme,
 };
-use crate::*;
-use shared::error::Error;
 
 use log::debug;
 use std::fmt;
@@ -102,7 +104,7 @@ impl Flight for Flight0 {
         let cookie = &mut state.v12_hs_mut().cookie;
         *cookie = vec![0; COOKIE_LENGTH];
         if let Err(error) = cfg.provider().random().fill(cookie.as_mut_slice()) {
-            return Err((None, Some(Error::Crypto(error.to_string()))));
+            return Err((None, Some(Error::Crypto(error))));
         }
 
         state.local_epoch = 0;

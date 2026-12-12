@@ -50,7 +50,7 @@ impl Peer {
             .with_configuration(RTCConfigurationBuilder::new().build())
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_answering_dtls_role(role)
+                    .dtls(|s| s.with_answering_role(role))
                     .build(),
             )
             .build(Instant::now())?;
@@ -140,11 +140,9 @@ const CLOSE_NOTICE: Duration = Duration::from_millis(500);
 async fn close_is_noticed_by_the_remote(closer_is_dtls_server: bool) -> Result<()> {
     let mut offer = Peer::new(RTCDtlsRole::Server).await?;
     let mut answer = Peer::new(RTCDtlsRole::Client).await?;
-    let init = RTCDataChannelInit {
-        ordered: true,
-        negotiated: Some(NEGOTIATED_ID),
-        ..Default::default()
-    };
+    let init = RTCDataChannelInit::new()
+        .with_ordered(true)
+        .with_negotiated(NEGOTIATED_ID);
     let offer_dc = offer
         .pc
         .create_data_channel("close", Some(init.clone()))?

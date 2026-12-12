@@ -194,6 +194,8 @@ impl MarshalSize for StatisticsSummaryReportBlock {
 }
 
 impl Marshal for StatisticsSummaryReportBlock {
+    type Error = crate::Error;
+
     /// marshal_to encodes the StatisticsSummaryReportBlock in binary
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         if buf.remaining_mut() < self.marshal_size() {
@@ -227,6 +229,8 @@ impl Marshal for StatisticsSummaryReportBlock {
 }
 
 impl Unmarshal for StatisticsSummaryReportBlock {
+    type Error = crate::Error;
+
     /// Unmarshal decodes the StatisticsSummaryReportBlock from binary
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where

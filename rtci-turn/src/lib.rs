@@ -75,6 +75,8 @@
 pub use crypto;
 
 pub mod client;
+/// Typed errors returned by TURN client, server, framing, and REST credential operations.
+pub mod error;
 /// Entry points for stateful fuzz targets. Gated behind `cfg(fuzzing)`; not part of the
 /// supported API.
 #[cfg(all(fuzzing, any(feature = "crypto-ring", feature = "crypto-aws-lc-rs")))]
@@ -84,3 +86,5 @@ pub mod proto;
 pub mod rest;
 #[cfg(feature = "server")]
 pub mod server;
+
+pub use error::{Error, Result};

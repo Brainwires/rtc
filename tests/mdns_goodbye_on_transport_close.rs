@@ -83,7 +83,7 @@ fn the_names_of_a_transport_an_answer_closes_say_goodbye() -> Result<()> {
         .with_media_engine(engine()?)
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_multicast_dns_mode(MulticastDnsMode::QueryAndGather)
+                .mdns(|s| s.with_mode(MulticastDnsMode::QueryAndGather))
                 .build(),
         )
         .build(start)?;

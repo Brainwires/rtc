@@ -30,7 +30,6 @@ use rtci::peer_connection::transport::{
     CandidateConfig, CandidateHostConfig, RTCIceCandidate, RTCIceCandidateInit,
 };
 use rtci::sansio::Protocol;
-use rtci::shared::error::{Error, Result};
 use rtci::shared::{EcnCodepoint, TaggedBytesMut, TransportContext, TransportProtocol};
 use socket2::SockRef;
 use std::cmp::Reverse;
@@ -41,6 +40,33 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
+
+/// Errors returned by [`ShardHandle`] and [`ShardPool`] operations.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum ShardError {
+    /// The shard reactor thread has stopped.
+    #[error("shard stopped")]
+    Stopped,
+    /// Referenced shared socket ID does not exist on this shard.
+    #[error("unknown shared socket id")]
+    UnknownSharedSocket,
+    /// Referenced peer has already been removed from this shard.
+    #[error("peer removed")]
+    PeerRemoved,
+    /// Underlying `rtci` peer connection error.
+    #[error(transparent)]
+    Rtc(#[from] rtci::Error),
+    /// Underlying operating system I/O error.
+    #[error(transparent)]
+    Io(#[from] io::Error),
+}
+
+/// Convenience result alias for [`ShardError`].
+pub type ShardResult<T> = std::result::Result<T, ShardError>;
+
+type Error = ShardError;
+type Result<T> = ShardResult<T>;
 
 const WAKER_TOKEN: Token = Token(usize::MAX);
 const MAX_WAITING_SENDS: usize = 64;
@@ -292,11 +318,9 @@ impl ShardHandle {
                 enable_gso,
                 reply: reply_tx,
             })
-            .map_err(|_| Error::Other("shard stopped".into()))?;
+            .map_err(|_| ShardError::Stopped)?;
         let _ = self.waker.wake();
-        reply_rx
-            .recv()
-            .map_err(|_| Error::Other("shard stopped".into()))?
+        reply_rx.recv().map_err(|_| ShardError::Stopped)?
     }
 
     /// Binds a shared UDP socket on `local` (with `SO_REUSEADDR` and optional `SO_REUSEPORT` on
@@ -343,7 +367,7 @@ impl ShardHandle {
                 handler,
                 reply: reply_tx,
             })
-            .map_err(|_| Error::Other("shard stopped".into()))?;
+            .map_err(|_| ShardError::Stopped)?;
         let _ = self.waker.wake();
         Ok(reply_rx)
     }
@@ -365,9 +389,7 @@ impl ShardHandle {
     ) -> Result<ShardPeerId> {
         let reply_rx =
             self.start_add_peer_on_shared_socket(shared, ufrag, pc, config, gather, handler)?;
-        reply_rx
-            .recv()
-            .map_err(|_| Error::Other("shard stopped".into()))?
+        reply_rx.recv().map_err(|_| ShardError::Stopped)?
     }
 
     /// Registers an ICE local `ufrag` on `shared` to route incoming STUN Binding Requests (and
@@ -425,7 +447,7 @@ impl ShardHandle {
                 handler,
                 reply: reply_tx,
             })
-            .map_err(|_| Error::Other("shard stopped".into()))?;
+            .map_err(|_| ShardError::Stopped)?;
         let _ = self.waker.wake();
         Ok(reply_rx)
     }
@@ -447,9 +469,7 @@ impl ShardHandle {
         handler: Box<dyn ShardHandler>,
     ) -> Result<ShardPeerId> {
         let reply_rx = self.start_add_peer(pc, config, prebound, gather, handler)?;
-        reply_rx
-            .recv()
-            .map_err(|_| Error::Other("shard stopped".into()))?
+        reply_rx.recv().map_err(|_| ShardError::Stopped)?
     }
 
     /// Runs `f` synchronously on the shard thread with full [`ShardContext`] access, flushes any
@@ -1005,7 +1025,7 @@ impl ShardInner {
         let shared_id = match &shared {
             Some((sid, _)) => {
                 if sid.0 >= self.shared_sockets.len() {
-                    return Err(Error::Other("unknown shared socket id".into()));
+                    return Err(ShardError::UnknownSharedSocket);
                 }
                 Some(*sid)
             }
@@ -1094,7 +1114,7 @@ impl ShardInner {
         mid: String,
     ) -> Result<()> {
         let Some(slot) = self.peers.get_mut(peer_id.0).and_then(|s| s.as_mut()) else {
-            return Err(Error::Other("peer removed".into()));
+            return Err(ShardError::PeerRemoved);
         };
         let enable_gro = slot.config.enable_gro;
         let enable_gso = slot.config.enable_gso;
@@ -1190,7 +1210,7 @@ impl ShardInner {
             .and_then(|slot| slot.shared_socket)
         {
             let Some(local) = self.shared_sockets.get(sid.0).map(|s| s.sock.local) else {
-                return Err(Error::Other("unknown shared socket id".into()));
+                return Err(ShardError::UnknownSharedSocket);
             };
             let cand = host_candidate(local, mid, index)?;
             if let Some(slot) = self.peers.get_mut(id.0).and_then(|s| s.as_mut()) {
@@ -2243,7 +2263,8 @@ fn host_candidate(local: SocketAddr, mid: &str, index: Option<u16>) -> Result<RT
         },
         ..Default::default()
     }
-    .new_candidate_host()?;
+    .new_candidate_host()
+    .map_err(rtci::Error::from)?;
     let mut init = RTCIceCandidate::from(&candidate).to_json()?;
     init.sdp_mid = Some(mid.to_owned());
     init.sdp_mline_index = index;
@@ -2265,5 +2286,5 @@ fn refused_for_size(e: &io::Error) -> bool {
 }
 
 fn io_error(e: io::Error) -> Error {
-    Error::Other(e.to_string())
+    ShardError::Io(e)
 }

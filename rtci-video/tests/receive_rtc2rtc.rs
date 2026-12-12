@@ -57,7 +57,7 @@ use rtci::rtp_transceiver::rtp_sender::{
 use rtci::rtp_transceiver::{RTCRtpReceiverId, RTCRtpSenderId};
 use rtci::sansio::Protocol;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
-use rtci_video::decoder::{DecodeError, ReferenceCheckingDecoder, VideoDecoder};
+use rtci_video::decoder::{ReferenceCheckingDecoder, VideoDecoder};
 use rtci_video::engine::VideoReceiver;
 use rtci_video::keyframe::KeyFrameReason;
 use rtci_video::stats::ReceiveStats;
@@ -208,7 +208,7 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for Tap {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = rtci::shared::error::Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
     fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), Self::Error> {
@@ -1110,9 +1110,7 @@ impl Call {
                     decode_time: Duration::from_millis(2),
                     request_key_frame: false,
                 },
-                Ok(None) | Err(DecodeError::NeedKeyFrame) | Err(DecodeError::Corrupt(_)) => {
-                    DecodeOutcome::Failed
-                }
+                Ok(None) | Err(_) => DecodeOutcome::Failed,
             };
             v.on_decoded(&mut r.pc, now, ssrc, request.token, outcome);
             if matches!(outcome, DecodeOutcome::Decoded { .. }) {

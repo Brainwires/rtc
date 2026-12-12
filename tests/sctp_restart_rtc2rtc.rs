@@ -44,7 +44,7 @@ fn a_peer_that_restarts_the_association_closes_the_old_channels_with_an_error() 
             A,
             offerer_engine(),
             B,
-            SettingEngineBuilder::new().with_answering_dtls_role(answerer_role),
+            SettingEngineBuilder::new().dtls(|s| s.with_answering_role(answerer_role)),
         )?;
         let first = pair.open_channel("first")?;
         let first_remote = pair.answerer.opened()[0];
@@ -133,7 +133,7 @@ fn a_channel_closed_by_a_restart_keeps_only_its_unsent_bytes_buffered() -> Resul
         A,
         offerer_engine(),
         B,
-        SettingEngineBuilder::new().with_answering_dtls_role(RTCDtlsRole::Client),
+        SettingEngineBuilder::new().dtls(|s| s.with_answering_role(RTCDtlsRole::Client)),
     )?;
     let first = pair.open_channel("first")?;
     let first_remote = pair.answerer.opened()[0];

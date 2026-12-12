@@ -9,7 +9,7 @@ use crate::extmap::ExtMap;
 
 const HEAD: &str = "v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\ns=-\r\nt=0 0\r\n";
 
-fn parse(sdp: &str) -> shared::error::Result<SessionDescription> {
+fn parse(sdp: &str) -> crate::error::Result<SessionDescription> {
     SessionDescription::unmarshal(&mut Cursor::new(sdp.as_bytes()))
 }
 

@@ -4,6 +4,7 @@
 //! payload the RTP layer does not parse.
 
 use anyhow::Result;
+use rtci::Error;
 use rtci::interceptor::Registry;
 use rtci::peer_connection::RTCPeerConnectionBuilder;
 use rtci::peer_connection::configuration::interceptor_registry::register_default_interceptors;
@@ -12,7 +13,6 @@ use rtci::rtp_transceiver::rtp_sender::{
     RTCRtpCodec, RTCRtpCodingParameters, RTCRtpEncodingParameters, RtpCodecKind,
 };
 use rtci::rtp_transceiver::{RTCRtpSenderId, RTCRtpTransceiverDirection, RTCRtpTransceiverInit};
-use rtci::shared::error::Error;
 use std::time::Instant;
 
 fn peer() -> Result<rtci::peer_connection::RTCPeerConnection> {
@@ -45,14 +45,14 @@ fn add(
     pc: &mut rtci::peer_connection::RTCPeerConnection,
     kind: RtpCodecKind,
     encodings: Vec<RTCRtpEncodingParameters>,
-) -> rtci::shared::error::Result<RTCRtpSenderId> {
+) -> rtci::Result<RTCRtpSenderId> {
     pc.add_transceiver_from_kind(
         kind,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendonly,
-            streams: vec![],
-            send_encodings: encodings,
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                .with_streams(vec![])
+                .with_send_encodings(encodings),
+        ),
     )
     .map(RTCRtpSenderId::from)
 }
@@ -202,7 +202,7 @@ fn set_mode(
     pc: &mut rtci::peer_connection::RTCPeerConnection,
     sender: RTCRtpSenderId,
     modes: &[Option<&str>],
-) -> rtci::shared::error::Result<()> {
+) -> rtci::Result<()> {
     let mut handle = pc.rtp_sender(sender).expect("sender");
     let mut parameters = handle.get_parameters().clone();
     for (encoding, mode) in parameters.encodings.iter_mut().zip(modes) {

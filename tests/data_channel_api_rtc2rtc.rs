@@ -8,17 +8,17 @@ mod dc_common;
 use anyhow::Result;
 use bytes::BytesMut;
 use dc_common::Pair;
+use rtci::Error;
 use rtci::data_channel::{RTCDataChannelInit, RTCDataChannelState};
 use rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder;
 use rtci::peer_connection::event::RTCDataChannelEvent;
 use rtci::peer_connection::rtc_error::RTCErrorDetailType;
 use rtci::peer_connection::transport::{RTCDtlsRole, RTCSctpTransportState};
-use rtci::shared::error::Error;
 use rtci::statistics::StatsSelector;
 use std::time::Duration;
 
 fn engine(role: RTCDtlsRole) -> SettingEngineBuilder {
-    SettingEngineBuilder::new().with_answering_dtls_role(role)
+    SettingEngineBuilder::new().dtls(|s| s.with_answering_role(role))
 }
 
 /// An in-band channel created once the association is up is dialed at once. When it waits
@@ -31,9 +31,10 @@ fn engine(role: RTCDtlsRole) -> SettingEngineBuilder {
 fn a_channel_dialed_on_a_live_association_fails_when_its_ack_never_comes() -> Result<()> {
     let mut pair = Pair::with_setting_engines(
         "127.0.0.1:52010",
-        engine(RTCDtlsRole::Client)
-            .with_dcep_handshake_timeout(Some(Duration::from_secs(5)))
-            .with_data_channel_send_before_ack(false),
+        engine(RTCDtlsRole::Client).sctp(|s| {
+            s.with_dcep_handshake_timeout(Some(Duration::from_secs(5)))
+                .with_data_channel_send_before_ack(false)
+        }),
         "127.0.0.1:52011",
         engine(RTCDtlsRole::Server),
     )?;
@@ -191,7 +192,7 @@ fn send_refuses_data_above_the_max_buffer_size() -> Result<()> {
 
     let mut pair = Pair::with_setting_engines(
         "127.0.0.1:52020",
-        engine(RTCDtlsRole::Client).with_data_channel_max_buffer_size(Some(1 << 18)),
+        engine(RTCDtlsRole::Client).sctp(|s| s.with_data_channel_max_buffer_size(Some(1 << 18))),
         "127.0.0.1:52021",
         engine(RTCDtlsRole::Server),
     )?;
@@ -215,7 +216,7 @@ fn a_negotiated_id_at_or_above_max_channels_is_refused() -> Result<()> {
         "127.0.0.1:52030",
         engine(RTCDtlsRole::Client),
         "127.0.0.1:52031",
-        engine(RTCDtlsRole::Server).with_sctp_max_streams(16),
+        engine(RTCDtlsRole::Server).sctp(|s| s.with_max_streams(16)),
     )?;
     pair.offerer.pc.create_data_channel("first", None)?;
     pair.negotiate()?;
@@ -224,26 +225,19 @@ fn a_negotiated_id_at_or_above_max_channels_is_refused() -> Result<()> {
     assert_eq!(sctp.state(), RTCSctpTransportState::Connected);
     assert_eq!(sctp.max_channels(), Some(16), "the smaller stream count");
     for id in [16, 20] {
-        let refused = pair.offerer.pc.create_data_channel(
-            "above",
-            Some(RTCDataChannelInit {
-                negotiated: Some(id),
-                ..Default::default()
-            }),
-        );
+        let refused = pair
+            .offerer
+            .pc
+            .create_data_channel("above", Some(RTCDataChannelInit::new().with_negotiated(id)));
         assert!(
             matches!(refused, Err(Error::ErrDataChannelIdAboveMaxChannels)),
             "id {id}: {:?}",
             refused.err()
         );
     }
-    pair.offerer.pc.create_data_channel(
-        "below",
-        Some(RTCDataChannelInit {
-            negotiated: Some(15),
-            ..Default::default()
-        }),
-    )?;
+    pair.offerer
+        .pc
+        .create_data_channel("below", Some(RTCDataChannelInit::new().with_negotiated(15)))?;
     Ok(())
 }
 
@@ -371,7 +365,7 @@ fn max_message_size_follows_the_remote_attribute() -> Result<()> {
             engine(RTCDtlsRole::Client),
             &format!("127.0.0.1:{}", port + 1),
             engine(RTCDtlsRole::Server)
-                .with_sctp_max_message_size(SctpMaxMessageSize::Bounded(262_144)),
+                .sctp(|s| s.with_max_message_size(SctpMaxMessageSize::Bounded(262_144))),
         )?;
         pair.offerer.pc.create_data_channel("m", None)?;
         pair.exchange_with(false, munge, |a| a.to_owned())?;
@@ -529,13 +523,9 @@ fn a_new_codepoint_restarts_the_associations_congestion_control() -> Result<()> 
         transport: Default::default(),
         message: BytesMut::from(&[23u8, 0xfe, 0xfd][..]),
     });
-    pair.offerer.pc.create_data_channel(
-        "high",
-        Some(RTCDataChannelInit {
-            priority: 1024,
-            ..Default::default()
-        }),
-    )?;
+    pair.offerer
+        .pc
+        .create_data_channel("high", Some(RTCDataChannelInit::new().with_priority(1024)))?;
     let now = pair.now + Duration::from_millis(1);
     pair.now = now;
     pair.offerer.pc.handle_timeout(now)?;
@@ -587,13 +577,7 @@ fn a_data_channels_priority_defaults_to_low_and_reaches_the_peer() -> Result<()>
     let medium = pair
         .offerer
         .pc
-        .create_data_channel(
-            "medium",
-            Some(RTCDataChannelInit {
-                priority: 512,
-                ..Default::default()
-            }),
-        )?
+        .create_data_channel("medium", Some(RTCDataChannelInit::new().with_priority(512)))?
         .id();
     assert!(pair.run_until(|p| p.answerer.opened().len() > before)?);
     assert_eq!(
@@ -736,13 +720,14 @@ fn a_closed_channel_keeps_its_final_buffered_amount() -> Result<()> {
 fn an_sctp_failure_while_sending_fails_the_channel_with_sctp_failure() -> Result<()> {
     let mut pair = Pair::with_setting_engines(
         "127.0.0.1:52040",
-        engine(RTCDtlsRole::Client)
-            .with_sctp_rto(
+        engine(RTCDtlsRole::Client).sctp(|s| {
+            s.with_rto(
                 Duration::from_millis(100),
                 Duration::from_millis(100),
                 Duration::from_millis(200),
             )
-            .with_sctp_max_retransmissions(2),
+            .with_max_retransmissions(2)
+        }),
         "127.0.0.1:52041",
         engine(RTCDtlsRole::Server),
     )?;

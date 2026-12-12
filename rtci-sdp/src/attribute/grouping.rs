@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use shared::error::Result;
+use crate::error::Result;
 
 use super::{TypedAttribute, string_attribute};
 use crate::description::session::SEMANTIC_TOKEN_BUNDLE;
@@ -33,6 +33,8 @@ impl Group {
         self.mids.iter().any(|m| m == mid)
     }
 }
+
+impl crate::attribute::sealed::Sealed for Group {}
 
 impl TypedAttribute for Group {
     const NAME: &'static str = "group";
@@ -88,6 +90,8 @@ pub struct Msid {
     pub appdata: Option<String>,
 }
 
+impl crate::attribute::sealed::Sealed for Msid {}
+
 impl TypedAttribute for Msid {
     const NAME: &'static str = "msid";
 
@@ -130,6 +134,8 @@ pub struct MsidSemantic {
     pub ids: Vec<String>,
 }
 
+impl crate::attribute::sealed::Sealed for MsidSemantic {}
+
 impl TypedAttribute for MsidSemantic {
     const NAME: &'static str = "msid-semantic";
 
@@ -163,6 +169,7 @@ impl fmt::Display for MsidSemantic {
 /// (multiple description), or another token ("dependency types MUST be defined in a
 /// Standards-Track document").
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DependencyType {
     /// `lay`: Media Partitions of a layered Media Bitstream.
     Lay,
@@ -210,6 +217,8 @@ impl Depend {
         self.dependencies.iter().find(|d| d.fmt == fmt)
     }
 }
+
+impl crate::attribute::sealed::Sealed for Depend {}
 
 impl TypedAttribute for Depend {
     const NAME: &'static str = "depend";

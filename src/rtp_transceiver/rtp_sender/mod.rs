@@ -88,7 +88,7 @@
 //! # use rtci::peer_connection::RTCPeerConnectionBuilder;
 //! # use rtci::rtp_transceiver::RTCRtpSenderId;
 //! # use rtp::packet::Packet;
-//! # use shared::error::Error;
+//! # use rtci::Error;
 //! # fn example(
 //! #     sender_id: RTCRtpSenderId,
 //! #     mut rtp_packet: Packet
@@ -122,10 +122,7 @@
 //! let mut peer_connection = RTCPeerConnectionBuilder::new().build(Instant::now())?;
 //!
 //! // Configure simulcast with three layers
-//! let mut init = RTCRtpTransceiverInit {
-//!     direction: RTCRtpTransceiverDirection::Sendrecv,
-//!     ..Default::default()
-//! };
+//! let mut init = RTCRtpTransceiverInit::sendrecv();
 //!
 //! // High quality layer
 //! init.send_encodings.push(RTCRtpEncodingParameters {
@@ -188,6 +185,7 @@ pub(crate) mod rtp_receiver_parameters;
 pub(crate) mod rtp_send_parameters;
 pub(crate) mod set_parameter_options;
 
+use crate::error::{Error, Result};
 use crate::media_stream::MediaStreamId;
 use crate::media_stream::track::MediaStreamTrack;
 use crate::peer_connection::RTCPeerConnection;
@@ -197,7 +195,6 @@ use crate::rtp_transceiver::RTCRtpSenderId;
 use crate::rtp_transceiver::rtp_sender::rtp_codec::encoding_send_codec;
 use log::trace;
 use sansio::Protocol;
-use shared::error::{Error, Result};
 use std::time::Instant;
 
 pub(crate) use rtcp_parameters::negotiates_ccfb;
@@ -1147,8 +1144,13 @@ impl RTCRtpSender<'_> {
         let pass_unnegotiated_extensions = self
             .peer_connection
             .setting_engine
+            .media
             .unnegotiated_header_extensions;
-        let ssrc_per_clock_rate = self.peer_connection.setting_engine.ssrc_per_clock_rate;
+        let ssrc_per_clock_rate = self
+            .peer_connection
+            .setting_engine
+            .media
+            .ssrc_per_clock_rate;
         let sender = self.peer_connection.rtp_transceivers[self.id.0]
             .sender_mut()
             .as_mut()
@@ -1500,7 +1502,7 @@ impl RTCRtpSender<'_> {
 
         // RFC 8285 section 4.1.2: an element in a stream has a negotiated id. One that has
         // not is taken out (upstream's 1f1b0874 refuses the packet instead), or passed through
-        // with `SettingEngineBuilder::with_unnegotiated_header_extensions`.
+        // with `MediaSettings::with_unnegotiated_header_extensions`.
         if !packet.header.extensions.is_empty() {
             let unnegotiated: Vec<u8> = packet
                 .header
@@ -1664,6 +1666,7 @@ impl RTCRtpSender<'_> {
         if !self
             .peer_connection
             .setting_engine
+            .media
             .unnegotiated_rtcp_feedback
             && !codecs.is_empty()
             && let Some((typ, parameter)) =

@@ -4,11 +4,11 @@
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
+use rtci::Result;
 use rtci::peer_connection::RTCPeerConnection;
 use rtci::rtp;
 use rtci::rtp::extension::audio_level_extension::AudioLevelExtension;
 use rtci::rtp_transceiver::RTCRtpSenderId;
-use rtci::shared::error::Result;
 use rtci::shared::marshal::Marshal as _;
 
 use crate::jitter::AudioJitterBuffer;

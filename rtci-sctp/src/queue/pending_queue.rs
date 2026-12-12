@@ -2,8 +2,8 @@ use crate::chunk::chunk_payload_data::{
     ChunkPayloadData, MessageId, MessageReliability, PayloadProtocolIdentifier,
 };
 use crate::config::StreamScheduler;
+use crate::error::{Error, Result};
 use rustc_hash::{FxHashMap, FxHashSet};
-use shared::error::{Error, Result};
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::Instant;
@@ -189,9 +189,7 @@ impl QueuedMessage {
             } => (snapshot, fragments, next_fragment, bytes),
         };
         if !fragments.back().is_some_and(|c| c.ending_fragment) {
-            return Err(Error::OtherSctpErr(
-                "pending message has no ending fragment".into(),
-            ));
+            return Err(Error::PendingMessageMissingEndingFragment);
         }
         let mut actual_bytes = 0;
         for (i, c) in fragments.iter().enumerate() {
@@ -199,16 +197,12 @@ impl QueuedMessage {
                 || c.beginning_fragment != (*next_fragment == 0 && i == 0)
                 || c.ending_fragment != (i + 1 == fragments.len())
             {
-                return Err(Error::OtherSctpErr(
-                    "invalid pending message fragments".into(),
-                ));
+                return Err(Error::InvalidPendingMessageFragments);
             }
             actual_bytes += c.user_data.len();
         }
         if actual_bytes != *bytes {
-            return Err(Error::OtherSctpErr(
-                "invalid pending message accounting".into(),
-            ));
+            return Err(Error::InvalidPendingMessageAccounting);
         }
         Ok((fragments.len(), *bytes))
     }
@@ -1320,9 +1314,7 @@ impl PendingQueue {
         };
         let (count, bytes) = message.validate_tail()?;
         if count > self.queue_len || bytes > self.n_bytes {
-            return Err(Error::OtherSctpErr(
-                "invalid pending message accounting".into(),
-            ));
+            return Err(Error::InvalidPendingMessageAccounting);
         }
         self.unschedule(stream);
         let entry = self
@@ -1332,7 +1324,7 @@ impl PendingQueue {
         self.finish_message(stream);
         self.schedule(stream);
         let Some((_, PendingEntry::Message(message))) = entry else {
-            return Err(Error::OtherSctpErr("missing pending message".into()));
+            return Err(Error::MissingPendingMessage);
         };
         if let Some((generation, unordered)) = message.pending_numbers() {
             self.forget_unnumbered(stream, generation, unordered);
@@ -1389,18 +1381,14 @@ impl PendingQueue {
             return Ok(vec![]);
         };
         if part_sent {
-            return Err(Error::OtherSctpErr(
-                "a message part sent cannot be removed unsent".into(),
-            ));
+            return Err(Error::PartSentMessageCannotBeRemovedUnsent);
         }
         let (count, bytes) = match self.streams.get(&stream).and_then(|q| q.entries.get(index)) {
             Some((_, PendingEntry::Message(message))) => message.validate_tail()?,
-            _ => return Err(Error::OtherSctpErr("missing pending message".into())),
+            _ => return Err(Error::MissingPendingMessage),
         };
         if count > self.queue_len || bytes > self.n_bytes {
-            return Err(Error::OtherSctpErr(
-                "invalid pending message accounting".into(),
-            ));
+            return Err(Error::InvalidPendingMessageAccounting);
         }
         if index == 0 {
             self.unschedule(stream);
@@ -1413,7 +1401,7 @@ impl PendingQueue {
             self.schedule(stream);
         }
         let Some((_, PendingEntry::Message(message))) = entry else {
-            return Err(Error::OtherSctpErr("missing pending message".into()));
+            return Err(Error::MissingPendingMessage);
         };
         if let Some((generation, unordered)) = message.pending_numbers() {
             self.forget_unnumbered(stream, generation, unordered);

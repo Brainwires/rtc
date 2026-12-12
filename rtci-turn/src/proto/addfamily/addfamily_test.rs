@@ -22,10 +22,10 @@ fn test_additional_address_family_is_ipv6_with_zero_reserved_bytes() -> Result<(
 #[test]
 fn test_additional_address_family_refuses_any_other_family() {
     let mut m = Message::new();
-    assert_eq!(
+    assert!(matches!(
         AdditionalAddressFamily(REQUESTED_FAMILY_IPV4).add_to(&mut m),
-        Err(Error::ErrInvalidRequestedFamilyValue)
-    );
+        Err(Error::InvalidAddressFamily(_))
+    ));
     assert!(!m.contains(ATTR_ADDITIONAL_ADDRESS_FAMILY));
 }
 

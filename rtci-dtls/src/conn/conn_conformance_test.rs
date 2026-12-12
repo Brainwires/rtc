@@ -545,7 +545,10 @@ fn server_refuses_a_client_finished_with_wrong_verify_data() {
     client.state.v12_hs_mut().local_verify_data = vec![0; 12];
     let exchange = Exchange::run(client, server(builder()));
 
-    assert_eq!(exchange.server_err, Some(Error::ErrVerifyDataMismatch));
+    assert!(matches!(
+        exchange.server_err,
+        Some(Error::ErrVerifyDataMismatch)
+    ));
     assert!(!exchange.server.is_handshake_completed());
     assert!(exchange.server.is_failed());
     assert_eq!(
@@ -562,13 +565,19 @@ fn client_refuses_a_server_finished_with_wrong_verify_data() {
     server.state.v12_hs_mut().local_verify_data = vec![0; 12];
     let exchange = Exchange::run(client(builder()), server);
 
-    assert_eq!(exchange.client_err, Some(Error::ErrVerifyDataMismatch));
+    assert!(matches!(
+        exchange.client_err,
+        Some(Error::ErrVerifyDataMismatch)
+    ));
     assert!(!exchange.client.is_handshake_completed());
     assert!(exchange.client.is_failed());
     // The client has sent ChangeCipherSpec, so its alert is an epoch-1 record: the server
     // decrypts it and fails on it.
     assert!(plaintext_alerts(&exchange.from_client).is_empty());
-    assert_eq!(exchange.server_err, Some(Error::ErrAlertFatalOrClose));
+    assert!(matches!(
+        exchange.server_err,
+        Some(Error::ErrAlertFatalOrClose)
+    ));
     assert!(exchange.server.is_failed());
 }
 
@@ -620,7 +629,7 @@ fn server_refuses_a_finished_over_a_different_transcript() {
         }
     }
 
-    assert_eq!(server_err, Some(Error::ErrVerifyDataMismatch));
+    assert!(matches!(server_err, Some(Error::ErrVerifyDataMismatch)));
     assert!(!server.is_handshake_completed());
 }
 
@@ -739,7 +748,10 @@ fn a_client_hello_without_the_null_compression_method_is_refused() {
         body[method] = 1;
         body
     });
-    assert_eq!(answer.result, Err(Error::ErrNoNullCompressionMethod));
+    assert!(matches!(
+        answer.result,
+        Err(Error::ErrNoNullCompressionMethod)
+    ));
     assert_eq!(
         plaintext_alerts(&answer.datagrams),
         vec![(ALERT_FATAL, ALERT_ILLEGAL_PARAMETER)]
@@ -841,7 +853,10 @@ fn a_client_hello_offering_only_the_null_suite_is_refused() {
     let answer = answer_from(builder(), |cookie| {
         client_hello_body(&[], cookie, &[0x0000], Some(&usual_client_extensions()))
     });
-    assert_eq!(answer.result, Err(Error::ErrCipherSuiteNoIntersection));
+    assert!(matches!(
+        answer.result,
+        Err(Error::ErrCipherSuiteNoIntersection)
+    ));
     assert_eq!(
         plaintext_alerts(&answer.datagrams),
         vec![(ALERT_FATAL, ALERT_HANDSHAKE_FAILURE)]
@@ -1090,7 +1105,10 @@ fn server_refuses_a_non_empty_renegotiation_info() {
     let answer = answer_from(builder(), |cookie| {
         client_hello_body(&[], cookie, &[ECDSA_GCM], Some(&extensions))
     });
-    assert_eq!(answer.result, Err(Error::ErrRenegotiationInfoNotEmpty));
+    assert!(matches!(
+        answer.result,
+        Err(Error::ErrRenegotiationInfoNotEmpty)
+    ));
     assert!(answer.server.is_failed());
     assert_eq!(
         plaintext_alerts(&answer.datagrams),
@@ -1188,7 +1206,10 @@ fn server_does_not_sign_with_an_algorithm_the_client_did_not_list() {
         .concat();
         client_hello_body(&[], cookie, &[ECDSA_GCM], Some(&extensions))
     });
-    assert_eq!(answer.result, Err(Error::ErrNoAvailableSignatureSchemes));
+    assert!(matches!(
+        answer.result,
+        Err(Error::ErrNoAvailableSignatureSchemes)
+    ));
     assert_eq!(
         plaintext_alerts(&answer.datagrams),
         vec![(ALERT_FATAL, ALERT_HANDSHAKE_FAILURE)]
@@ -1271,7 +1292,7 @@ fn server_certificate_is_signed_with_an_algorithm_the_client_listed() {
 
     // ecdsa_secp256r1_sha256 only: the key fits, the certificate's signature does not.
     let (result, datagrams) = answer_to(&[ECDSA_SHA256]);
-    assert_eq!(result, Err(Error::ErrNoAvailableSignatureSchemes));
+    assert!(matches!(result, Err(Error::ErrNoAvailableSignatureSchemes)));
     assert_eq!(
         plaintext_alerts(&datagrams),
         vec![(ALERT_FATAL, ALERT_HANDSHAKE_FAILURE)]
@@ -1292,7 +1313,10 @@ fn a_client_hello_without_signature_algorithms_means_the_sha1_defaults() {
         let extensions = [supported_groups(&[0x001d]), point_formats()].concat();
         client_hello_body(&[], cookie, &[ECDSA_GCM], Some(&extensions))
     });
-    assert_eq!(answer.result, Err(Error::ErrNoAvailableSignatureSchemes));
+    assert!(matches!(
+        answer.result,
+        Err(Error::ErrNoAvailableSignatureSchemes)
+    ));
     assert_eq!(
         plaintext_alerts(&answer.datagrams),
         vec![(ALERT_FATAL, ALERT_HANDSHAKE_FAILURE)]
@@ -1318,10 +1342,10 @@ fn client_refuses_a_server_key_exchange_signed_with_an_algorithm_it_did_not_offe
         },
         |_| {},
     );
-    assert_eq!(
+    assert!(matches!(
         exchange.client_err,
         Some(Error::ErrNoAvailableSignatureSchemes)
-    );
+    ));
     assert_eq!(
         plaintext_alerts(&exchange.from_client),
         vec![(ALERT_FATAL, ALERT_ILLEGAL_PARAMETER)]
@@ -1417,10 +1441,10 @@ fn client_checks_the_server_key_against_the_negotiated_key_exchange() {
             }
         },
     );
-    assert_eq!(
+    assert!(matches!(
         exchange.client_err,
         Some(Error::ErrInvalidSignatureAlgorithm)
-    );
+    ));
     assert_eq!(
         plaintext_alerts(&exchange.from_client),
         vec![(ALERT_FATAL, ALERT_ILLEGAL_PARAMETER)]
@@ -1477,10 +1501,10 @@ fn client_without_a_certificate_for_the_requested_algorithms_sends_none() {
         client(client_builder()),
         server(server_builder().with_client_auth(ClientAuthType::RequireAnyClientCert)),
     );
-    assert_eq!(
+    assert!(matches!(
         exchange.server_err,
         Some(Error::ErrClientCertificateRequired)
-    );
+    ));
     assert_eq!(
         plaintext_alerts(&exchange.from_server),
         vec![(ALERT_FATAL, ALERT_HANDSHAKE_FAILURE)]
@@ -1497,10 +1521,10 @@ fn client_without_a_certificate_for_the_requested_algorithms_sends_none() {
                 .with_bad_certificate_for_a_missing_client_certificate(true),
         ),
     );
-    assert_eq!(
+    assert!(matches!(
         exchange.server_err,
         Some(Error::ErrClientCertificateRequired)
-    );
+    ));
     assert_eq!(
         plaintext_alerts(&exchange.from_server),
         vec![(ALERT_FATAL, ALERT_BAD_CERTIFICATE)]
@@ -1575,10 +1599,10 @@ fn a_missing_client_certificate_is_a_handshake_failure() {
         client(builder()),
         server(builder().with_client_auth(ClientAuthType::RequireAnyClientCert)),
     );
-    assert_eq!(
+    assert!(matches!(
         exchange.server_err,
         Some(Error::ErrClientCertificateRequired)
-    );
+    ));
     assert_eq!(
         plaintext_alerts(&exchange.from_server),
         vec![(ALERT_FATAL, ALERT_HANDSHAKE_FAILURE)]
@@ -1604,7 +1628,10 @@ fn no_common_curve_is_a_handshake_failure() {
         .concat();
         client_hello_body(&[], cookie, &[ECDSA_GCM], Some(&extensions))
     });
-    assert_eq!(answer.result, Err(Error::ErrNoSupportedEllipticCurves));
+    assert!(matches!(
+        answer.result,
+        Err(Error::ErrNoSupportedEllipticCurves)
+    ));
     assert_eq!(
         plaintext_alerts(&answer.datagrams),
         vec![(ALERT_FATAL, ALERT_HANDSHAKE_FAILURE)]
@@ -1732,22 +1759,22 @@ fn key_material_is_exported_only_with_the_extended_master_secret() {
         server(builder().with_extended_master_secret(ExtendedMasterSecretType::Disable)),
     );
     assert!(legacy.completed());
-    assert_eq!(
+    assert!(matches!(
         legacy
             .client
             .state
             .export_keying_material(label, &[], 60)
             .err(),
         Some(Error::ErrExportWithoutExtendedMasterSecret)
-    );
-    assert_eq!(
+    ));
+    assert!(matches!(
         legacy
             .server
             .state
             .export_keying_material(label, &[], 60)
             .err(),
         Some(Error::ErrExportWithoutExtendedMasterSecret)
-    );
+    ));
 
     let bound = Exchange::run(client(builder()), server(builder()));
     assert!(bound.completed());

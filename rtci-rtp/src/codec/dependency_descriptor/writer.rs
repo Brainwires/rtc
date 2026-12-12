@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
+use crate::error::Result;
 use bytes::Bytes;
-use shared::error::Result;
 
 use super::{DependencyDescriptor, FrameDependencyStructure, FrameDependencyTemplate, invalid};
 

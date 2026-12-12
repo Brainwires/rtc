@@ -2,8 +2,8 @@
 //! algorithm that turns a long-term password into the HMAC key, and the list a server offers.
 
 use crate::attributes::*;
+use crate::error::*;
 use crate::message::*;
-use shared::error::*;
 
 use std::fmt;
 

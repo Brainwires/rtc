@@ -266,7 +266,7 @@ fn no_path_without_end_of_candidates(fallback: bool) {
         RTCPeerConnectionBuilder::new()
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_ice_failed_without_end_of_candidates(fallback)
+                    .ice(|s| s.with_failed_without_end_of_candidates(fallback))
                     .build(),
             )
             .build(Instant::now())

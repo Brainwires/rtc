@@ -63,6 +63,8 @@ impl MarshalSize for UnknownReportBlock {
 }
 
 impl Marshal for UnknownReportBlock {
+    type Error = crate::Error;
+
     /// marshal_to encodes the UnknownReportBlock in binary
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         // RFC 3611 3: the block length counts 32-bit words, in 16 bits.
@@ -84,6 +86,8 @@ impl Marshal for UnknownReportBlock {
 }
 
 impl Unmarshal for UnknownReportBlock {
+    type Error = crate::Error;
+
     /// Unmarshal decodes the UnknownReportBlock from binary
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where

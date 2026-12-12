@@ -1,11 +1,11 @@
 use crate::data_channel::RTCDataChannelId;
 use crate::data_channel::closed::{MAX_KEPT_CLOSED_DATA_CHANNELS, RTCClosedDataChannel};
 use crate::data_channel::internal::RTCDataChannelInternal;
+use crate::error::{Error, Result};
 use crate::peer_connection::rtc_error::RTCError;
 use crate::peer_connection::transport::dtls::role::RTCDtlsRole;
 use crate::peer_connection::transport::sctp::SCTP_MAX_CHANNELS;
 use sctp::StreamId;
-use shared::error::{Error, Result};
 
 /// Every data channel on a peer connection, indexed by both of its identifiers.
 ///

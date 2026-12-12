@@ -15,11 +15,9 @@ mod reference_time_test;
 #[cfg(test)]
 mod transport_layer_cc_test;
 
+use crate::error::{Error, Result};
 use crate::{header::*, packet::*, util::*};
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut};
 use std::any::Any;
@@ -145,6 +143,8 @@ impl MarshalSize for PacketStatusChunk {
 }
 
 impl Marshal for PacketStatusChunk {
+    type Error = crate::Error;
+
     /// Marshal ..
     fn marshal_to(&self, buf: &mut [u8]) -> Result<usize> {
         match self {
@@ -178,6 +178,8 @@ impl MarshalSize for RunLengthChunk {
 }
 
 impl Marshal for RunLengthChunk {
+    type Error = crate::Error;
+
     /// Marshal ..
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         // The run length is 13 bits (draft-holmer-rmcat-transport-wide-cc-extensions-01 section
@@ -202,6 +204,8 @@ impl Marshal for RunLengthChunk {
 }
 
 impl Unmarshal for RunLengthChunk {
+    type Error = crate::Error;
+
     /// Unmarshal ..
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where
@@ -261,6 +265,8 @@ impl MarshalSize for StatusVectorChunk {
 }
 
 impl Marshal for StatusVectorChunk {
+    type Error = crate::Error;
+
     /// Marshal ..
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         // A one-bit symbol is "not received" or "received, small delta" (section 3.1.4): a
@@ -296,6 +302,8 @@ impl Marshal for StatusVectorChunk {
 }
 
 impl Unmarshal for StatusVectorChunk {
+    type Error = crate::Error;
+
     /// Unmarshal ..
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where
@@ -382,6 +390,8 @@ impl MarshalSize for RecvDelta {
 }
 
 impl Marshal for RecvDelta {
+    type Error = crate::Error;
+
     /// Marshal ..
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         let delta = self.delta / TYPE_TCC_DELTA_SCALE_FACTOR;
@@ -412,6 +422,8 @@ impl Marshal for RecvDelta {
 }
 
 impl Unmarshal for RecvDelta {
+    type Error = crate::Error;
+
     /// Unmarshal ..
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where
@@ -622,6 +634,8 @@ impl MarshalSize for TransportLayerCc {
 }
 
 impl Marshal for TransportLayerCc {
+    type Error = crate::Error;
+
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         if buf.remaining_mut() < self.marshal_size() {
             return Err(Error::BufferTooShort);
@@ -661,6 +675,8 @@ impl Marshal for TransportLayerCc {
 }
 
 impl Unmarshal for TransportLayerCc {
+    type Error = crate::Error;
+
     /// Unmarshal ..
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where

@@ -1,11 +1,9 @@
 #[cfg(test)]
 mod pause_resume_test;
 
+use crate::error::{Error, Result};
 use crate::{header::*, packet::*, util::*};
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut, Bytes};
 use std::any::Any;
@@ -17,6 +15,7 @@ pub const PAUSE_RESUME_ENTRY_HEADER_LENGTH: usize = 8;
 
 /// The pause feedback type of an FCI entry (RFC 7728 section 7, "Type (4 bits)").
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
+#[non_exhaustive]
 pub enum PauseResumeType {
     /// 0: PAUSE request.
     Pause,
@@ -213,6 +212,8 @@ impl MarshalSize for PauseResume {
 }
 
 impl Marshal for PauseResume {
+    type Error = crate::Error;
+
     /// Writes the message. An entry whose type-specific field is not a whole number of
     /// 32-bit words, or longer than 255 words, cannot be described by its Parameter Len and
     /// is refused; so is a reserved type ("MUST NOT be used by senders").
@@ -247,6 +248,8 @@ impl Marshal for PauseResume {
 }
 
 impl Unmarshal for PauseResume {
+    type Error = crate::Error;
+
     /// Decodes the message: the media source SSRC is ignored (it is "not used"), the
     /// reserved bits of each entry too, and each entry's type-specific field is taken by its
     /// Parameter Len whatever its type. An FCI that ends inside an entry is refused.

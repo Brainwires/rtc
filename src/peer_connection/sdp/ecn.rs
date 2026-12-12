@@ -3,7 +3,7 @@
 //! RFC 8888 section 7: "When congestion control feedback is to be used with RTP and ECN, the
 //! SDP offer generated MUST include an "a=ecn-capable-rtp:" attribute to negotiate ECN
 //! support, along with an "a=rtcp-fb:" attribute with the "ack" parameter "ccfb"". With ECN on
-//! (`SettingEngineBuilder::with_ecn`) every RTP section of an offer that uses an AVPF profile
+//! (`CongestionSettings::with_ecn`) every RTP section of an offer that uses an AVPF profile
 //! carries the attribute; an answer carries it, with one initiation method, only where the
 //! offer had one this endpoint implements (section 6.1.1). A stream sends ECT only when both
 //! sides' sections carry it (section 6.1.1: "If the attribute is removed in the answer, then ECN
@@ -139,6 +139,7 @@ fn initiation_method(initiation: interceptor::EcnInitiation) -> &'static str {
     match initiation {
         interceptor::EcnInitiation::RtpAndRtcp => METHOD_RTP,
         interceptor::EcnInitiation::LeapOfFaith => METHOD_LEAP,
+        _ => METHOD_RTP,
     }
 }
 
@@ -176,6 +177,7 @@ pub(crate) fn offer_value(preferred: interceptor::EcnInitiation) -> String {
     let other = match preferred {
         interceptor::EcnInitiation::RtpAndRtcp => interceptor::EcnInitiation::LeapOfFaith,
         interceptor::EcnInitiation::LeapOfFaith => interceptor::EcnInitiation::RtpAndRtcp,
+        _ => interceptor::EcnInitiation::LeapOfFaith,
     };
     format!(
         " {},{} ect=1",

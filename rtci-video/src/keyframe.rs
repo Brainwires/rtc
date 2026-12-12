@@ -28,6 +28,7 @@ pub const INACTIVE_DURATION: Duration = Duration::from_secs(5);
 
 /// Why a key frame was asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum KeyFrameReason {
     /// The first frame of the stream was not a key frame.
     FirstFrameNotKey,

@@ -185,10 +185,10 @@ fn test_extract_fingerprint() -> Result<()> {
     {
         let s = SessionDescription::default();
 
-        assert_eq!(
+        assert!(matches!(
             extract_fingerprints(&s).expect_err("fingerprint absence must be detected"),
             Error::ErrSessionDescriptionNoFingerprint
-        );
+        ));
     }
 
     //"Invalid Fingerprint": no value, a value that is not hex bytes (RFC 8122 section 5), a
@@ -199,9 +199,11 @@ fn test_extract_fingerprint() -> Result<()> {
             ..Default::default()
         };
 
-        assert_eq!(
-            extract_fingerprints(&s).expect_err("invalid fingerprint text must be detected"),
-            Error::ErrSessionDescriptionInvalidFingerprint,
+        assert!(
+            matches!(
+                extract_fingerprints(&s).expect_err("invalid fingerprint text must be detected"),
+                Error::ErrSessionDescriptionInvalidFingerprint
+            ),
             "{invalid:?}"
         );
     }
@@ -230,10 +232,10 @@ fn test_extract_fingerprint() -> Result<()> {
             ..Default::default()
         };
 
-        assert_eq!(
+        assert!(matches!(
             extract_fingerprints(&s).expect_err("mismatching fingerprint texts must be detected"),
             Error::ErrSessionDescriptionConflictingFingerprints
-        );
+        ));
 
         let s = SessionDescription {
             attributes: vec![attr("fingerprint", Some(SHA256_B))],
@@ -277,10 +279,10 @@ fn test_extract_ice_details() -> Result<()> {
             ..Default::default()
         };
 
-        assert_eq!(
+        assert!(matches!(
             extract_ice_details(&s).expect_err("ICE requires password for authentication"),
             Error::ErrSessionDescriptionMissingIcePwd
-        );
+        ));
     }
 
     //"Missing ice-ufrag"
@@ -294,10 +296,10 @@ fn test_extract_ice_details() -> Result<()> {
             ..Default::default()
         };
 
-        assert_eq!(
+        assert!(matches!(
             extract_ice_details(&s).expect_err("ICE requires 'user fragment' for authentication"),
             Error::ErrSessionDescriptionMissingIceUfrag
-        );
+        ));
     }
 
     //"ice details at session level"
@@ -350,10 +352,10 @@ fn test_extract_ice_details() -> Result<()> {
             ..Default::default()
         };
 
-        assert_eq!(
+        assert!(matches!(
             extract_ice_details(&s).expect_err("mismatching ICE ufrags must be detected"),
             Error::ErrSessionDescriptionConflictingIceUfrag
-        );
+        ));
     }
 
     //"Conflict pwd"
@@ -371,10 +373,10 @@ fn test_extract_ice_details() -> Result<()> {
             ..Default::default()
         };
 
-        assert_eq!(
+        assert!(matches!(
             extract_ice_details(&s).expect_err("mismatching ICE passwords must be detected"),
             Error::ErrSessionDescriptionConflictingIcePwd
-        );
+        ));
     }
 
     //"Allow Conflict ufrag from inactive MediaDescription"
@@ -583,8 +585,8 @@ fn test_have_application_media_section() -> Result<()> {
 
         let application = get_application_media(&s).expect("the data channel section");
         assert_eq!(
-            get_application_media_section_sctp_port(application),
-            Ok(Some(5000))
+            get_application_media_section_sctp_port(application).unwrap(),
+            Some(5000)
         );
     }
 
@@ -697,32 +699,35 @@ fn sctp_port_is_one_to_five_digits_up_to_65535() {
         ("65535", 65535),
         ("05000", 5000),
     ] {
-        assert_eq!(port_of(Some(value)), Ok(Some(port)), "{value:?}");
+        assert_eq!(port_of(Some(value)).unwrap(), Some(port), "{value:?}");
     }
     for value in [
         "65536", "70000", "123456", "+5000", "-1", "5000 ", " 5000", "5e3", "0x50", "port", "",
     ] {
-        assert_eq!(
-            port_of(Some(value)),
-            Err(Error::ErrSDPSctpPortInvalid),
+        assert!(
+            matches!(port_of(Some(value)), Err(Error::ErrSDPSctpPortInvalid)),
             "{value:?}"
         );
     }
-    assert_eq!(port_of(None), Err(Error::ErrSDPSctpPortInvalid), "no value");
+    assert!(
+        matches!(port_of(None), Err(Error::ErrSDPSctpPortInvalid)),
+        "no value"
+    );
 
     // No attribute at all. The `a=sctpmap` of the drafts before RFC 8841 is not a source of
     // the port: it belongs to the `DTLS/SCTP` m= line, which is not a data channel section.
     assert_eq!(
-        get_application_media_section_sctp_port(&data_section(9, "UDP/DTLS/SCTP", vec![])),
-        Ok(None)
+        get_application_media_section_sctp_port(&data_section(9, "UDP/DTLS/SCTP", vec![])).unwrap(),
+        None
     );
     assert_eq!(
         get_application_media_section_sctp_port(&data_section(
             9,
             "UDP/DTLS/SCTP",
             vec![attr("sctpmap", Some("5000 webrtc-datachannel 1024"))]
-        )),
-        Ok(None)
+        ))
+        .unwrap(),
+        None
     );
 }
 
@@ -731,40 +736,37 @@ fn sctp_port_is_one_to_five_digits_up_to_65535() {
 #[test]
 fn a_data_section_without_a_valid_sctp_port_is_invalid() {
     let valid = |section| validate_application_media_section(&description(vec![section]));
-    assert_eq!(
+    assert!(
         valid(data_section(
             9,
             "UDP/DTLS/SCTP",
             vec![attr("sctp-port", Some("5000"))]
-        )),
-        Ok(())
+        ))
+        .is_ok()
     );
-    assert_eq!(
+    assert!(
         valid(data_section(
             9,
             "UDP/DTLS/SCTP",
             vec![attr("sctp-port", Some("0"))]
-        )),
-        Ok(()),
+        ))
+        .is_ok(),
         "zero is a port value: it closes the association"
     );
-    assert_eq!(
+    assert!(matches!(
         valid(data_section(9, "UDP/DTLS/SCTP", vec![])),
         Err(Error::ErrSDPSctpPortInvalid)
-    );
-    assert_eq!(
+    ));
+    assert!(matches!(
         valid(data_section(
             9,
             "TCP/DTLS/SCTP",
             vec![attr("sctp-port", Some("70000"))]
         )),
         Err(Error::ErrSDPSctpPortInvalid)
-    );
-    assert_eq!(valid(data_section(0, "UDP/DTLS/SCTP", vec![])), Ok(()));
-    assert_eq!(
-        validate_application_media_section(&description(vec![media("audio", vec![])])),
-        Ok(())
-    );
+    ));
+    assert!(valid(data_section(0, "UDP/DTLS/SCTP", vec![])).is_ok());
+    assert!(validate_application_media_section(&description(vec![media("audio", vec![])])).is_ok());
 }
 
 /// RFC 8841 section 6.1: the value is the largest message the sender of the description

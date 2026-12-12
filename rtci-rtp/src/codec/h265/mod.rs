@@ -13,8 +13,8 @@
 use bytes::{BufMut, Bytes, BytesMut};
 
 use super::h264::{ANNEXB_NALUSTART_CODE, annex_b_nal_units, don_diff};
+use crate::error::{Error, Result};
 use crate::packetizer::{Depacketizer, Payloader};
-use shared::error::{Error, Result};
 
 #[cfg(test)]
 mod h265_test;

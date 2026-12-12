@@ -92,11 +92,10 @@ mod tests {
         assert!(policy.allows(at(5062), AddressPurpose::PeerReflexiveSource));
         assert!(policy.allows(at(5060), AddressPurpose::InboundDatagramSource));
 
-        let refusing =
-            config(SettingEngineBuilder::new().with_ice_address_policy(
-                ice::IceAddressPolicy::new(|addr, _, _| addr.port() != 7000),
-            ))
-            .address_policy;
+        let refusing = config(SettingEngineBuilder::new().ice(|s| {
+            s.with_address_policy(ice::IceAddressPolicy::new(|addr, _, _| addr.port() != 7000))
+        }))
+        .address_policy;
         assert!(!refusing.allows(at(7000), AddressPurpose::PeerReflexiveSource));
         assert!(!refusing.allows(at(5060), AddressPurpose::PeerReflexiveSource));
         assert!(refusing.allows(at(7001), AddressPurpose::PeerReflexiveSource));

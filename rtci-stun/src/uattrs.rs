@@ -2,8 +2,8 @@
 mod uattrs_test;
 
 use crate::attributes::*;
+use crate::error::*;
 use crate::message::*;
-use shared::error::*;
 
 use std::fmt;
 

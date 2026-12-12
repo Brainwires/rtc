@@ -127,11 +127,11 @@ fn a_rollback_restores_the_codecs_and_repair_flows_a_remote_offer_took() -> Test
     // A sending transceiver with no codec preferences: it offers every video codec.
     let id = pc.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendrecv,
-            streams: vec![],
-            send_encodings: vec![],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendrecv)
+                .with_streams(vec![])
+                .with_send_encodings(vec![]),
+        ),
     )?;
     let rtx_before = rtx_ssrc(&mut pc, id).expect("the default video codecs carry RTX");
     let formats_before = video_formats(&pc.create_offer(None)?.sdp);
@@ -298,7 +298,7 @@ fn peer_with_explicit_rollback_only() -> Result<RTCPeerConnection, Box<dyn std::
         .with_media_engine(media_engine)
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_implicit_rollback(false)
+                .sdp(|s| s.with_implicit_rollback(false))
                 .build(),
         )
         .build(Instant::now())?)
@@ -308,7 +308,7 @@ fn peer_with_explicit_rollback_only() -> Result<RTCPeerConnection, Box<dyn std::
 /// local offer is pending
 /// rolls the local offer back and is applied, in one call; that is the default. RFC 9429
 /// sections 5.6 and 5.7 leave the rollback to the application, which is
-/// `SettingEngineBuilder::with_implicit_rollback(false)`: the offer is then refused until
+/// `SdpSettings::with_implicit_rollback(false)`: the offer is then refused until
 /// the application has rolled its own back.
 #[test]
 fn a_remote_offer_over_a_local_offer_rolls_it_back_unless_rollback_is_left_to_the_application()
@@ -418,7 +418,7 @@ fn a_rollback_with_contents_is_refused_unless_they_are_to_be_ignored() -> TestRe
         .with_media_engine(media_engine)
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_rollback_content_ignored(true)
+                .sdp(|s| s.with_rollback_content_ignored(true))
                 .build(),
         )
         .build(now)?;

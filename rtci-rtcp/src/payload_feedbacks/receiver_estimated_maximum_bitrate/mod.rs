@@ -1,11 +1,9 @@
 #[cfg(test)]
 mod receiver_estimated_maximum_bitrate_test;
 
+use crate::error::{Error, Result};
 use crate::{header::*, packet::*, util::*};
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut};
 use std::any::Any;
@@ -107,6 +105,8 @@ impl MarshalSize for ReceiverEstimatedMaximumBitrate {
 }
 
 impl Marshal for ReceiverEstimatedMaximumBitrate {
+    type Error = crate::Error;
+
     /// Marshal serializes the packet and returns a byte slice.
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         const BITRATE_MAX: f32 = 2.417_842_4e24; //0x3FFFFp+63;
@@ -199,6 +199,8 @@ pub(crate) fn is_remb(body: &[u8]) -> bool {
 }
 
 impl Unmarshal for ReceiverEstimatedMaximumBitrate {
+    type Error = crate::Error;
+
     /// Unmarshal reads a REMB packet from the given byte slice.
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where

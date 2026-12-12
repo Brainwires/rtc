@@ -20,7 +20,7 @@ use super::resource::srv::*;
 use super::resource::txt::*;
 use super::resource::*;
 use super::*;
-use shared::error::*;
+use crate::error::*;
 
 fn small_test_msg() -> Result<Message> {
     let name = Name::new("example.com.")?;

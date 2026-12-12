@@ -71,8 +71,8 @@ impl World {
                 pc: RTCPeerConnectionBuilder::new()
                     .with_setting_engine(
                         rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder::new()
-                            .with_candidate_pair_proposals(proposals)
-                            .with_dtls_connection_id(Some(CID_LENGTH))
+                            .ice(|s| s.with_candidate_pair_proposals(proposals))
+                            .dtls(|s| s.with_connection_id(Some(CID_LENGTH)))
                             .build(),
                     )
                     .build(now)?,

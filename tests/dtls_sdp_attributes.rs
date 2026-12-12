@@ -138,7 +138,7 @@ fn a_session_level_setup_is_read() -> Result<()> {
             Peer::new(
                 "10.0.0.1:5000",
                 SettingEngineBuilder::new()
-                    .with_answering_dtls_role(offerer_role)
+                    .dtls(|s| s.with_answering_role(offerer_role))
                     .build(),
             )?,
             Peer::new("10.0.0.2:5000", SettingEngineBuilder::new().build())?,
@@ -179,7 +179,7 @@ fn a_media_level_setup_overrides_the_session_level_one() -> Result<()> {
         Peer::new(
             "10.0.0.1:5000",
             SettingEngineBuilder::new()
-                .with_answering_dtls_role(RTCDtlsRole::Client)
+                .dtls(|s| s.with_answering_role(RTCDtlsRole::Client))
                 .build(),
         )?,
         Peer::new("10.0.0.2:5000", SettingEngineBuilder::new().build())?,
@@ -256,7 +256,7 @@ fn fingerprints_are_read_at_session_and_at_media_level() -> Result<()> {
             Peer::new(
                 addr,
                 SettingEngineBuilder::new()
-                    .with_sdp_media_level_fingerprints(media_level)
+                    .sdp(|s| s.with_media_level_fingerprints(media_level))
                     .build(),
             )
         };
@@ -339,7 +339,7 @@ fn nothing_is_accepted_before_the_fingerprint_arrives() -> Result<()> {
 
 /// RFC 8122 section 5: `UHEX = DIGIT / %x41-46`. A lower-case fingerprint is refused by default
 /// (see `a_malformed_fingerprint_is_refused_by_set_remote_description`);
-/// `SettingEngineBuilder::with_lowercase_fingerprints_accepted` reads it, as browsers do, and
+/// `DtlsSettings::with_lowercase_fingerprints_accepted` reads it, as browsers do, and
 /// the certificate is verified against it.
 #[test]
 fn lower_case_fingerprints_are_read_on_request() -> Result<()> {
@@ -348,7 +348,7 @@ fn lower_case_fingerprints_are_read_on_request() -> Result<()> {
         Peer::new(
             "10.0.0.2:5000",
             SettingEngineBuilder::new()
-                .with_lowercase_fingerprints_accepted(true)
+                .dtls(|s| s.with_lowercase_fingerprints_accepted(true))
                 .build(),
         )?,
     );

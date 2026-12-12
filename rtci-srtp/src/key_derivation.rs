@@ -1,7 +1,7 @@
 use crypto::{BlockCipherAlgorithm, RTCCrypto, SecretVec, StreamCipherAlgorithm};
 
 use crate::cipher::crypto_error;
-use shared::error::{Error, Result};
+use crate::error::{Error, Result};
 
 pub const LABEL_SRTP_ENCRYPTION: u8 = 0x00;
 pub const LABEL_SRTP_AUTHENTICATION_TAG: u8 = 0x01;

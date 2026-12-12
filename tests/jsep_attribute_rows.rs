@@ -89,11 +89,11 @@ fn ice_attributes_stay_in_inactive_sections_and_across_renegotiation() -> TestRe
     let mut answerer = default_peer()?;
     offerer.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Inactive,
-            streams: vec![],
-            send_encodings: vec![],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Inactive)
+                .with_streams(vec![])
+                .with_send_encodings(vec![]),
+        ),
     )?;
     let (offer, answer) = exchange(&mut offerer, &mut answerer)?;
     let ice = |sdp: &str| -> Vec<String> {

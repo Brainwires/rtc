@@ -41,6 +41,7 @@ bytecheck.workspace = true
 log.workspace = true
 pem.workspace = true
 zeroize.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
 # `test_support::EcdsaTestSigner`: an ECDSA key that signs with the other curve's hash (P-256 /

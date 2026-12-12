@@ -10,9 +10,9 @@ use crate::codec::av1::obu::{
     OBU_TYPE_SEQUENCE_HEADER, OBU_TYPE_TEMPORAL_DELIMITER, OBU_TYPE_TILE_GROUP,
 };
 use crate::codec::av1::{Av1Depacketizer, Av1Payloader};
+use crate::error::Result;
 use crate::packetizer::{Depacketizer, Packetizer, Payloader, new_packetizer};
 use crate::sequence::new_fixed_sequencer;
-use shared::error::Result;
 
 /// An OBU extension header: temporal_id, spatial_id.
 fn layer(temporal_id: u8, spatial_id: u8) -> u8 {

@@ -91,7 +91,7 @@ impl Peer {
         if adds_formats {
             builder = builder.with_setting_engine(
                 rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder::new()
-                    .with_answer_offered_formats_only(false)
+                    .sdp(|s| s.with_answer_offered_formats_only(false))
                     .build(),
             );
         }
@@ -215,14 +215,14 @@ impl World {
         };
         let transceiver = world.peers[0].pc.add_transceiver_from_kind(
             RtpCodecKind::Video,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Sendrecv,
-                streams: vec![],
-                send_encodings: vec![RTCRtpEncodingParameters {
-                    active: true,
-                    ..Default::default()
-                }],
-            }),
+            Some(
+                RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendrecv)
+                    .with_streams(vec![])
+                    .with_send_encodings(vec![RTCRtpEncodingParameters {
+                        active: true,
+                        ..Default::default()
+                    }]),
+            ),
         )?;
         let sender = world.peers[0]
             .pc

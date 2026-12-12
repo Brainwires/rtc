@@ -158,7 +158,7 @@ fn run_handshake(
     let outcome = |conn: DTLSConn, err: Option<Error>| match err {
         Some(err) => Err(err),
         None if conn.is_handshake_completed() => Ok(conn),
-        None => Err(Error::Other("handshake did not complete".to_owned())),
+        None => Err(Error::HandshakeInProgress),
     };
     (outcome(client, client_err), outcome(server, server_err))
 }
@@ -200,7 +200,14 @@ fn random_at(seconds: u64) -> HandshakeRandom {
 
 fn assert_error(result: &Result<DTLSConn>, expected: &Error, what: &str) {
     match result {
-        Err(err) => assert_eq!(err, expected, "{what}"),
+        Err(err) => {
+            assert_eq!(
+                std::mem::discriminant(err),
+                std::mem::discriminant(expected),
+                "{what}: got {err:?}, expected {expected:?}"
+            );
+            assert_eq!(err.to_string(), expected.to_string(), "{what}");
+        }
         Ok(_) => panic!("{what}: expected {expected}, got a completed handshake"),
     }
 }
@@ -235,9 +242,11 @@ fn test_sequence_number_overflow_on_application_data() -> Result<()> {
     assert_eq!(&buf_a[..], &buf_b[..]);
 
     client.write(&buf_a)?;
-    assert_eq!(
-        client.handle_outgoing_packets(),
-        Err(Error::ErrSequenceNumberOverflow),
+    assert!(
+        matches!(
+            client.handle_outgoing_packets(),
+            Err(Error::ErrSequenceNumberOverflow)
+        ),
         "the record past the last sequence number is refused"
     );
     Ok(())
@@ -269,10 +278,10 @@ fn test_sequence_number_overflow_on_handshake() -> Result<()> {
         should_encrypt: false,
         reset_local_sequence_number: false,
     }]);
-    assert_eq!(
+    assert!(matches!(
         client.handle_outgoing_packets(),
         Err(Error::ErrSequenceNumberOverflow)
-    );
+    ));
     Ok(())
 }
 
@@ -355,27 +364,33 @@ fn test_export_keying_material() -> Result<()> {
     ));
 
     c.set_local_epoch(0);
-    assert_eq!(
-        c.connection_state()
-            .export_keying_material(export_label, &[], 0)
-            .err(),
-        Some(Error::HandshakeInProgress),
+    assert!(
+        matches!(
+            c.connection_state()
+                .export_keying_material(export_label, &[], 0)
+                .err(),
+            Some(Error::HandshakeInProgress)
+        ),
         "ExportKeyingMaterial when epoch == 0"
     );
 
     c.set_local_epoch(1);
-    assert_eq!(
-        c.connection_state()
-            .export_keying_material(export_label, &[0x00], 0)
-            .err(),
-        Some(Error::ContextUnsupported),
+    assert!(
+        matches!(
+            c.connection_state()
+                .export_keying_material(export_label, &[0x00], 0)
+                .err(),
+            Some(Error::ContextUnsupported)
+        ),
         "ExportKeyingMaterial with context"
     );
 
     for k in INVALID_KEYING_LABELS.iter() {
-        assert_eq!(
-            c.connection_state().export_keying_material(k, &[], 0).err(),
-            Some(Error::ReservedExportKeyingMaterial),
+        assert!(
+            matches!(
+                c.connection_state().export_keying_material(k, &[], 0).err(),
+                Some(Error::ReservedExportKeyingMaterial)
+            ),
             "ExportKeyingMaterial reserved label {k}"
         );
     }
@@ -410,7 +425,7 @@ fn psk_callback_server(_hint: &[u8]) -> Result<Vec<u8>> {
 }
 
 fn psk_callback_hint_fail(_hint: &[u8]) -> Result<Vec<u8>> {
-    Err(Error::Other(ERR_PSK_REJECTED.to_owned()))
+    Err(Error::PskRejected(ERR_PSK_REJECTED.to_owned()))
 }
 
 #[test]
@@ -503,7 +518,7 @@ fn test_client_timeout() -> Result<()> {
             break;
         }
     }
-    assert_eq!(result, Err(Error::ErrHandshakeTimeout));
+    assert!(matches!(result, Err(Error::ErrHandshakeTimeout)));
     assert!(client.is_failed());
     assert!(!client.is_handshake_completed());
     Ok(())
@@ -610,7 +625,16 @@ fn test_srtp_configuration() -> Result<()> {
         ] {
             match (result, want_err) {
                 (Err(err), Some(expected)) => {
-                    assert_eq!(err, expected, "{name}: {side} error")
+                    assert_eq!(
+                        std::mem::discriminant(&err),
+                        std::mem::discriminant(&expected),
+                        "{name}: {side} error: got {err:?}, expected {expected:?}"
+                    );
+                    assert_eq!(
+                        err.to_string(),
+                        expected.to_string(),
+                        "{name}: {side} error"
+                    );
                 }
                 (Ok(conn), None) => assert_eq!(
                     conn.selected_srtp_protection_profile(),
@@ -663,15 +687,18 @@ fn a_server_without_a_shared_srtp_profile_falls_back_or_refuses() -> Result<()> 
             true,
         ),
     );
-    assert_eq!(server.err(), Some(Error::ErrServerNoMatchingSrtpProfile));
-    assert_eq!(client.err(), Some(Error::ErrAlertFatalOrClose));
+    assert!(matches!(
+        server.err(),
+        Some(Error::ErrServerNoMatchingSrtpProfile)
+    ));
+    assert!(matches!(client.err(), Some(Error::ErrAlertFatalOrClose)));
     Ok(())
 }
 
 fn ca_pool(cert: &Certificate) -> Result<rustls::RootCertStore> {
     let mut pool = rustls::RootCertStore::empty();
     pool.add(cert.certificate[0].clone())
-        .map_err(|_err| Error::Other("add cert error".to_owned()))?;
+        .map_err(|err| Error::CertificateVerification(err.to_string()))?;
     Ok(pool)
 }
 
@@ -788,9 +815,8 @@ fn test_client_certificate() -> Result<()> {
             continue;
         }
 
-        let server = result.map_err(|err| Error::Other(format!("{name} Server failed({err})")))?;
-        let client =
-            client_result.map_err(|err| Error::Other(format!("{name} Client failed({err})")))?;
+        let server = result.unwrap_or_else(|err| panic!("{name} Server failed({err})"));
+        let client = client_result.unwrap_or_else(|err| panic!("{name} Client failed({err})"));
 
         let actual_client_cert = &server.connection_state().peer_certificates;
         if client_auth == ClientAuthType::RequireAnyClientCert
@@ -907,7 +933,16 @@ fn test_extended_master_secret() -> Result<()> {
         ] {
             match (result, expected) {
                 (Err(err), Some(expected)) => {
-                    assert_eq!(err, expected, "{name}: {side} error")
+                    assert_eq!(
+                        std::mem::discriminant(&err),
+                        std::mem::discriminant(&expected),
+                        "{name}: {side} error: got {err:?}, expected {expected:?}"
+                    );
+                    assert_eq!(
+                        err.to_string(),
+                        expected.to_string(),
+                        "{name}: {side} error"
+                    );
                 }
                 (Ok(_), None) => {}
                 (Err(err), None) => panic!("{name}: {side} expected ok, but got {err}"),
@@ -923,7 +958,9 @@ fn fn_not_expected_chain(
     chain: &[rustls::pki_types::CertificateDer<'static>],
 ) -> Result<()> {
     if !chain.is_empty() {
-        return Err(Error::Other(ERR_NOT_EXPECTED_CHAIN.to_owned()));
+        return Err(Error::PeerCertificateRejected(
+            ERR_NOT_EXPECTED_CHAIN.to_owned(),
+        ));
     }
     Ok(())
 }
@@ -933,7 +970,9 @@ fn fn_expected_chain(
     chain: &[rustls::pki_types::CertificateDer<'static>],
 ) -> Result<()> {
     if chain.is_empty() {
-        return Err(Error::Other(ERR_EXPECTED_CHAIN.to_owned()));
+        return Err(Error::PeerCertificateRejected(
+            ERR_EXPECTED_CHAIN.to_owned(),
+        ));
     }
     Ok(())
 }
@@ -942,7 +981,7 @@ fn fn_wrong_cert(
     _cert: &[Vec<u8>],
     _chain: &[rustls::pki_types::CertificateDer<'static>],
 ) -> Result<()> {
-    Err(Error::Other(ERR_WRONG_CERT.to_owned()))
+    Err(Error::PeerCertificateRejected(ERR_WRONG_CERT.to_owned()))
 }
 
 #[test]
@@ -1125,13 +1164,35 @@ fn test_cipher_suite_configuration() -> Result<()> {
             test_server(builder().with_cipher_suites(server_cipher_suites), true),
         );
         match (server, want_server_error) {
-            (Err(err), Some(expected)) => assert_eq!(err, expected, "{name}: Server error"),
+            (Err(err), Some(expected)) => {
+                assert_eq!(
+                    std::mem::discriminant(&err),
+                    std::mem::discriminant(&expected),
+                    "{name}: Server error: got {err:?}, expected {expected:?}"
+                );
+                assert_eq!(
+                    err.to_string(),
+                    expected.to_string(),
+                    "{name}: Server error"
+                );
+            }
             (Ok(_), None) => {}
             (Err(err), None) => panic!("{name}: Server expected ok, but got {err}"),
             (Ok(_), Some(expected)) => panic!("{name}: Server expected {expected}, got ok"),
         }
         match (client, want_client_error) {
-            (Err(err), Some(expected)) => assert_eq!(err, expected, "{name}: Client error"),
+            (Err(err), Some(expected)) => {
+                assert_eq!(
+                    std::mem::discriminant(&err),
+                    std::mem::discriminant(&expected),
+                    "{name}: Client error: got {err:?}, expected {expected:?}"
+                );
+                assert_eq!(
+                    err.to_string(),
+                    expected.to_string(),
+                    "{name}: Client error"
+                );
+            }
             (Ok(client), None) => {
                 if let Some(want_cs) = want_selected_cipher_suite {
                     let selected = client.state.cipher_suite.as_ref().map(|cs| cs.id());
@@ -1242,7 +1303,16 @@ fn test_psk_configuration() -> Result<()> {
         ] {
             match (result, want) {
                 (Err(err), Some(expected)) => {
-                    assert_eq!(err, expected, "{name} test_psk_configuration: {side} error")
+                    assert_eq!(
+                        std::mem::discriminant(&err),
+                        std::mem::discriminant(&expected),
+                        "{name} test_psk_configuration: {side} error: got {err:?}, expected {expected:?}"
+                    );
+                    assert_eq!(
+                        err.to_string(),
+                        expected.to_string(),
+                        "{name} test_psk_configuration: {side} error"
+                    );
                 }
                 (Ok(_), None) => {}
                 (Err(err), None) => panic!("{name}: {side} expected ok, but got {err}"),
@@ -1375,9 +1445,9 @@ fn test_protocol_version_validation() -> Result<()> {
         let mut last_error = feed(&mut server, Instant::now(), &first).err();
         let mut resp = drain(&mut server);
         if downgrade_second {
-            assert_eq!(
-                last_error, None,
-                "{name}: the first ClientHello is accepted"
+            assert!(
+                last_error.is_none(),
+                "{name}: the first ClientHello is accepted (got {last_error:?})"
             );
             let server_cookie =
                 match first_record(resp.first().expect("HelloVerifyRequest"))?.content {
@@ -1391,9 +1461,8 @@ fn test_protocol_version_validation() -> Result<()> {
             last_error = feed(&mut server, Instant::now(), &second).err();
             resp = drain(&mut server);
         }
-        assert_eq!(
-            last_error,
-            Some(Error::ErrUnsupportedProtocolVersion),
+        assert!(
+            matches!(last_error, Some(Error::ErrUnsupportedProtocolVersion)),
             "{name}: Server error"
         );
         let first = resp.first().expect("the server answers");
@@ -1474,9 +1543,8 @@ fn test_protocol_version_validation() -> Result<()> {
         }
         resp.extend(drain(&mut client));
     }
-    assert_eq!(
-        client_error,
-        Some(Error::ErrUnsupportedProtocolVersion),
+    assert!(
+        matches!(client_error, Some(Error::ErrUnsupportedProtocolVersion)),
         "ServerHelloVersion: Client error"
     );
     let last = resp.last().expect("the client answers");

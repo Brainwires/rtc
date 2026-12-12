@@ -3,7 +3,6 @@ use clap::Parser;
 use log::trace;
 use rtci_turn::client::*;
 use sansio::Protocol;
-use shared::error::{Error, Result};
 use shared::turn_framing::TurnStreamDecoder;
 use shared::{TransportContext, TransportMessage, TransportProtocol};
 use std::io::{ErrorKind, Read, Write};
@@ -43,11 +42,10 @@ struct Cli {
     log_level: String,
 }
 
-fn main() -> Result<()> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
     if cli.debug {
-        let log_level = log::LevelFilter::from_str(&cli.log_level)
-            .map_err(|e| Error::Other(format!("invalid log level '{}': {e}", cli.log_level)))?;
+        let log_level = log::LevelFilter::from_str(&cli.log_level)?;
         env_logger::Builder::new()
             .format(|buf, record| {
                 writeln!(
@@ -67,9 +65,9 @@ fn main() -> Result<()> {
     let host = cli.host;
     let port = cli.port;
     let user = cli.user;
-    let (username, password) = user.split_once('=').ok_or_else(|| {
-        Error::Other("invalid --user format: expected 'username=password'".to_string())
-    })?;
+    let (username, password) = user
+        .split_once('=')
+        .ok_or("invalid --user format: expected 'username=password'")?;
     let realm = cli.realm;
 
     let turn_server_addr = format!("{host}:{port}");
@@ -101,8 +99,7 @@ fn main() -> Result<()> {
         ..Default::default()
     };
 
-    let crypto_provider = crypto::default_provider()
-        .map_err(|e| Error::Other(format!("no built-in crypto provider: {e}")))?;
+    let crypto_provider = crypto::default_provider()?;
     let mut client = Client::new(cfg, crypto_provider)?;
 
     // Allocate a relay socket on the TURN server (over TCP).
@@ -145,11 +142,11 @@ fn main() -> Result<()> {
         // Process TURN events.
         while let Some(event) = client.poll_event() {
             match event {
-                Event::TransactionTimeout(_) => return Err(Error::ErrTimeout),
+                Event::TransactionTimeout(_) => return Err(rtci_turn::Error::ErrTimeout.into()),
                 Event::BindingResponse(_, reflexive_addr) => {
                     println!("reflexive address {}", reflexive_addr);
                 }
-                Event::BindingError(_, err) => return Err(err),
+                Event::BindingError(_, err) => return Err(err.into()),
                 Event::AllocateResponse(tid, addr) => {
                     println!("relayed address {}", addr);
                     if relayed_addr.is_none() {
@@ -225,7 +222,8 @@ fn main() -> Result<()> {
         client.handle_timeout(Instant::now())?;
     }
 
-    client.close()
+    client.close()?;
+    Ok(())
 }
 
 /// Read from a non-blocking TCP stream and split it into TURN messages (RFC 8656 §12.5).

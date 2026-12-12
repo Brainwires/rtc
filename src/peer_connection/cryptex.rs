@@ -8,9 +8,9 @@ use sdp::description::media::MediaDescription;
 use sdp::description::session::SessionDescription;
 use srtp::cryptex::Cryptex;
 
+use crate::error::{Error, Result};
 use crate::peer_connection::RTCPeerConnection;
 use crate::peer_connection::sdp::RTCSessionDescription;
-use shared::error::{Error, Result};
 
 /// `a=cryptex` (RFC 9335 section 4), a property attribute.
 pub(crate) const ATTR_KEY_CRYPTEX: &str = "cryptex";
@@ -40,12 +40,12 @@ pub enum RTCRtpHeaderEncryptionPolicy {
 ///   section 4, RFC 8859 section 4.5), so the group's BUNDLE-tagged section decides for every
 ///   section of the group (see [`group_has_cryptex`]); RFC 9143 section 7.1.3 has answers and
 ///   later offers carry such attributes there only.
-/// - `true` ([`SettingEngineBuilder::with_cryptex_required_on_every_bundled_section`]): every
+/// - `true` ([`SdpSettings::with_cryptex_required_on_every_bundled_section`]): every
 ///   RTP section must carry it itself, as RFC 9335 section 4 asks of the writer.
 ///
 /// A section outside any BUNDLE group decides by its own attribute either way.
 ///
-/// [`SettingEngineBuilder::with_cryptex_required_on_every_bundled_section`]: crate::peer_connection::configuration::setting_engine::SettingEngineBuilder::with_cryptex_required_on_every_bundled_section
+/// [`SdpSettings::with_cryptex_required_on_every_bundled_section`]: crate::peer_connection::configuration::setting_engine::SdpSettings::with_cryptex_required_on_every_bundled_section
 pub(crate) fn description_has_cryptex(d: &SessionDescription, strict: bool) -> bool {
     let rtp: Vec<&MediaDescription> = d
         .media_descriptions
@@ -127,6 +127,7 @@ impl RTCPeerConnection {
         description_has_cryptex(
             d,
             self.setting_engine
+                .sdp
                 .cryptex_required_on_every_bundled_section,
         )
     }

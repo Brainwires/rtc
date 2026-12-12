@@ -171,6 +171,8 @@ impl MarshalSize for VoIPMetricsReportBlock {
 }
 
 impl Marshal for VoIPMetricsReportBlock {
+    type Error = crate::Error;
+
     /// marshal_to encodes the VoIPMetricsReportBlock in binary
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         // RFC 3611 4.7.5: values other than 127 and the valid range "MUST NOT be sent".
@@ -222,6 +224,8 @@ impl Marshal for VoIPMetricsReportBlock {
 }
 
 impl Unmarshal for VoIPMetricsReportBlock {
+    type Error = crate::Error;
+
     /// Unmarshal decodes the VoIPMetricsReportBlock from binary
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where

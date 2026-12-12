@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::fmt;
 
-use shared::error::*;
+use crate::error::*;
 
 const NAME_LEN: usize = 255;
 

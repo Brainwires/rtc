@@ -23,6 +23,7 @@ use crate::alert::{Alert, AlertDescription, AlertLevel};
 use crate::cipher_suite::{CipherSuiteId, cipher_suite_for_id};
 use crate::config::{ClientAuthType, ExtendedMasterSecretType, HandshakeConfig};
 use crate::crypto::verify_server_cert;
+use crate::error::Error;
 use crate::extension::Extension;
 use crate::flight::flight1::client_hello_cipher_suites;
 use crate::handshake::handshake_cache::{HandshakeCache, HandshakeCachePullRule};
@@ -31,7 +32,6 @@ use crate::handshake::handshake_message_new_session_ticket::HandshakeMessageNewS
 use crate::handshake::{Handshake, HandshakeMessage, HandshakeType};
 use crate::session::Dtls12Session;
 use crate::state::State;
-use shared::error::Error;
 use std::io::BufWriter;
 
 /// The SessionTicket extension (RFC 5077 section 3.2).
@@ -82,7 +82,7 @@ fn random_session_id(cfg: &HandshakeConfig) -> Result<Vec<u8>, Error> {
     cfg.provider()
         .random()
         .fill(&mut id)
-        .map_err(|error| Error::Crypto(error.to_string()))?;
+        .map_err(Error::Crypto)?;
     Ok(id)
 }
 
@@ -232,9 +232,7 @@ pub(crate) fn server_resume(
             (false, false) => {
                 return Err(fatal(
                     AlertDescription::HandshakeFailure,
-                    Error::Other(
-                        "a session without the extended master secret is not resumed".to_owned(),
-                    ),
+                    Error::ResumptionWithoutExtendedMasterSecret,
                 ));
             }
             (false, true) => {}
@@ -406,7 +404,7 @@ pub(crate) fn client_resume(state: &mut State, cfg: &HandshakeConfig) -> Result<
     let Some(session) = state.dtls12_offer.as_deref().cloned() else {
         return Err(fatal(
             AlertDescription::InternalError,
-            Error::Other("no session was offered".to_owned()),
+            Error::NoResumptionSessionOffered,
         ));
     };
     let suite = state
@@ -425,10 +423,7 @@ pub(crate) fn client_resume(state: &mut State, cfg: &HandshakeConfig) -> Result<
             if session.extended_master_secret {
                 Error::ErrClientRequiredButNoServerEms
             } else {
-                Error::Other(
-                    "the server resumed a session without the extended master secret with it"
-                        .to_owned(),
-                )
+                Error::ResumptionExtendedMasterSecretMismatch
             },
         ));
     }
@@ -438,9 +433,7 @@ pub(crate) fn client_resume(state: &mut State, cfg: &HandshakeConfig) -> Result<
             let Some(cert_verifier) = cfg.server_cert_verifier.as_ref() else {
                 return Err(fatal(
                     AlertDescription::BadCertificate,
-                    Error::Crypto(
-                        "CA-chain verification has no configured verifier adapter".to_owned(),
-                    ),
+                    Error::MissingVerifierAdapter,
                 ));
             };
             chains =
@@ -453,9 +446,7 @@ pub(crate) fn client_resume(state: &mut State, cfg: &HandshakeConfig) -> Result<
             if session.peer_certificates.is_empty() {
                 return Err(fatal(
                     AlertDescription::BadCertificate,
-                    Error::Other(
-                        "a resumption carries no certificate for the configured check".to_owned(),
-                    ),
+                    Error::ResumptionMissingCertificate,
                 ));
             }
             verify_peer_certificate(&session.peer_certificates, &chains)

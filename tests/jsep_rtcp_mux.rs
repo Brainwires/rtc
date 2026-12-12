@@ -11,13 +11,13 @@ use std::time::Instant;
 use jsep_common::{
     SESSION, TestResult, crlf, default_peer, exchange, media_sections, port_of, video_track,
 };
+use rtci::Error;
 use rtci::peer_connection::configuration::media_engine::MediaEngine;
 use rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder;
 use rtci::peer_connection::configuration::{RTCConfigurationBuilder, RTCRtcpMuxPolicy};
 use rtci::peer_connection::sdp::RTCSessionDescription;
 use rtci::peer_connection::{RTCPeerConnection, RTCPeerConnectionBuilder};
 use rtci::rtp_transceiver::RTCRtpTransceiverId;
-use rtci::shared::error::Error;
 
 /// The transport lines of a remote section, without `a=rtcp-mux`.
 const TRANSPORT_NO_MUX: &str = "c=IN IP4 0.0.0.0
@@ -169,14 +169,14 @@ fn an_answer_without_rtcp_mux_is_refused_and_the_offer_stays_pending() -> TestRe
 }
 
 /// A peer that writes the BUNDLE attributes in the tagged section only (RFC 9143 section
-/// 7.1.3), which is `SettingEngineBuilder::with_bundle_attributes_repeated(false)`.
+/// 7.1.3), which is `SdpSettings::with_bundle_attributes_repeated(false)`.
 fn tagged_only_peer() -> Result<RTCPeerConnection, Box<dyn std::error::Error>> {
     let mut media_engine = MediaEngine::default();
     media_engine.register_default_codecs()?;
     Ok(RTCPeerConnectionBuilder::new()
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_bundle_attributes_repeated(false)
+                .sdp(|s| s.with_bundle_attributes_repeated(false))
                 .build(),
         )
         .with_media_engine(media_engine)
@@ -568,8 +568,10 @@ fn rtcp_mux_only_again_peer(
         )
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_bundle_attributes_repeated(repeated)
-                .with_rtcp_mux_only_in_subsequent_offers(true)
+                .sdp(|s| {
+                    s.with_bundle_attributes_repeated(repeated)
+                        .with_rtcp_mux_only_in_subsequent_offers(true)
+                })
                 .build(),
         )
         .with_media_engine(media_engine)
@@ -683,7 +685,7 @@ fn every_rtp_section_of_a_bundle_group_multiplexes_rtcp() -> TestResult {
                 .with_media_engine(media_engine)
                 .with_setting_engine(
                     SettingEngineBuilder::new()
-                        .with_bundle_attributes_repeated(repeated)
+                        .sdp(|s| s.with_bundle_attributes_repeated(repeated))
                         .build(),
                 )
                 .build(Instant::now())?)

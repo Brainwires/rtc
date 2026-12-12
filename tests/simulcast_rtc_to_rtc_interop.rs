@@ -12,6 +12,7 @@
 /// 6. Test verifies answerer received packets from all 3 simulcast layers
 use anyhow::Result;
 use bytes::BytesMut;
+use rtci::Error;
 use rtci::interceptor::Registry;
 use rtci::media_stream::MediaStreamTrack;
 use rtci::peer_connection::RTCPeerConnectionBuilder;
@@ -34,7 +35,6 @@ use rtci::rtp_transceiver::rtp_sender::{
 };
 use rtci::rtp_transceiver::{RTCRtpTransceiverDirection, RTCRtpTransceiverInit};
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -60,7 +60,7 @@ async fn test_simulcast_rtc_to_rtc() -> Result<()> {
     log::info!("Answerer bound to {}", answerer_local_addr);
 
     let answerer_setting_engine = SettingEngineBuilder::new()
-        .with_answering_dtls_role(RTCDtlsRole::Server)
+        .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
         .build();
 
     let mut answerer_media_engine = MediaEngine::default();
@@ -150,7 +150,7 @@ async fn test_simulcast_rtc_to_rtc() -> Result<()> {
     log::info!("Offerer bound to {}", offerer_local_addr);
 
     let offerer_setting_engine = SettingEngineBuilder::new()
-        .with_answering_dtls_role(RTCDtlsRole::Server)
+        .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
         .build();
 
     let mut offerer_media_engine = MediaEngine::default();
@@ -231,11 +231,11 @@ async fn test_simulcast_rtc_to_rtc() -> Result<()> {
     let sender_id = offerer_pc.add_track(output_track)?;
     let _ = offerer_pc.add_transceiver_from_kind(
         RtpCodecKind::Audio,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Recvonly,
-            streams: vec![],
-            send_encodings: vec![],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Recvonly)
+                .with_streams(vec![])
+                .with_send_encodings(vec![]),
+        ),
     );
 
     // Add local candidate for offerer

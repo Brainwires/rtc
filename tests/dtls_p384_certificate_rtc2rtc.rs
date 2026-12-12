@@ -13,7 +13,7 @@ use anyhow::Result;
 use dtls::cipher_suite::CipherSuiteId;
 use dtls_sdp_common::{Peer, World};
 use rtci::crypto::{HashAlgorithm, RTCCryptoProvider, SignatureScheme};
-use rtci::peer_connection::certificate::{CertificateParams, RTCCertificate};
+use rtci::peer_connection::certificate::{RTCCertificate, RTCCertificateParams};
 use rtci::peer_connection::configuration::RTCConfigurationBuilder;
 use rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder;
 use rtci::peer_connection::transport::RTCDtlsTransportState;
@@ -44,7 +44,7 @@ fn p384_certificate(provider: &Arc<dyn RTCCryptoProvider>) -> Result<RTCCertific
         &zeroize::Zeroizing::new(key_pair.serialize_der()),
     )?;
     Ok(RTCCertificate::generate_from_signing_key(
-        CertificateParams::new(vec!["p384.rtc.test".to_owned()])?,
+        RTCCertificateParams::new(vec!["p384.rtc.test".to_owned()]),
         SignatureScheme::EcdsaP384Sha384,
         signing_key,
     )?)
@@ -58,7 +58,7 @@ fn peer(
 ) -> Result<Peer> {
     let mut setting_engine = SettingEngineBuilder::new().with_crypto_provider(provider.clone());
     if let Some(suites) = suites {
-        setting_engine = setting_engine.with_dtls_cipher_suites(suites);
+        setting_engine = setting_engine.dtls(|s| s.with_cipher_suites(suites));
     }
     Peer::with_configuration(
         addr,
@@ -69,19 +69,38 @@ fn peer(
     )
 }
 
-/// rcgen's default key, whatever its curve, is accepted by `RTCCertificate::from_key_pair` and
-/// by `rtci_dtls::crypto::CryptoPrivateKey::from_key_pair` (0.6.5 and earlier refused the P-384
-/// key rcgen 0.14.11 gives with "Unsupported key_pair"), and so is a P-384 key by name. The
-/// certificate's first fingerprint is SHA-256 over its DER.
+/// rcgen's default key, whatever its curve, is accepted by
+/// `rtci_dtls::crypto::CryptoPrivateKey::from_key_pair` (0.6.5 and earlier refused the P-384
+/// key rcgen 0.14.11 gives with "Unsupported key_pair"), and importing it via
+/// `RTCCertificate::generate_from_signing_key` works for both. The certificate's first
+/// fingerprint is SHA-256 over its DER.
 #[test]
 fn rcgen_default_and_p384_key_pairs_are_accepted() -> Result<()> {
     let provider = rtci::crypto::default_provider()?;
-    for key_pair in [
-        rcgen::KeyPair::generate()?,
-        rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P384_SHA384)?,
+    for (key_pair, scheme) in [
+        (
+            rcgen::KeyPair::generate()?,
+            SignatureScheme::EcdsaP256Sha256,
+        ),
+        (
+            rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P384_SHA384)?,
+            SignatureScheme::EcdsaP384Sha384,
+        ),
     ] {
         let dtls_key = dtls::crypto::CryptoPrivateKey::from_key_pair(&key_pair, provider.crypto())?;
-        let certificate = RTCCertificate::from_key_pair(key_pair)?;
+        let actual_scheme = if key_pair.is_compatible(&rcgen::PKCS_ECDSA_P384_SHA384) {
+            SignatureScheme::EcdsaP384Sha384
+        } else {
+            scheme
+        };
+        let signing_key = provider
+            .crypto()
+            .import_signing_key(actual_scheme, &key_pair.serialize_der())?;
+        let certificate = RTCCertificate::generate_from_signing_key(
+            RTCCertificateParams::new(vec!["p384.rtc.test".to_owned()]),
+            actual_scheme,
+            signing_key,
+        )?;
         assert_eq!(certificate.dtls_certificate.private_key, dtls_key);
         let der = certificate.dtls_certificate.certificate[0]
             .as_ref()

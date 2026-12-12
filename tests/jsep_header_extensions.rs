@@ -7,6 +7,7 @@ mod jsep_common;
 use std::time::Instant;
 
 use jsep_common::{SESSION, TRANSPORT, TestResult, crlf};
+use rtci::Error;
 use rtci::interceptor::Registry;
 use rtci::peer_connection::configuration::interceptor_registry::register_default_interceptors;
 use rtci::peer_connection::configuration::media_engine::MediaEngine;
@@ -16,7 +17,6 @@ use rtci::rtp_transceiver::rtp_sender::{
     RTCRtpHeaderExtensionCapability, RTCRtpHeaderExtensionEncryption, RtpCodecKind,
 };
 use rtci::rtp_transceiver::{RTCRtpTransceiverDirection, RTCRtpTransceiverInit};
-use rtci::shared::error::Error;
 
 const MID: &str = "urn:ietf:params:rtp-hdrext:sdes:mid";
 const RID: &str = "urn:ietf:params:rtp-hdrext:sdes:rtp-stream-id";
@@ -275,11 +275,11 @@ fn the_default_audio_offer_has_both_audio_levels_clear_and_encrypted() -> TestRe
     let mut pc = default_interceptor_peer()?;
     pc.add_transceiver_from_kind(
         RtpCodecKind::Audio,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendonly,
-            streams: vec![],
-            send_encodings: vec![],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                .with_streams(vec![])
+                .with_send_encodings(vec![]),
+        ),
     )?;
     let offer = pc.create_offer(None)?;
     assert!(

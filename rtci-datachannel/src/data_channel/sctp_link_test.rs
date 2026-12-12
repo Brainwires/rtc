@@ -98,16 +98,16 @@ impl Side {
                     }
                 }
                 Message::DataChannelThreshold(DataChannelThreshold::Low(threshold)) => {
-                    return conn
+                    return Ok(conn
                         .stream(id)?
-                        .set_buffered_amount_low_threshold(threshold as usize);
+                        .set_buffered_amount_low_threshold(threshold as usize)?);
                 }
                 Message::DataChannelThreshold(DataChannelThreshold::High(threshold)) => {
-                    return conn
+                    return Ok(conn
                         .stream(id)?
-                        .set_buffered_amount_high_threshold(threshold as usize);
+                        .set_buffered_amount_high_threshold(threshold as usize)?);
                 }
-                Message::DataChannelClose(_) => return conn.stream(id)?.close(now),
+                Message::DataChannelClose(_) => return Ok(conn.stream(id)?.close(now)?),
                 _ => {}
             }
         }
@@ -230,7 +230,7 @@ impl Pair {
                 ClientConfig::new(TransportConfig::default()),
                 pair.b.addr,
             )
-            .map_err(|e| Error::Other(e.to_string()))?;
+            .expect("SCTP connect");
         pair.a.conn = Some((ch, conn));
         pair.settle()?;
         assert!(pair.a.connected && pair.b.connected, "SCTP handshake");
@@ -298,7 +298,7 @@ impl Pair {
     }
 
     fn a_buffered_amount(&mut self, stream_id: u16) -> Result<usize> {
-        self.a.conn().stream(stream_id)?.buffered_amount()
+        Ok(self.a.conn().stream(stream_id)?.buffered_amount()?)
     }
 }
 

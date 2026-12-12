@@ -255,7 +255,7 @@ async fn main() -> Result<()> {
     configure_simulcast_extension_headers(&mut media_engine)?;
     let registry = register_default_interceptors(Registry::new(), &mut media_engine)?;
     let setting_engine = SettingEngineBuilder::new()
-        .with_tcp_candidate_gathering(false)
+        .ice(|s| s.with_tcp_candidate_gathering(false))
         .build();
     let mut pc = RTCPeerConnectionBuilder::new()
         .with_setting_engine(setting_engine)
@@ -294,10 +294,9 @@ async fn main() -> Result<()> {
         // RFC 9725 section 4.4.4: WHIP ingest offers `sendonly`.
         let tid = pc.add_transceiver_from_track(
             track,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Sendonly,
-                ..Default::default()
-            }),
+            Some(RTCRtpTransceiverInit::with_direction(
+                RTCRtpTransceiverDirection::Sendonly,
+            )),
         )?;
         Some(RTCRtpSenderId::from(tid))
     } else {
@@ -329,10 +328,9 @@ async fn main() -> Result<()> {
         );
         let tid = pc.add_transceiver_from_track(
             track,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Sendonly,
-                ..Default::default()
-            }),
+            Some(RTCRtpTransceiverInit::with_direction(
+                RTCRtpTransceiverDirection::Sendonly,
+            )),
         )?;
         Some(RTCRtpSenderId::from(tid))
     } else {
@@ -359,6 +357,7 @@ async fn main() -> Result<()> {
                 tokio::time::sleep(wait).await;
             }
             OfferOutcome::CounterOffer(_) => bail!("unexpected counter-offer on WHIP"),
+            other => bail!("unexpected WHIP offer outcome: {other:?}"),
         }
     };
     println!("session {}", session.url);

@@ -9,11 +9,11 @@
 //! description's fingerprints change.
 
 use super::RTCPeerConnection;
+use crate::error::{Error, Result};
 use crate::peer_connection::sdp::extract_fingerprints;
 use crate::peer_connection::transport::dtls::fingerprint::{
     RTCDtlsFingerprint, fingerprint_hash, format_fingerprint,
 };
-use shared::error::{Error, Result};
 
 /// What an identity provider's verification of the peer's assertion established (RFC 8827
 /// section 7.4): the identity it attests, and the fingerprints the assertion was bound to.

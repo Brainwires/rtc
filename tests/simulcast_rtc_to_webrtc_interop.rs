@@ -18,6 +18,7 @@
 /// 6. Test verifies webrtc received packets from all 3 simulcast layers
 use anyhow::Result;
 use bytes::BytesMut;
+use rtci::Error;
 use rtci::interceptor::Registry as RtcRegistry;
 use rtci::media_stream::MediaStreamTrack;
 use rtci::peer_connection::RTCPeerConnectionBuilder;
@@ -40,7 +41,6 @@ use rtci::rtp_transceiver::rtp_sender::{
     RTCRtpHeaderExtensionCapability,
 };
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -89,10 +89,7 @@ async fn test_simulcast_rtc_to_webrtc() -> Result<()> {
     /*webrtc_pc
         .add_transceiver_from_kind(
             RTPCodecType::Video,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Recvonly,
-                send_encodings: vec![],
-            }),
+            Some(RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Recvonly).with_send_encodings(vec![])),
         )
         .await?;
     log::info!("Added video transceiver to webrtc");*/
@@ -142,7 +139,7 @@ async fn test_simulcast_rtc_to_webrtc() -> Result<()> {
     // as appdata (a simulcast section has no `a=ssrc` lines to fall back on): this engine's
     // default, `with_msid_appdata(false)` being RFC 9429 section 5.2.1's form.
     let setting_engine = SettingEngineBuilder::new()
-        .with_answering_dtls_role(RTCDtlsRole::Server)
+        .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
         .build();
 
     // Create MediaEngine with simulcast support
@@ -241,11 +238,11 @@ async fn test_simulcast_rtc_to_webrtc() -> Result<()> {
     let sender_id = rtc_pc.add_track(output_track)?;
     let _ = rtc_pc.add_transceiver_from_kind(
         RtpCodecKind::Audio,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Recvonly,
-            streams: vec![],
-            send_encodings: vec![],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Recvonly)
+                .with_streams(vec![])
+                .with_send_encodings(vec![]),
+        ),
     );
 
     // Add local candidate for rtc

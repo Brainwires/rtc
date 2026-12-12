@@ -109,7 +109,7 @@ impl RTCPeerConnection {
     /// credentials), a DTLS transport with the connection's certificates, and SRTP contexts
     /// that follow the connection's header encryption.
     pub(crate) fn add_transport(&mut self) -> Result<TransportId> {
-        let own_credentials = self.setting_engine.unique_transport_credentials;
+        let own_credentials = self.setting_engine.ice.unique_transport_credentials;
         let (ice, dtls, srtp) = self.new_transport_parts(own_credentials)?;
         Ok(self.pipeline_context.transports.insert(ice, dtls, srtp))
     }
@@ -162,10 +162,10 @@ impl RTCPeerConnection {
             }
         }
         ice_transport.agent.set_failed_without_end_of_candidates(
-            self.setting_engine.ice_failed_without_end_of_candidates,
+            self.setting_engine.ice.failed_without_end_of_candidates,
         );
         ice_transport.agent.set_lite_keeps_unselected_candidates(
-            self.setting_engine.ice_lite_keeps_unselected_candidates,
+            self.setting_engine.ice.lite_keeps_unselected_candidates,
         );
         let certificates = self.dtls_transport().certificates.clone();
         let resumption = self.dtls_transport().resumption().cloned();
@@ -225,11 +225,12 @@ impl RTCPeerConnection {
             // keeps them, as an ICE restart keeps them.
             let on_new_addresses = !self
                 .setting_engine
-                .dtls_new_association_on_previous_addresses;
+                .dtls
+                .new_association_on_previous_addresses;
             let kept: Vec<ice::candidate::Candidate> = if on_new_addresses
                 || self
                     .setting_engine
-                    .candidates
+                    .ice
                     .discard_local_candidates_during_ice_restart
             {
                 vec![]
@@ -258,7 +259,7 @@ impl RTCPeerConnection {
                 Some(RTCLocalCandidatesNeededReason::TransportReplaced)
             } else if self
                 .setting_engine
-                .candidates
+                .ice
                 .discard_local_candidates_during_ice_restart
             {
                 Some(RTCLocalCandidatesNeededReason::DiscardedBySetting)
@@ -993,12 +994,12 @@ impl RTCPeerConnection {
         self.write_transport_attributes(d, None);
     }
 
-    /// The connection's mDNS mode (`SettingEngineBuilder::with_multicast_dns_mode`): with
+    /// The connection's mDNS mode (`MdnsSettings::with_mode`): with
     /// `QueryAndGather` its host candidates go out under `.local` names, which an application
     /// with sockets of its own needs mDNS sockets for (see
     /// [`set_multicast_dns_publishing`](Self::set_multicast_dns_publishing)).
     pub fn multicast_dns_mode(&self) -> ice::mdns::MulticastDnsMode {
-        self.setting_engine.multicast_dns.mode
+        self.setting_engine.mdns.mode
     }
 
     /// Tells the connection for which address families the application can send mDNS: an
@@ -1007,7 +1008,7 @@ impl RTCPeerConnection {
     /// address of a family it cannot send on get no published name
     /// (draft-ietf-mmusic-mdns-ice-candidates section 3.1.1 step 4 fails): they go out under a
     /// `.local` name that is not published, or, with
-    /// [`with_multicast_dns_fail_closed`](crate::peer_connection::configuration::setting_engine::SettingEngineBuilder::with_multicast_dns_fail_closed),
+    /// [`with_multicast_dns_fail_closed`](crate::peer_connection::configuration::setting_engine::MdnsSettings::with_fail_closed),
     /// not at all. Call it before adding the host candidates; it holds for every transport,
     /// those made later included, and names registered before stay.
     pub fn set_multicast_dns_publishing(&mut self, publishing: ice::mdns::MulticastDnsPublishing) {
@@ -1039,7 +1040,7 @@ impl RTCPeerConnection {
 
     /// Declares, for every transport (those made later included), whether the application
     /// hands each mDNS datagram to `handle_read` with its destination address in `local_addr`
-    /// (as `SettingEngineBuilder::with_multicast_dns_destination_reported`, for a driver that
+    /// (as `MdnsSettings::with_destination_reported`, for a driver that
     /// knows it): the mDNS group's for one that arrived by multicast, which RFC 6762 section 11
     /// deems on the link whatever its source, the host's own for a unicast one, the unspecified
     /// address when it does not know. `rtci-stream-driver`'s `PeerDriver` declares it.
@@ -1119,7 +1120,7 @@ impl RTCPeerConnection {
     /// Marks which local addresses are RFC 4941 temporary IPv6 addresses (replacing what was
     /// marked before); only the operating system knows, the engine cannot tell from the
     /// bits. With
-    /// [`with_multicast_dns_expose_temporary_ipv6_addresses`](crate::peer_connection::configuration::setting_engine::SettingEngineBuilder::with_multicast_dns_expose_temporary_ipv6_addresses)
+    /// [`with_multicast_dns_expose_temporary_ipv6_addresses`](crate::peer_connection::configuration::setting_engine::MdnsSettings::with_expose_temporary_ipv6_addresses)
     /// and `QueryAndGather`, the host candidates added afterwards on a marked global unicast
     /// address keep their address (draft-ietf-mmusic-mdns-ice-candidates section 3.1.2.3);
     /// otherwise it changes nothing. Call it before adding the host candidates; it holds for

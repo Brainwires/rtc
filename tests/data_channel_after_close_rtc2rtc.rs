@@ -90,10 +90,10 @@ fn connected(send_before_ack: bool) -> Result<Pair> {
     let mut pair = Pair::with_setting_engines(
         "127.0.0.1:50020",
         SettingEngineBuilder::new()
-            .with_answering_dtls_role(RTCDtlsRole::Server)
-            .with_data_channel_send_before_ack(send_before_ack),
+            .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
+            .sctp(|s| s.with_data_channel_send_before_ack(send_before_ack)),
         "127.0.0.1:50021",
-        SettingEngineBuilder::new().with_answering_dtls_role(RTCDtlsRole::Client),
+        SettingEngineBuilder::new().dtls(|s| s.with_answering_role(RTCDtlsRole::Client)),
     )?;
     pair.offerer.pc.create_data_channel("first", None)?;
     pair.negotiate()?;

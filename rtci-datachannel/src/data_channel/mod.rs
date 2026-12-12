@@ -15,6 +15,7 @@ mod data_channel_test;
 #[cfg(test)]
 mod sctp_link_test;
 
+use crate::error::{Error, Result};
 use crate::message::message_type::{MESSAGE_TYPE_CLOSE, MESSAGE_TYPE_THRESHOLD};
 use crate::message::{
     message_channel_ack::*, message_channel_close::*, message_channel_open::*,
@@ -23,7 +24,6 @@ use crate::message::{
 use bytes::{Buf, BytesMut};
 use log::debug;
 use sctp::{PayloadProtocolIdentifier, ReliabilityType};
-use shared::error::{Error, Result};
 use shared::marshal::*;
 use std::collections::VecDeque;
 

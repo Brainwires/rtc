@@ -19,6 +19,7 @@ pub(crate) mod param_type;
 pub(crate) mod param_uknown;
 pub(crate) mod param_zero_checksum_acceptable;
 
+use crate::error::{Error, Result};
 use crate::param::{
     param_add_streams_request::ParamAddStreamsRequest, param_chunk_list::ParamChunkList,
     param_forward_tsn_supported::ParamForwardTsnSupported,
@@ -32,7 +33,6 @@ use crate::param::{
 };
 use param_header::*;
 use param_type::*;
-use shared::error::{Error, Result};
 
 use bytes::{Buf, Bytes, BytesMut};
 use std::{any::Any, fmt};

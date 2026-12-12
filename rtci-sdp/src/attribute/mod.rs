@@ -48,7 +48,7 @@
 
 use std::fmt;
 
-use shared::error::{Error, Result};
+use crate::error::{Error, Result};
 
 use crate::description::common::Attribute;
 
@@ -86,11 +86,17 @@ pub use simulcast::{Rid, RidDirection, RidIdGrammar, Simulcast, SimulcastId};
 pub use source::{Ssrc, SsrcGroup};
 pub use validate::check_attribute;
 
+pub(crate) mod sealed {
+    pub trait Sealed {}
+}
+
 /// An attribute with a value whose grammar this crate knows.
 ///
 /// `parse` takes the text after `a=<name>:` and checks all of it; `Display` writes that text
 /// back in the form the defining RFC gives.
-pub trait TypedAttribute: Sized + fmt::Display {
+///
+/// This trait is sealed and cannot be implemented outside `rtci-sdp`.
+pub trait TypedAttribute: sealed::Sealed + Sized + fmt::Display {
     /// The attribute name, as it follows `a=`.
     const NAME: &'static str;
 
@@ -152,7 +158,7 @@ macro_rules! string_attribute {
 
         impl $name {
             /// Checks `value` against the grammar and wraps it.
-            pub fn new(value: impl Into<String>) -> shared::error::Result<Self> {
+            pub fn new(value: impl Into<String>) -> crate::error::Result<Self> {
                 let value = value.into();
                 <Self as $crate::attribute::TypedAttribute>::parse(&value)
             }
@@ -163,10 +169,12 @@ macro_rules! string_attribute {
             }
         }
 
+        impl $crate::attribute::sealed::Sealed for $name {}
+
         impl $crate::attribute::TypedAttribute for $name {
             const NAME: &'static str = $key;
 
-            fn parse(value: &str) -> shared::error::Result<Self> {
+            fn parse(value: &str) -> crate::error::Result<Self> {
                 let $v = value;
                 if $check {
                     Ok($name(value.to_owned()))
@@ -192,20 +200,20 @@ macro_rules! common_accessors {
         /// none, `Err` when it is malformed.
         pub fn typed<T: $crate::attribute::TypedAttribute>(
             &self,
-        ) -> shared::error::Result<Option<T>> {
+        ) -> crate::error::Result<Option<T>> {
             $crate::attribute::first(&self.attributes)
         }
 
         /// Every `a=<T::NAME>` attribute at this level, parsed, in order.
         pub fn typed_all<T: $crate::attribute::TypedAttribute>(
             &self,
-        ) -> shared::error::Result<Vec<T>> {
+        ) -> crate::error::Result<Vec<T>> {
             $crate::attribute::all(&self.attributes)
         }
 
         /// Whether the property attribute `name` (one without a value, such as
         /// `rtcp-mux`) is present at this level. `Err` when it carries a value.
-        pub fn flag(&self, name: &str) -> shared::error::Result<bool> {
+        pub fn flag(&self, name: &str) -> crate::error::Result<bool> {
             $crate::attribute::flag(&self.attributes, name)
         }
 
@@ -218,7 +226,7 @@ macro_rules! common_accessors {
         /// The direction attribute at this level (`sendrecv`, `sendonly`, `recvonly`,
         /// `inactive`). `Ok(None)` when there is none; `Err` when there are several
         /// (RFC 8866 section 6.7: at most one per level) or when one carries a value.
-        pub fn direction(&self) -> shared::error::Result<Option<$crate::direction::Direction>> {
+        pub fn direction(&self) -> crate::error::Result<Option<$crate::direction::Direction>> {
             let mut found = None;
             for attribute in &self.attributes {
                 let (name, value) = attribute.parts();
@@ -227,7 +235,7 @@ macro_rules! common_accessors {
                     continue;
                 }
                 if value.is_some() || found.is_some() {
-                    return Err(shared::error::Error::SdpInvalidSyntax(format!(
+                    return Err(crate::error::Error::SdpInvalidSyntax(format!(
                         "direction attribute `{name}`"
                     )));
                 }
@@ -237,52 +245,52 @@ macro_rules! common_accessors {
         }
 
         /// `a=extmap` lines at this level (RFC 8285).
-        pub fn extmaps(&self) -> shared::error::Result<Vec<$crate::extmap::ExtMap>> {
+        pub fn extmaps(&self) -> crate::error::Result<Vec<$crate::extmap::ExtMap>> {
             self.typed_all()
         }
 
         /// Whether `a=extmap-allow-mixed` is present at this level (RFC 8285 section 6).
-        pub fn extmap_allow_mixed(&self) -> shared::error::Result<bool> {
+        pub fn extmap_allow_mixed(&self) -> crate::error::Result<bool> {
             self.flag($crate::description::session::ATTR_KEY_EXTMAP_ALLOW_MIXED)
         }
 
         /// `a=ice-ufrag` at this level (RFC 8839 section 5.4).
-        pub fn ice_ufrag(&self) -> shared::error::Result<Option<$crate::attribute::IceUfrag>> {
+        pub fn ice_ufrag(&self) -> crate::error::Result<Option<$crate::attribute::IceUfrag>> {
             self.typed()
         }
 
         /// `a=ice-pwd` at this level (RFC 8839 section 5.4).
-        pub fn ice_pwd(&self) -> shared::error::Result<Option<$crate::attribute::IcePwd>> {
+        pub fn ice_pwd(&self) -> crate::error::Result<Option<$crate::attribute::IcePwd>> {
             self.typed()
         }
 
         /// `a=ice-options` at this level (RFC 8839 section 5.6).
-        pub fn ice_options(&self) -> shared::error::Result<Option<$crate::attribute::IceOptions>> {
+        pub fn ice_options(&self) -> crate::error::Result<Option<$crate::attribute::IceOptions>> {
             self.typed()
         }
 
         /// `a=fingerprint` lines at this level (RFC 8122 section 5).
-        pub fn fingerprints(&self) -> shared::error::Result<Vec<$crate::attribute::Fingerprint>> {
+        pub fn fingerprints(&self) -> crate::error::Result<Vec<$crate::attribute::Fingerprint>> {
             self.typed_all()
         }
 
         /// `a=setup` at this level (RFC 4145 section 4, RFC 8842).
-        pub fn setup(&self) -> shared::error::Result<Option<$crate::attribute::Setup>> {
+        pub fn setup(&self) -> crate::error::Result<Option<$crate::attribute::Setup>> {
             self.typed()
         }
 
         /// `a=tls-id` at this level (RFC 8842 section 4).
-        pub fn tls_id(&self) -> shared::error::Result<Option<$crate::attribute::TlsId>> {
+        pub fn tls_id(&self) -> crate::error::Result<Option<$crate::attribute::TlsId>> {
             self.typed()
         }
 
         /// `a=rtcp-xr` at this level (RFC 3611 section 5.1).
-        pub fn rtcp_xr(&self) -> shared::error::Result<Option<$crate::attribute::RtcpXr>> {
+        pub fn rtcp_xr(&self) -> crate::error::Result<Option<$crate::attribute::RtcpXr>> {
             self.typed()
         }
 
         /// Whether `a=cryptex` is present at this level (RFC 9335 section 4).
-        pub fn cryptex(&self) -> shared::error::Result<bool> {
+        pub fn cryptex(&self) -> crate::error::Result<bool> {
             self.flag($crate::description::session::ATTR_KEY_CRYPTEX)
         }
     };
@@ -293,12 +301,12 @@ pub(crate) use common_accessors;
 macro_rules! session_accessors {
     () => {
         /// `a=group` lines (RFC 5888 section 5), every semantics.
-        pub fn groups(&self) -> shared::error::Result<Vec<$crate::attribute::Group>> {
+        pub fn groups(&self) -> crate::error::Result<Vec<$crate::attribute::Group>> {
             self.typed_all()
         }
 
         /// The `a=group:BUNDLE` lines (RFC 9143 section 5).
-        pub fn bundle_groups(&self) -> shared::error::Result<Vec<$crate::attribute::Group>> {
+        pub fn bundle_groups(&self) -> crate::error::Result<Vec<$crate::attribute::Group>> {
             Ok(self
                 .groups()?
                 .into_iter()
@@ -307,36 +315,36 @@ macro_rules! session_accessors {
         }
 
         /// Whether `a=ice-lite` is present (RFC 8839 section 5.3).
-        pub fn ice_lite(&self) -> shared::error::Result<bool> {
+        pub fn ice_lite(&self) -> crate::error::Result<bool> {
             self.flag($crate::description::session::ATTR_KEY_ICELITE)
         }
 
         /// `a=ice-pacing` (RFC 8839 section 5.5).
-        pub fn ice_pacing(&self) -> shared::error::Result<Option<$crate::attribute::IcePacing>> {
+        pub fn ice_pacing(&self) -> crate::error::Result<Option<$crate::attribute::IcePacing>> {
             self.typed()
         }
 
         /// `a=identity` (RFC 8827 section 5). Only the first one counts.
-        pub fn identity(&self) -> shared::error::Result<Option<$crate::attribute::Identity>> {
+        pub fn identity(&self) -> crate::error::Result<Option<$crate::attribute::Identity>> {
             self.typed()
         }
 
         /// `a=tool` (RFC 8866 section 6.3).
-        pub fn tool(&self) -> shared::error::Result<Option<$crate::attribute::Tool>> {
+        pub fn tool(&self) -> crate::error::Result<Option<$crate::attribute::Tool>> {
             self.typed()
         }
 
         /// `a=type`, the conference type (RFC 8866 section 6.9).
         pub fn conference_type(
             &self,
-        ) -> shared::error::Result<Option<$crate::attribute::ConferenceType>> {
+        ) -> crate::error::Result<Option<$crate::attribute::ConferenceType>> {
             self.typed()
         }
 
         /// `a=msid-semantic` (draft-ietf-mmusic-msid; browsers still write it).
         pub fn msid_semantic(
             &self,
-        ) -> shared::error::Result<Option<$crate::attribute::MsidSemantic>> {
+        ) -> crate::error::Result<Option<$crate::attribute::MsidSemantic>> {
             self.typed()
         }
     };
@@ -347,141 +355,141 @@ pub(crate) use session_accessors;
 macro_rules! media_accessors {
     () => {
         /// `a=mid` (RFC 5888 section 4).
-        pub fn mid(&self) -> shared::error::Result<Option<$crate::attribute::Mid>> {
+        pub fn mid(&self) -> crate::error::Result<Option<$crate::attribute::Mid>> {
             self.typed()
         }
 
         /// `a=msid` lines (RFC 8830 section 2): one per MediaStream the track is in.
-        pub fn msids(&self) -> shared::error::Result<Vec<$crate::attribute::Msid>> {
+        pub fn msids(&self) -> crate::error::Result<Vec<$crate::attribute::Msid>> {
             self.typed_all()
         }
 
         /// `a=ssrc` lines (RFC 5576 section 4.1), one per source attribute.
-        pub fn ssrcs(&self) -> shared::error::Result<Vec<$crate::attribute::Ssrc>> {
+        pub fn ssrcs(&self) -> crate::error::Result<Vec<$crate::attribute::Ssrc>> {
             self.typed_all()
         }
 
         /// `a=ssrc-group` lines (RFC 5576 section 4.2).
-        pub fn ssrc_groups(&self) -> shared::error::Result<Vec<$crate::attribute::SsrcGroup>> {
+        pub fn ssrc_groups(&self) -> crate::error::Result<Vec<$crate::attribute::SsrcGroup>> {
             self.typed_all()
         }
 
         /// `a=rid` lines (RFC 8851 section 10).
-        pub fn rids(&self) -> shared::error::Result<Vec<$crate::attribute::Rid>> {
+        pub fn rids(&self) -> crate::error::Result<Vec<$crate::attribute::Rid>> {
             self.typed_all()
         }
 
         /// `a=simulcast` (RFC 8853 section 5.1).
-        pub fn simulcast(&self) -> shared::error::Result<Option<$crate::attribute::Simulcast>> {
+        pub fn simulcast(&self) -> crate::error::Result<Option<$crate::attribute::Simulcast>> {
             self.typed()
         }
 
         /// `a=rtcp` (RFC 3605 section 2.1).
-        pub fn rtcp(&self) -> shared::error::Result<Option<$crate::attribute::Rtcp>> {
+        pub fn rtcp(&self) -> crate::error::Result<Option<$crate::attribute::Rtcp>> {
             self.typed()
         }
 
         /// Whether `a=rtcp-mux` is present (RFC 5761 section 5.1.1).
-        pub fn rtcp_mux(&self) -> shared::error::Result<bool> {
+        pub fn rtcp_mux(&self) -> crate::error::Result<bool> {
             self.flag($crate::description::session::ATTR_KEY_RTCPMUX)
         }
 
         /// Whether `a=rtcp-mux-only` is present (RFC 8858 section 3).
-        pub fn rtcp_mux_only(&self) -> shared::error::Result<bool> {
+        pub fn rtcp_mux_only(&self) -> crate::error::Result<bool> {
             self.flag($crate::description::session::ATTR_KEY_RTCPMUX_ONLY)
         }
 
         /// Whether `a=rtcp-rsize` is present (RFC 5506 section 5).
-        pub fn rtcp_rsize(&self) -> shared::error::Result<bool> {
+        pub fn rtcp_rsize(&self) -> crate::error::Result<bool> {
             self.flag($crate::description::session::ATTR_KEY_RTCPRSIZE)
         }
 
         /// `a=rtcp-fb` lines (RFC 4585 section 4.2), the wildcard ones included.
-        pub fn rtcp_fbs(&self) -> shared::error::Result<Vec<$crate::attribute::RtcpFb>> {
+        pub fn rtcp_fbs(&self) -> crate::error::Result<Vec<$crate::attribute::RtcpFb>> {
             self.typed_all()
         }
 
         /// `a=rtpmap` lines (RFC 8866 section 6.6).
-        pub fn rtpmaps(&self) -> shared::error::Result<Vec<$crate::attribute::RtpMap>> {
+        pub fn rtpmaps(&self) -> crate::error::Result<Vec<$crate::attribute::RtpMap>> {
             self.typed_all()
         }
 
         /// `a=fmtp` lines (RFC 8866 section 6.15).
-        pub fn fmtps(&self) -> shared::error::Result<Vec<$crate::attribute::Fmtp>> {
+        pub fn fmtps(&self) -> crate::error::Result<Vec<$crate::attribute::Fmtp>> {
             self.typed_all()
         }
 
         /// `a=ptime` (RFC 8866 section 6.4).
-        pub fn ptime(&self) -> shared::error::Result<Option<$crate::attribute::Ptime>> {
+        pub fn ptime(&self) -> crate::error::Result<Option<$crate::attribute::Ptime>> {
             self.typed()
         }
 
         /// `a=maxptime` (RFC 8866 section 6.5).
-        pub fn maxptime(&self) -> shared::error::Result<Option<$crate::attribute::MaxPtime>> {
+        pub fn maxptime(&self) -> crate::error::Result<Option<$crate::attribute::MaxPtime>> {
             self.typed()
         }
 
         /// `a=framerate` (RFC 8866 section 6.13).
-        pub fn framerate(&self) -> shared::error::Result<Option<$crate::attribute::FrameRate>> {
+        pub fn framerate(&self) -> crate::error::Result<Option<$crate::attribute::FrameRate>> {
             self.typed()
         }
 
         /// `a=imageattr` lines (RFC 6236 section 3.1).
-        pub fn imageattrs(&self) -> shared::error::Result<Vec<$crate::attribute::ImageAttr>> {
+        pub fn imageattrs(&self) -> crate::error::Result<Vec<$crate::attribute::ImageAttr>> {
             self.typed_all()
         }
 
         /// `a=content` (RFC 4796 section 5).
-        pub fn content(&self) -> shared::error::Result<Option<$crate::attribute::Content>> {
+        pub fn content(&self) -> crate::error::Result<Option<$crate::attribute::Content>> {
             self.typed()
         }
 
         /// `a=candidate` lines (RFC 8839 section 5.1).
-        pub fn candidates(&self) -> shared::error::Result<Vec<$crate::attribute::Candidate>> {
+        pub fn candidates(&self) -> crate::error::Result<Vec<$crate::attribute::Candidate>> {
             self.typed_all()
         }
 
         /// Whether `a=end-of-candidates` is present (RFC 8840).
-        pub fn end_of_candidates(&self) -> shared::error::Result<bool> {
+        pub fn end_of_candidates(&self) -> crate::error::Result<bool> {
             self.flag($crate::description::session::ATTR_KEY_END_OF_CANDIDATES)
         }
 
         /// `a=remote-candidates` (RFC 8839 section 5.2).
         pub fn remote_candidates(
             &self,
-        ) -> shared::error::Result<Option<$crate::attribute::RemoteCandidates>> {
+        ) -> crate::error::Result<Option<$crate::attribute::RemoteCandidates>> {
             self.typed()
         }
 
         /// `a=sctp-port` (RFC 8841 section 5).
-        pub fn sctp_port(&self) -> shared::error::Result<Option<$crate::attribute::SctpPort>> {
+        pub fn sctp_port(&self) -> crate::error::Result<Option<$crate::attribute::SctpPort>> {
             self.typed()
         }
 
         /// `a=max-message-size` (RFC 8841 section 6).
         pub fn max_message_size(
             &self,
-        ) -> shared::error::Result<Option<$crate::attribute::MaxMessageSize>> {
+        ) -> crate::error::Result<Option<$crate::attribute::MaxMessageSize>> {
             self.typed()
         }
 
         /// `a=sctpmap`, the form `a=sctp-port` replaced (draft-ietf-mmusic-sctp-sdp-05).
-        pub fn sctpmap(&self) -> shared::error::Result<Option<$crate::attribute::SctpMap>> {
+        pub fn sctpmap(&self) -> crate::error::Result<Option<$crate::attribute::SctpMap>> {
             self.typed()
         }
 
         /// `a=orient` (RFC 8866 section 6.8).
-        pub fn orient(&self) -> shared::error::Result<Option<$crate::attribute::Orient>> {
+        pub fn orient(&self) -> crate::error::Result<Option<$crate::attribute::Orient>> {
             self.typed()
         }
 
         /// `a=quality` (RFC 8866 section 6.14).
-        pub fn quality(&self) -> shared::error::Result<Option<$crate::attribute::Quality>> {
+        pub fn quality(&self) -> crate::error::Result<Option<$crate::attribute::Quality>> {
             self.typed()
         }
 
         /// Whether `a=bundle-only` is present (RFC 9143 section 6).
-        pub fn bundle_only(&self) -> shared::error::Result<bool> {
+        pub fn bundle_only(&self) -> crate::error::Result<bool> {
             self.flag($crate::description::session::ATTR_KEY_BUNDLE_ONLY)
         }
     };

@@ -1,9 +1,7 @@
 use crate::{Packet, header::*, util::*};
 
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use crate::error::{Error, Result};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut, Bytes};
 use std::any::Any;
@@ -57,6 +55,8 @@ impl MarshalSize for RawPacket {
 }
 
 impl Marshal for RawPacket {
+    type Error = crate::Error;
+
     /// Marshal encodes the packet in binary.
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         let h = Header::unmarshal(&mut self.0.clone())?;
@@ -69,6 +69,8 @@ impl Marshal for RawPacket {
 }
 
 impl Unmarshal for RawPacket {
+    type Error = crate::Error;
+
     /// Unmarshal decodes the packet from binary.
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where

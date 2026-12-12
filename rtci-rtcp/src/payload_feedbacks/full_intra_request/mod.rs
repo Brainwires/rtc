@@ -1,11 +1,9 @@
 #[cfg(test)]
 mod full_intra_request_test;
 
+use crate::error::{Error, Result};
 use crate::{header::*, packet::*, util::*};
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut};
 use std::any::Any;
@@ -93,6 +91,8 @@ impl MarshalSize for FullIntraRequest {
 }
 
 impl Marshal for FullIntraRequest {
+    type Error = crate::Error;
+
     /// Marshal encodes the FullIntraRequest
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         // RFC 5104 4.3.1.1: "The FCI field MUST contain one or more FIR entries."
@@ -128,6 +128,8 @@ impl Marshal for FullIntraRequest {
 }
 
 impl Unmarshal for FullIntraRequest {
+    type Error = crate::Error;
+
     /// Unmarshal decodes the FullIntraRequest
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where

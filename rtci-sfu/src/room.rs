@@ -55,6 +55,7 @@ pub struct PublishedTrack {
 
 /// Event produced by room state transitions.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum RoomEvent {
     /// A participant joined the room.
     ParticipantJoined {

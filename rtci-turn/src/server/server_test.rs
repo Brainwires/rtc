@@ -131,7 +131,7 @@ fn build_request(
 struct RawAttr(AttrType, Vec<u8>);
 
 impl Setter for RawAttr {
-    fn add_to(&self, m: &mut Message) -> shared::error::Result<()> {
+    fn add_to(&self, m: &mut Message) -> stun::Result<()> {
         m.add(self.0, &self.1);
         Ok(())
     }
@@ -529,7 +529,10 @@ fn channel_data_to_a_tcp_client_is_padded() {
         ]]
     );
     // And the stream framer reads the same length.
-    assert_eq!(stream_frame_len(&sent[0], MAX_STREAM_FRAME), Ok(Some(12)));
+    assert_eq!(
+        stream_frame_len(&sent[0], MAX_STREAM_FRAME).unwrap(),
+        Some(12)
+    );
 }
 
 #[test]
@@ -1543,52 +1546,52 @@ fn stream_frames_are_stun_or_padded_channel_data() {
         .build(&[Box::new(BINDING_REQUEST), Box::new(TransactionId::new())])
         .unwrap();
     assert_eq!(
-        stream_frame_len(&binding.raw, MAX_STREAM_FRAME),
-        Ok(Some(20))
+        stream_frame_len(&binding.raw, MAX_STREAM_FRAME).unwrap(),
+        Some(20)
     );
     assert_eq!(
-        stream_frame_len(&binding.raw[..19], MAX_STREAM_FRAME),
-        Ok(None)
+        stream_frame_len(&binding.raw[..19], MAX_STREAM_FRAME).unwrap(),
+        None
     );
-    assert_eq!(stream_frame_len(&[], MAX_STREAM_FRAME), Ok(None));
+    assert_eq!(stream_frame_len(&[], MAX_STREAM_FRAME).unwrap(), None);
     assert_eq!(
-        stream_frame_len(&[0x40, 0x00, 0x00], MAX_STREAM_FRAME),
-        Ok(None)
-    );
-    assert_eq!(
-        stream_frame_len(&[0x40, 0x00, 0x00, 0x05], MAX_STREAM_FRAME),
-        Ok(Some(12))
+        stream_frame_len(&[0x40, 0x00, 0x00], MAX_STREAM_FRAME).unwrap(),
+        None
     );
     assert_eq!(
-        stream_frame_len(&[0x40, 0x00, 0x00, 0x08], MAX_STREAM_FRAME),
-        Ok(Some(12))
+        stream_frame_len(&[0x40, 0x00, 0x00, 0x05], MAX_STREAM_FRAME).unwrap(),
+        Some(12)
     );
     assert_eq!(
-        stream_frame_len(&[0x40, 0x00, 0x00, 0x00], MAX_STREAM_FRAME),
-        Ok(Some(4))
+        stream_frame_len(&[0x40, 0x00, 0x00, 0x08], MAX_STREAM_FRAME).unwrap(),
+        Some(12)
     );
     assert_eq!(
-        stream_frame_len(&[0x40, 0x00, 0xff, 0xff], MAX_STREAM_FRAME),
-        Ok(Some(65_540))
+        stream_frame_len(&[0x40, 0x00, 0x00, 0x00], MAX_STREAM_FRAME).unwrap(),
+        Some(4)
     );
     assert_eq!(
+        stream_frame_len(&[0x40, 0x00, 0xff, 0xff], MAX_STREAM_FRAME).unwrap(),
+        Some(65_540)
+    );
+    assert!(matches!(
         stream_frame_len(&[0x40, 0x00, 0x00, 0x40], 32),
         Err(StreamError::TooLong)
-    );
-    assert_eq!(
+    ));
+    assert!(matches!(
         stream_frame_len(&[0x80, 0, 0, 0], MAX_STREAM_FRAME),
         Err(StreamError::NotStun)
-    );
-    assert_eq!(
+    ));
+    assert!(matches!(
         stream_frame_len(&[0xc0, 0, 0, 0], MAX_STREAM_FRAME),
         Err(StreamError::NotStun)
-    );
+    ));
     let mut not_stun = binding.raw.clone();
     not_stun[4] ^= 0xff;
-    assert_eq!(
+    assert!(matches!(
         stream_frame_len(&not_stun, MAX_STREAM_FRAME),
         Err(StreamError::NotStun)
-    );
+    ));
 }
 
 #[test]

@@ -6,7 +6,6 @@ use sansio::Protocol;
 use bytes::BytesMut;
 use clap::Parser;
 use rtci_stun::agent::StunEvent;
-use shared::error::Error;
 use shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::net::UdpSocket;
 use std::time::Instant;
@@ -21,7 +20,7 @@ struct Cli {
     server: String,
 }
 
-fn main() -> Result<(), Error> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
 
     let server = cli.server;

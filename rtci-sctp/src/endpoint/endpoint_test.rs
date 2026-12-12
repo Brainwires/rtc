@@ -1,6 +1,6 @@
 use super::*;
 use crate::association::Event;
-use shared::error::{Error, Result};
+use crate::error::{Error, Result};
 
 use crate::AssociationError;
 use crate::association::state::{AckMode, AssociationState};
@@ -421,9 +421,7 @@ fn establish_session_pair(
 
     {
         let s1 = pair.server_conn_mut(server_ch).accept_stream().unwrap();
-        if si != s1.stream_identifier {
-            return Err(Error::Other("si should match".to_owned()));
-        }
+        assert_eq!(si, s1.stream_identifier, "si should match");
     }
     pair.drive();
 
@@ -431,17 +429,15 @@ fn establish_session_pair(
     let chunks = pair.server_stream(server_ch, si)?.read_sctp()?.unwrap();
     let n = chunks.read(&mut buf)?;
 
-    if n != hello_msg.len() {
-        return Err(Error::Other("received data must by 3 bytes".to_owned()));
-    }
+    assert_eq!(n, hello_msg.len(), "received data must be 3 bytes");
 
-    if chunks.ppi != PayloadProtocolIdentifier::Dcep {
-        return Err(Error::Other("unexpected ppi".to_owned()));
-    }
+    assert_eq!(
+        chunks.ppi,
+        PayloadProtocolIdentifier::Dcep,
+        "unexpected ppi"
+    );
 
-    if buf[..n] != hello_msg {
-        return Err(Error::Other("received data mismatch".to_owned()));
-    }
+    assert_eq!(&buf[..n], &hello_msg, "received data mismatch");
     pair.drive();
 
     Ok(())

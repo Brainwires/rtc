@@ -16,7 +16,6 @@ use rtci_ice::crypto;
 use rtci_ice::state::*;
 use rtci_ice::{Credentials, Event};
 use sansio::Protocol;
-use shared::error::Error;
 use shared::{TransportContext, TransportMessage, TransportProtocol};
 use std::io;
 use std::io::Write;
@@ -110,7 +109,7 @@ struct Cli {
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Error> {
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
     if cli.debug {
         let log_level = log::LevelFilter::from_str(&cli.log_level).unwrap();
@@ -190,7 +189,7 @@ async fn main() -> Result<(), Error> {
             failed_timeout: Some(Duration::from_secs(5)),
             ..Default::default()
         }),
-        crypto::default_provider().map_err(|e| Error::Other(e.to_string()))?,
+        crypto::default_provider()?,
     )?;
 
     let client = Arc::new(Client::builder(TokioExecutor::new()).build_http::<Body>());
@@ -233,18 +232,11 @@ async fn main() -> Result<(), Error> {
     } = ice_agent.get_local_credentials();
 
     println!("posting remoteAuth with {local_ufrag}:{local_pwd}");
-    let req = match Request::builder()
+    let req = Request::builder()
         .method(Method::POST)
         .uri(format!("http://localhost:{remote_http_port}/remoteAuth"))
-        .body(Body::from(format!("{local_ufrag}:{local_pwd}")))
-    {
-        Ok(req) => req,
-        Err(err) => return Err(Error::Other(format!("{err}"))),
-    };
-    let resp = match client.request(req).await {
-        Ok(resp) => resp,
-        Err(err) => return Err(Error::Other(format!("{err}"))),
-    };
+        .body(Body::from(format!("{local_ufrag}:{local_pwd}")))?;
+    let resp = client.request(req).await?;
     println!("Response from remoteAuth: {}", resp.status());
 
     let (remote_ufrag, remote_pwd) = {

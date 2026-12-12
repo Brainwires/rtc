@@ -17,8 +17,8 @@ pub mod sample_reader;
 
 pub use sample_reader::{H26xSample, H26xSampleReader};
 
+use crate::error::{Error, Result};
 use bytes::{BufMut, BytesMut};
-use shared::error::{Error, Result};
 use std::fmt;
 use std::io::Read;
 
@@ -505,11 +505,7 @@ impl<R: Read> H26xReader<R> {
             self.nal_prefix_parsed = true;
         }
 
-        loop {
-            let Some(read_byte) = self.read1()? else {
-                break;
-            };
-
+        while let Some(read_byte) = self.read1()? {
             let nal_found = self.process_byte(read_byte);
             if nal_found {
                 if self.is_hevc {

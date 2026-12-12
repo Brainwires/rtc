@@ -1,10 +1,8 @@
 #[cfg(test)]
 mod transmission_offset_extension_test;
 
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use crate::error::{Error, Result};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut};
 
@@ -36,6 +34,8 @@ pub struct TransmissionOffsetExtension {
 }
 
 impl Unmarshal for TransmissionOffsetExtension {
+    type Error = crate::Error;
+
     fn unmarshal<B>(buf: &mut B) -> Result<Self>
     where
         Self: Sized,
@@ -59,6 +59,8 @@ impl MarshalSize for TransmissionOffsetExtension {
 }
 
 impl Marshal for TransmissionOffsetExtension {
+    type Error = crate::Error;
+
     /// # Errors
     ///
     /// Fails for an offset that does not fit 24 bits.
@@ -67,10 +69,7 @@ impl Marshal for TransmissionOffsetExtension {
             return Err(Error::ErrBufferTooSmall);
         }
         if !(TRANSMISSION_OFFSET_MIN..=TRANSMISSION_OFFSET_MAX).contains(&self.offset) {
-            return Err(Error::Other(format!(
-                "toffset: {} does not fit a signed 24-bit field",
-                self.offset
-            )));
+            return Err(Error::TransmissionOffsetOutOfRange(self.offset));
         }
         buf.put_u8((self.offset >> 16) as u8);
         buf.put_u16(self.offset as u16);

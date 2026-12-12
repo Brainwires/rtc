@@ -34,6 +34,8 @@ impl CipherSuiteAes128Ccm {
     }
 }
 
+impl crate::cipher_suite::sealed::Sealed for CipherSuiteAes128Ccm {}
+
 impl CipherSuite for CipherSuiteAes128Ccm {
     fn to_string(&self) -> String {
         format!("{}", self.id)
@@ -112,16 +114,12 @@ impl CipherSuite for CipherSuiteAes128Ccm {
     }
 
     fn encrypt(&mut self, pkt_rlh: &RecordLayerHeader, raw: &[u8]) -> Result<Vec<u8>> {
-        let ccm = self.ccm.as_mut().ok_or(Error::Other(
-            "CipherSuite has not been initialized, unable to encrypt".to_owned(),
-        ))?;
+        let ccm = self.ccm.as_mut().ok_or(Error::CipherSuiteNotInitialized)?;
         ccm.encrypt(pkt_rlh, raw)
     }
 
     fn decrypt(&mut self, input: &[u8]) -> Result<Vec<u8>> {
-        let ccm = self.ccm.as_mut().ok_or(Error::Other(
-            "CipherSuite has not been initialized, unable to decrypt".to_owned(),
-        ))?;
+        let ccm = self.ccm.as_mut().ok_or(Error::CipherSuiteNotInitialized)?;
         ccm.decrypt(input)
     }
 
@@ -131,9 +129,7 @@ impl CipherSuite for CipherSuiteAes128Ccm {
         raw: &[u8],
         connection_id: &[u8],
     ) -> Result<Vec<u8>> {
-        let ccm = self.ccm.as_mut().ok_or(Error::Other(
-            "CipherSuite has not been initialized, unable to encrypt".to_owned(),
-        ))?;
+        let ccm = self.ccm.as_mut().ok_or(Error::CipherSuiteNotInitialized)?;
         ccm.encrypt_with(pkt_rlh, raw, Some(connection_id))
     }
 
@@ -142,9 +138,7 @@ impl CipherSuite for CipherSuiteAes128Ccm {
         input: &[u8],
         connection_id: &[u8],
     ) -> Result<Vec<u8>> {
-        let ccm = self.ccm.as_mut().ok_or(Error::Other(
-            "CipherSuite has not been initialized, unable to decrypt".to_owned(),
-        ))?;
+        let ccm = self.ccm.as_mut().ok_or(Error::CipherSuiteNotInitialized)?;
         ccm.decrypt_with(input, Some(connection_id))
     }
 }

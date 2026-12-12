@@ -3,6 +3,7 @@ use crate::data_channel::internal::RTCDataChannelInternal;
 use crate::data_channel::message::RTCDataChannelMessage;
 use crate::data_channel::registry::DataChannelRegistry;
 use crate::data_channel::state::RTCDataChannelState;
+use crate::error::{Error, Result};
 use crate::peer_connection::event::data_channel_event::RTCDataChannelEvent;
 use crate::peer_connection::event::{
     RTCEventInternal, RTCPeerConnectionEvent, TaggedRTCEventInternal,
@@ -20,7 +21,6 @@ use datachannel::message::message_channel_close::DataChannelClose;
 use log::{debug, warn};
 use sctp::{PayloadProtocolIdentifier, StreamId};
 use shared::TransportContext;
-use shared::error::{Error, Result};
 use shared::marshal::Marshal;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -75,7 +75,7 @@ pub(crate) struct DataChannelHandler<'a> {
     /// reports one.
     max_channels: Option<u16>,
     /// Whether an in-band channel this side dialed is announced open once its
-    /// DATA_CHANNEL_OPEN has been written (`SettingEngineBuilder::with_data_channel_send_before_ack`,
+    /// DATA_CHANNEL_OPEN has been written (`SctpSettings::with_data_channel_send_before_ack`,
     /// on by default), rather than when the DATA_CHANNEL_ACK arrives.
     open_on_open_sent: bool,
 }
@@ -823,7 +823,7 @@ impl<'a>
                             format!(
                                 "the peer's incomplete messages would exceed the inbound \
                                  reassembly limit of {limit} bytes \
-                                 (SettingEngineBuilder::with_sctp_inbound_reassembly_limit)"
+                                 (SctpSettings::with_inbound_reassembly_limit)"
                             ),
                         ),
                     );
@@ -1413,7 +1413,7 @@ mod tests {
         let err = handler
             .emit_data_channel_opened(now, TransportContext::default(), 99)
             .unwrap_err();
-        assert_eq!(err, Error::ErrDataChannelNotExisted);
+        assert!(matches!(err, Error::ErrDataChannelNotExisted));
     }
 
     /// A second `SCTPHandshakeComplete` must not re-dial an already-dialed
@@ -1621,7 +1621,9 @@ mod tests {
         assert_eq!(error.error_detail, RTCErrorDetailType::DataChannelFailure);
         assert!(
             error.message.contains("65536")
-                && error.message.contains("with_sctp_inbound_reassembly_limit"),
+                && error
+                    .message
+                    .contains("SctpSettings::with_inbound_reassembly_limit"),
             "{}",
             error.message
         );

@@ -7,8 +7,9 @@
 //! request was signed with, whatever the server has asked for since.
 use std::sync::Arc;
 
+use crate::error::Result;
 use crypto::{RTCCrypto, SecretVec};
-use shared::error::Result;
+use stun::Error as ChallengeError;
 use stun::attributes::{
     ATTR_MESSAGE_INTEGRITY, ATTR_MESSAGE_INTEGRITY_SHA256, ATTR_NONCE, ATTR_PASSWORD_ALGORITHMS,
     ATTR_REALM,
@@ -17,7 +18,7 @@ use stun::error_code::{
     CODE_BAD_REQUEST, CODE_STALE_NONCE, CODE_UNAUTHORIZED, ErrorCode, ErrorCodeAttribute,
 };
 use stun::integrity::long_term_key;
-use stun::long_term::{ChallengeError, LongTermCredentials, LongTermResponse};
+use stun::long_term::{LongTermCredentials, LongTermResponse};
 use stun::message::{CLASS_ERROR_RESPONSE, Getter, Message, Setter};
 use stun::nonce_cookie::SecurityFeatures;
 use stun::password_algorithm::{
@@ -99,7 +100,7 @@ impl Credential {
         new: Option<(&Message, &Message)>,
         crypto: &dyn RTCCrypto,
     ) -> std::result::Result<Self, ChallengeError> {
-        let unusable = |err: shared::error::Error| ChallengeError::Unusable(err.to_string());
+        let unusable = |err: stun::Error| ChallengeError::Unusable(err.to_string());
 
         // What the new challenge says, less whatever follows an integrity attribute
         // (RFC 8489 §9).
@@ -204,7 +205,7 @@ impl Credential {
             None,
             crypto,
         )
-        .map_err(|err| shared::error::Error::Other(err.to_string()))
+        .map_err(crate::Error::from)
     }
 
     /// The authentication attributes of a request made with this credential; `None` before
@@ -264,6 +265,7 @@ impl Credential {
                     unsigned
                 }
             }
+            _ => return Ok(Checked::NeverReceived),
         };
         Ok(Checked::Valid(valid))
     }

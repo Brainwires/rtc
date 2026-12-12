@@ -8,9 +8,9 @@ use crate::content::ContentType;
 use crate::dtls13::handshake_test::{
     Pair, application_data, client_addr, client_builder, server_addr, server_builder, take,
 };
+use crate::error::Result;
 use crate::extension::EXTENSION_CONNECTION_ID;
 use bytes::BytesMut;
-use shared::error::Result;
 use std::net::SocketAddr;
 
 const TLS12_CID: u8 = 25;

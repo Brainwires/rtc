@@ -72,6 +72,8 @@ impl MarshalSize for ReceiverReferenceTimeReportBlock {
 }
 
 impl Marshal for ReceiverReferenceTimeReportBlock {
+    type Error = crate::Error;
+
     /// marshal_to encodes the ReceiverReferenceTimeReportBlock in binary
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         if buf.remaining_mut() < self.marshal_size() {
@@ -89,6 +91,8 @@ impl Marshal for ReceiverReferenceTimeReportBlock {
 }
 
 impl Unmarshal for ReceiverReferenceTimeReportBlock {
+    type Error = crate::Error;
+
     /// Unmarshal decodes the ReceiverReferenceTimeReportBlock from binary
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where

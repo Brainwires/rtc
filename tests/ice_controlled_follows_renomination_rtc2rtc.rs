@@ -375,7 +375,7 @@ fn data_from_another_valid_pair_is_received_and_the_highest_priority_pair_is_kep
 #[test]
 fn data_from_another_valid_pair_is_dropped_when_only_the_selected_pair_is_accepted() -> Result<()> {
     let hardened = SettingEngineBuilder::new()
-        .with_ice_data_from_selected_pair_only(true)
+        .ice(|s| s.with_data_from_selected_pair_only(true))
         .build();
     let (mut world, _, _) = moved_world(hardened, false)?;
     let channel = world.peers[0].channel.expect("an open channel");
@@ -403,7 +403,7 @@ fn data_from_another_valid_pair_is_dropped_when_only_the_selected_pair_is_accept
 #[test]
 fn data_flows_after_the_controlling_agent_moves_to_another_pair() -> Result<()> {
     let latest = SettingEngineBuilder::new()
-        .with_ice_nomination_acceptance(NominationAcceptance::Latest)
+        .ice(|s| s.with_nomination_acceptance(NominationAcceptance::Latest))
         .build();
     let (mut world, _, _) = moved_world(latest, true)?;
 

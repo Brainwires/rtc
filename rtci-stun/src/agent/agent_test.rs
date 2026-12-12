@@ -2,7 +2,7 @@ use std::ops::Add;
 use std::time::Duration;
 
 use super::*;
-use shared::error::*;
+use crate::error::*;
 
 #[test]
 fn test_agent_process_in_transaction() -> Result<()> {
@@ -52,12 +52,11 @@ fn test_agent_process() -> Result<()> {
 
     let result = a.process(m);
     if let Err(err) = result {
-        assert_eq!(
-            err,
-            Error::ErrAgentClosed,
+        assert!(
+            matches!(err, Error::ErrAgentClosed),
             "closed agent should return <{}>, but got <{}>",
             Error::ErrAgentClosed,
-            err,
+            err
         );
     } else {
         panic!("expected error, but got ok");
@@ -75,12 +74,11 @@ fn test_agent_start() -> Result<()> {
 
     let result = a.start(id, deadline);
     if let Err(err) = result {
-        assert_eq!(
-            err,
-            Error::ErrTransactionExists,
+        assert!(
+            matches!(err, Error::ErrTransactionExists),
             "duplicate start should return <{}>, got <{}>",
             Error::ErrTransactionExists,
-            err,
+            err
         );
     } else {
         panic!("expected error, but got ok");
@@ -90,12 +88,11 @@ fn test_agent_start() -> Result<()> {
     let id = TransactionId::new();
     let result = a.start(id, deadline);
     if let Err(err) = result {
-        assert_eq!(
-            err,
-            Error::ErrAgentClosed,
+        assert!(
+            matches!(err, Error::ErrAgentClosed),
             "start on closed agent should return <{}>, got <{}>",
             Error::ErrAgentClosed,
-            err,
+            err
         );
     } else {
         panic!("expected error, but got ok");
@@ -110,12 +107,11 @@ fn test_agent_stop() -> Result<()> {
 
     let result = a.stop(TransactionId::default());
     if let Err(err) = result {
-        assert_eq!(
-            err,
-            Error::ErrTransactionNotExists,
+        assert!(
+            matches!(err, Error::ErrTransactionNotExists),
             "unexpected error: {}, should be {}",
             Error::ErrTransactionNotExists,
-            err,
+            err
         );
     } else {
         panic!("expected error, but got ok");
@@ -135,12 +131,11 @@ fn test_agent_stop() -> Result<()> {
 
     let result = a.close();
     if let Err(err) = result {
-        assert_eq!(
-            err,
-            Error::ErrAgentClosed,
+        assert!(
+            matches!(err, Error::ErrAgentClosed),
             "a.Close returned {} instead of {}",
             Error::ErrAgentClosed,
-            err,
+            err
         );
     } else {
         panic!("expected error, but got ok");
@@ -148,12 +143,11 @@ fn test_agent_stop() -> Result<()> {
 
     let result = a.stop(TransactionId::default());
     if let Err(err) = result {
-        assert_eq!(
-            err,
-            Error::ErrAgentClosed,
+        assert!(
+            matches!(err, Error::ErrAgentClosed),
             "unexpected error: {}, should be {}",
             Error::ErrAgentClosed,
-            err,
+            err
         );
     } else {
         panic!("expected error, but got ok");

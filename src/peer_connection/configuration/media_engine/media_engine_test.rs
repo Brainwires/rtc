@@ -348,11 +348,11 @@ fn test_media_engine_header_extension_direction() -> Result<()> {
     ] {
         let mut m = MediaEngine::default();
         m.register_codec(opus(), RtpCodecKind::Audio)?;
-        assert_eq!(
+        assert!(matches!(
             m.register_header_extension(extension(MID_URI), RtpCodecKind::Audio, Some(direction))
                 .unwrap_err(),
             Error::ErrRegisterHeaderExtensionInvalidDirection
-        );
+        ));
     }
 
     Ok(())
@@ -366,11 +366,11 @@ fn test_media_engine_double_register() -> Result<()> {
     m.register_codec(opus(), RtpCodecKind::Audio)?;
     assert_eq!(m.audio_codecs.len(), 1);
 
-    assert_eq!(
+    assert!(matches!(
         m.register_codec(opus(), RtpCodecKind::Unspecified)
             .unwrap_err(),
         Error::ErrUnknownType
-    );
+    ));
 
     // Registering an extension twice keeps one entry, now covering both kinds.
     m.register_header_extension(extension(MID_URI), RtpCodecKind::Audio, None)?;

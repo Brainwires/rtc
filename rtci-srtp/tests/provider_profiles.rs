@@ -9,12 +9,12 @@ use crypto::{
 };
 use crypto::{CryptoAlgorithm, CryptoError, RTCCrypto, RTCCryptoProvider, RTCRandom};
 use rtci_srtp::context::Context;
+use rtci_srtp::error::Result;
 use rtci_srtp::option::{
     srtcp_no_replay_protection, srtcp_replay_protection, srtp_no_replay_protection,
     srtp_replay_protection,
 };
 use rtci_srtp::protection_profile::ProtectionProfile;
-use shared::error::Result;
 use shared::marshal::Marshal;
 
 const PROFILES: [ProtectionProfile; 10] = ProtectionProfile::ALL;

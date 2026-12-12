@@ -5,7 +5,7 @@ use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::str::FromStr;
 
-use shared::error::{Error, Result};
+use crate::error::{Error, Result};
 
 /// An IPv4 or IPv6 network: an address and a prefix length (`10.0.0.0/8`, `fe80::/10`).
 ///
@@ -28,9 +28,7 @@ impl IpRange {
             IpAddr::V6(_) => 128,
         };
         if prefix > bits {
-            return Err(Error::Other(format!(
-                "prefix /{prefix} is longer than the address {addr}"
-            )));
+            return Err(Error::InvalidPrefixLength { prefix, addr });
         }
         let network = match addr {
             IpAddr::V4(v4) => IpAddr::V4(Ipv4Addr::from(u32::from(v4) & mask32(prefix))),
@@ -110,13 +108,13 @@ impl FromStr for IpRange {
         };
         let addr: IpAddr = addr
             .parse()
-            .map_err(|_| Error::Other(format!("{s:?} is not an IP address or range")))?;
+            .map_err(|_| Error::InvalidPolicyNetwork(s.to_owned()))?;
         match prefix {
             None => Ok(Self::host(addr)),
             Some(prefix) => {
                 let prefix: u8 = prefix
                     .parse()
-                    .map_err(|_| Error::Other(format!("{s:?}: the prefix is not a number")))?;
+                    .map_err(|_| Error::InvalidPolicyPrefix(s.to_owned()))?;
                 Self::new(addr, prefix)
             }
         }

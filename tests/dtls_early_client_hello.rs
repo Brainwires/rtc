@@ -33,7 +33,9 @@ fn client_hello(datagram: &[u8], message_seq: u16) -> bool {
 
 #[test]
 fn the_offerer_takes_a_client_hello_that_arrives_before_the_answer() -> Result<()> {
-    let lite = SettingEngineBuilder::new().with_lite(true).build();
+    let lite = SettingEngineBuilder::new()
+        .ice(|s| s.with_lite(true))
+        .build();
     let mut world = World::new(
         Peer::new("10.0.0.1:5000", lite)?,
         // The answerer takes the DTLS client role (`a=setup:active`): as the controlling
@@ -41,7 +43,7 @@ fn the_offerer_takes_a_client_hello_that_arrives_before_the_answer() -> Result<(
         Peer::new(
             "10.0.0.2:5000",
             SettingEngineBuilder::new()
-                .with_answering_dtls_role(RTCDtlsRole::Client)
+                .dtls(|s| s.with_answering_role(RTCDtlsRole::Client))
                 .build(),
         )?,
     );

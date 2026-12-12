@@ -80,7 +80,7 @@ fn test_renegotation_info() -> Result<()> {
     use crate::crypto::Certificate;
     use crate::extension::Extension;
 
-    let provider = crypto::default_provider().map_err(|err| Error::Crypto(err.to_string()))?;
+    let provider = crypto::default_provider().map_err(Error::Crypto)?;
     let config = Arc::new(
         ConfigBuilder::default()
             .with_crypto_provider(provider.clone())
@@ -769,7 +769,7 @@ fn test_a_wrong_cookie_does_not_end_the_flight() {
 
     for _ in 0..3 {
         conn.handshake_rx = Some(());
-        assert_eq!(conn.handshake(Instant::now()), Ok(()));
+        assert!(conn.handshake(Instant::now()).is_ok());
         assert!(conn.current_handshake_state == HandshakeState::Waiting);
         assert!(!conn.is_failed());
         assert!(conn.outgoing_raw_packet().is_none(), "no alert is sent");
@@ -800,7 +800,7 @@ fn a_client_hello_offering_only_the_null_cipher_suite_is_refused() -> Result<()>
     use crate::config::ConfigBuilder;
     use crate::crypto::Certificate;
 
-    let provider = crypto::default_provider().map_err(|err| Error::Crypto(err.to_string()))?;
+    let provider = crypto::default_provider().map_err(Error::Crypto)?;
     let config = Arc::new(
         ConfigBuilder::default()
             .with_crypto_provider(provider.clone())

@@ -155,6 +155,7 @@ impl LinkProfile {
 
 /// What a host's uplink did so far.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct LinkStats {
     /// Datagrams the host sent.
     pub sent: u64,
@@ -214,6 +215,7 @@ pub struct Sent {
 
 /// RFC 7983 wire-level datagram classification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Wire {
     /// STUN message type (`0..=3` first byte).
     Stun(u16),
@@ -272,6 +274,7 @@ impl Wire {
 
 /// Filter decision for a simulated datagram.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SentFate {
     /// Allowed onto the simulated link.
     Passed,

@@ -64,6 +64,8 @@ pub mod agent;
 pub mod attributes;
 /// Candidate types, priorities, and SDP `a=candidate` parsing.
 pub mod candidate;
+/// Typed errors returned by ICE agent, candidate, mDNS, and URL operations.
+pub mod error;
 /// 1:1 NAT address mapping for the host candidates the application adds.
 pub(crate) mod external_ip_mapper;
 /// Entry points for stateful fuzz targets. Gated behind `cfg(fuzzing)`; not part of the
@@ -95,3 +97,4 @@ pub use agent::{
     agent_stats::{CandidatePairStats, CandidateStats},
     remote_policy::{AddressDirection, AddressPurpose, IceAddressPolicy},
 };
+pub use error::{Error, Result};

@@ -6,8 +6,8 @@ use super::key_schedule_test::hex;
 use super::record::*;
 use super::suite::Suite13;
 use crate::cipher_suite::CipherSuiteId;
+use crate::error::{Error, Result};
 use crypto::HEADER_MASK_SAMPLE_LEN;
-use shared::error::{Error, Result};
 use std::sync::Arc;
 
 fn provider() -> Arc<dyn crypto::RTCCryptoProvider> {

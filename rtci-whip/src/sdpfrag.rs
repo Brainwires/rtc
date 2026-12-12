@@ -65,6 +65,7 @@ pub struct FragMedia {
 
 /// Why a body is not a trickle ICE SDP fragment.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum SdpFragError {
     /// The body is not UTF-8.
     #[error("the fragment is not UTF-8")]

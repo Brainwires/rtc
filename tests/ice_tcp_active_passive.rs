@@ -59,10 +59,12 @@ impl TcpPeerRunner {
 
         // Configure offer peer with TCP active candidate
         let offer_setting_engine = SettingEngineBuilder::new()
-            .with_network_types(vec![
-                ice::network_type::NetworkType::Tcp4,
-                ice::network_type::NetworkType::Tcp6,
-            ])
+            .ice(|s| {
+                s.with_network_types(vec![
+                    ice::network_type::NetworkType::Tcp4,
+                    ice::network_type::NetworkType::Tcp6,
+                ])
+            })
             .build();
 
         let offer_config = RTCConfigurationBuilder::new().build();
@@ -92,11 +94,13 @@ impl TcpPeerRunner {
 
         // Configure answer peer with TCP passive candidate
         let answer_setting_engine = SettingEngineBuilder::new()
-            .with_answering_dtls_role(RTCDtlsRole::Client)
-            .with_network_types(vec![
-                ice::network_type::NetworkType::Tcp4,
-                ice::network_type::NetworkType::Tcp6,
-            ])
+            .dtls(|s| s.with_answering_role(RTCDtlsRole::Client))
+            .ice(|s| {
+                s.with_network_types(vec![
+                    ice::network_type::NetworkType::Tcp4,
+                    ice::network_type::NetworkType::Tcp6,
+                ])
+            })
             .build();
 
         let answer_config = RTCConfigurationBuilder::new().build();

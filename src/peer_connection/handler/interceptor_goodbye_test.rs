@@ -20,34 +20,34 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for NullChain {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = Error;
+    type Error = interceptor::Error;
     type Time = Instant;
 
-    fn handle_read(&mut self, _: TaggedPacket) -> Result<()> {
+    fn handle_read(&mut self, _: TaggedPacket) -> interceptor::Result<()> {
         Ok(())
     }
     fn poll_read(&mut self) -> Option<TaggedPacket> {
         None
     }
-    fn handle_write(&mut self, _: TaggedPacket) -> Result<()> {
+    fn handle_write(&mut self, _: TaggedPacket) -> interceptor::Result<()> {
         Ok(())
     }
     fn poll_write(&mut self) -> Option<TaggedPacket> {
         None
     }
-    fn handle_event(&mut self, _: ()) -> Result<()> {
+    fn handle_event(&mut self, _: ()) -> interceptor::Result<()> {
         Ok(())
     }
     fn poll_event(&mut self) -> Option<()> {
         None
     }
-    fn handle_timeout(&mut self, _: Instant) -> Result<()> {
+    fn handle_timeout(&mut self, _: Instant) -> interceptor::Result<()> {
         Ok(())
     }
     fn poll_timeout(&mut self) -> Option<Instant> {
         None
     }
-    fn close(&mut self) -> Result<()> {
+    fn close(&mut self) -> interceptor::Result<()> {
         Ok(())
     }
 }
@@ -259,7 +259,7 @@ fn with_timeout_muting_a_timed_out_source_mutes_its_track() {
 }
 
 /// RFC 8830 section 3: "a MediaStreamTrack ... has ended when all of its SSRCs have ended
-/// (BYE, timeout)". The form of `SettingEngineBuilder::with_source_departure_ends_track(true)`:
+/// (BYE, timeout)". The form of `MediaSettings::with_source_departure_ends_track(true)`:
 /// a BYE or a timeout of the track's SSRC ends it (`OnClose`, ended) instead of muting it, and
 /// another source's changes nothing. The default, W3C webrtc 9.3's muting, is the tests above.
 #[test]

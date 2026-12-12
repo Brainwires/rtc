@@ -8,8 +8,8 @@
 #[path = "temporal_unit_test.rs"]
 mod temporal_unit_test;
 
+use crate::error::{Error, Result};
 use bytes::{Bytes, BytesMut};
-use shared::error::{Error, Result};
 
 use crate::codec::av1::leb128::read_leb128;
 use crate::codec::av1::obu::{
@@ -124,8 +124,8 @@ fn sequence_header_of(data: &Bytes) -> Result<Option<Bytes>> {
         }))
 }
 
-fn fail<T>(what: &str) -> Result<T> {
-    Err(Error::Other(format!("AV1 temporal unit: {what}")))
+fn fail<T>(what: &'static str) -> Result<T> {
+    Err(Error::InvalidAv1TemporalUnit(what))
 }
 
 /// Where each OBU of `data` starts, with its header byte. An OBU without a size field runs to

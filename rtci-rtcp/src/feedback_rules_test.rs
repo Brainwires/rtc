@@ -1,5 +1,6 @@
 //! The length, padding and FCI rules of the feedback messages of RFC 4585, RFC 5104, RFC 6051
 //! and RFC 8888, on the messages that existed before those rules were enforced.
+use crate::error::Error;
 use crate::payload_feedbacks::full_intra_request::{FirEntry, FullIntraRequest};
 use crate::payload_feedbacks::picture_loss_indication::PictureLossIndication;
 use crate::payload_feedbacks::receiver_estimated_maximum_bitrate::ReceiverEstimatedMaximumBitrate;
@@ -8,10 +9,9 @@ use crate::transport_feedbacks::cc_feedback_report::CcFeedbackReport;
 use crate::transport_feedbacks::rapid_resynchronization_request::RapidResynchronizationRequest;
 use crate::transport_feedbacks::transport_layer_nack::{NackPair, TransportLayerNack};
 use bytes::Bytes;
-use shared::error::Error;
 use shared::marshal::{Marshal, Unmarshal};
 
-fn parse<T: Unmarshal>(raw: &'static [u8]) -> Result<T, Error> {
+fn parse<T: Unmarshal<Error = Error>>(raw: &'static [u8]) -> Result<T, Error> {
     T::unmarshal(&mut Bytes::from_static(raw))
 }
 

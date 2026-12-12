@@ -1,5 +1,5 @@
 //! The DTLS server of a peer connection answers the first ClientHello: no cookie exchange by
-//! default, one with `SettingEngineBuilder::with_dtls_cookie_exchange(true)` (the `StrictRfc`
+//! default, one with `DtlsSettings::with_cookie_exchange(true)` (the `StrictRfc`
 //! profile). Two `rtci` peer connections in virtual time (no sockets), a fixed one-way delay,
 //! the offerer the DTLS server (the answer takes `active`, RFC 8842 section 5.3), a data
 //! channel negotiated in the offer.
@@ -353,7 +353,9 @@ fn handshake(
 }
 
 fn dtls12(settings: SettingEngineBuilder) -> SettingEngineBuilder {
-    settings.with_dtls_cipher_suites(vec![CipherSuiteId::Tls_Ecdhe_Ecdsa_With_Aes_128_Gcm_Sha256])
+    settings.dtls(|s| {
+        s.with_cipher_suites(vec![CipherSuiteId::Tls_Ecdhe_Ecdsa_With_Aes_128_Gcm_Sha256])
+    })
 }
 
 /// Asserts the gain of answering the first ClientHello: `without` sent one ClientHello and no
@@ -409,7 +411,7 @@ fn by_default_the_dtls_server_answers_the_first_client_hello() -> Result<()> {
     )?;
     let with = handshake(
         "DTLS 1.3, cookie exchange",
-        SettingEngineBuilder::new().with_dtls_cookie_exchange(true),
+        SettingEngineBuilder::new().dtls(|s| s.with_cookie_exchange(true)),
         SettingEngineBuilder::new(),
     )?;
     assert_one_round_trip_saved("DTLS 1.3", &without, &with);
@@ -422,7 +424,7 @@ fn by_default_the_dtls_server_answers_the_first_client_hello() -> Result<()> {
     )?;
     let with = handshake(
         "DTLS 1.2, cookie exchange",
-        dtls12(SettingEngineBuilder::new().with_dtls_cookie_exchange(true)),
+        dtls12(SettingEngineBuilder::new().dtls(|s| s.with_cookie_exchange(true))),
         dtls12(SettingEngineBuilder::new()),
     )?;
     assert_one_round_trip_saved("DTLS 1.2", &without, &with);

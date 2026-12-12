@@ -60,7 +60,7 @@ impl Peer {
             .with_configuration(RTCConfigurationBuilder::new().build())
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_answering_dtls_role(answering_dtls_role)
+                    .dtls(|s| s.with_answering_role(answering_dtls_role))
                     .build(),
             )
             .build(now)?;
@@ -79,10 +79,7 @@ impl Peer {
         let channel = pc
             .create_data_channel(
                 "negotiated",
-                Some(RTCDataChannelInit {
-                    negotiated: Some(NEGOTIATED_ID),
-                    ..Default::default()
-                }),
+                Some(RTCDataChannelInit::new().with_negotiated(NEGOTIATED_ID)),
             )?
             .id();
         Ok(Self {

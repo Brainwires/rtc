@@ -7,10 +7,10 @@
 //! correct one.
 
 use super::{get_mid_value, is_rejected_media};
+use crate::error::{Error, Result};
 use crate::rtp_transceiver::direction::RTCRtpTransceiverDirection;
 use sdp::description::media::MediaDescription;
 use sdp::description::session::{ATTR_KEY_GROUP, SessionDescription};
-use shared::error::{Error, Result};
 use std::collections::HashSet;
 
 const ATTR_KEY_RTCP_FB: &str = "rtcp-fb";
@@ -122,7 +122,7 @@ fn rtpmap_names(media: &MediaDescription) -> Vec<(String, String)> {
 /// RFC 4585 section 4.2: "The answerer MUST NOT add feedback parameters to a media section or
 /// alter values of such parameters"; RFC 9429 section 5.11 calls such a line an error, and
 /// [`check_answer_against_offer`] refuses the answer for it by default. With
-/// `SettingEngineBuilder::with_unoffered_feedback_refused(false)` (the `Chrome` profile, as
+/// `SdpSettings::with_unoffered_feedback_refused(false)` (the `Chrome` profile, as
 /// libwebrtc does) the answer is applied and the caller logs what this returns: the extra
 /// feedback is never enabled, because what is negotiated is the intersection with this
 /// endpoint's own feedback for the format (`MediaEngine::update_from_remote_description`).
@@ -230,7 +230,7 @@ pub(crate) fn feedback_not_offered(
 ///
 /// The first difference is returned as [`Error::ErrAnswerDoesNotMatchOffer`]. An `a=rtcp-fb`
 /// line the offer did not have is one of them with `unoffered_feedback_refused`, the default
-/// (RFC 9429 section 5.11, `SettingEngineBuilder::with_unoffered_feedback_refused`); without
+/// (RFC 9429 section 5.11, `SdpSettings::with_unoffered_feedback_refused`); without
 /// it the line is logged and never enabled (see [`feedback_not_offered`]).
 pub(crate) fn check_answer_against_offer(
     offer: &SessionDescription,

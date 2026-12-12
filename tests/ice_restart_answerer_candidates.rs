@@ -61,7 +61,7 @@ fn restart_answer_keeps_candidates_given_before_it(discard: bool) -> Result<()> 
         Peer::new(
             "10.0.0.2:5000",
             SettingEngineBuilder::new()
-                .with_discard_local_candidates_during_ice_restart(discard)
+                .ice(|s| s.with_discard_local_candidates_during_ice_restart(discard))
                 .build(),
         )?,
     );
@@ -179,7 +179,7 @@ fn a_restart_offerer_that_discards_keeps_the_candidates_given_before_applying_th
         Peer::new(
             "10.0.0.1:5000",
             SettingEngineBuilder::new()
-                .with_discard_local_candidates_during_ice_restart(true)
+                .ice(|s| s.with_discard_local_candidates_during_ice_restart(true))
                 .build(),
         )?,
         Peer::new("10.0.0.2:5000", SettingEngineBuilder::new().build())?,

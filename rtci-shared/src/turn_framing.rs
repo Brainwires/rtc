@@ -27,7 +27,7 @@
 //! assert_eq!(decoder.next_message().unwrap(), Some(wire.to_vec()));
 //! ```
 
-use crate::error::{Error, Result};
+use crate::stream::StreamError;
 
 /// Sans-IO splitter for a TURN stream: push bytes as they arrive, pop whole
 /// messages. A message comes out exactly as it was on the wire, ChannelData
@@ -50,7 +50,7 @@ impl TurnStreamDecoder {
 
     /// The next complete message, `Ok(None)` while one is still arriving, or an
     /// error when the stream holds something that is not TURN.
-    pub fn next_message(&mut self) -> Result<Option<Vec<u8>>> {
+    pub fn next_message(&mut self) -> std::result::Result<Option<Vec<u8>>, StreamError> {
         // Both kinds carry their length in bytes 2..4, so four bytes decide it.
         if self.buffer.len() < CHANNEL_DATA_HEADER_LEN {
             return Ok(None);
@@ -60,10 +60,9 @@ impl TurnStreamDecoder {
             0b00 => STUN_HEADER_LEN + length,
             0b01 => CHANNEL_DATA_HEADER_LEN + length.next_multiple_of(4),
             _ => {
-                return Err(Error::OtherTurnErr(format!(
-                    "stream byte {:#04x} starts neither a STUN nor a ChannelData message",
-                    self.buffer[0]
-                )));
+                return Err(StreamError::InvalidTurnFraming {
+                    first_byte: self.buffer[0],
+                });
             }
         };
         if self.buffer.len() < total {
@@ -179,7 +178,10 @@ mod tests {
             let mut decoder = TurnStreamDecoder::new();
             decoder.extend_from_slice(&[first, 0, 0, 4, 1, 2, 3, 4]);
             assert!(
-                matches!(decoder.next_message(), Err(Error::OtherTurnErr(_))),
+                matches!(
+                    decoder.next_message(),
+                    Err(StreamError::InvalidTurnFraming { first_byte }) if first_byte == first
+                ),
                 "first byte {first:#04x} was accepted"
             );
         }

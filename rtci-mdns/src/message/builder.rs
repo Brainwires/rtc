@@ -4,7 +4,7 @@ use super::header::*;
 use super::question::*;
 use super::resource::*;
 use super::*;
-use shared::error::*;
+use crate::error::*;
 
 // A Builder allows incrementally packing a DNS message.
 //

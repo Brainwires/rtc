@@ -1,11 +1,9 @@
 #[cfg(test)]
 mod picture_loss_indication_test;
 
+use crate::error::{Error, Result};
 use crate::{header::*, packet::*, util::*};
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut};
 use std::any::Any;
@@ -74,6 +72,8 @@ impl MarshalSize for PictureLossIndication {
 }
 
 impl Marshal for PictureLossIndication {
+    type Error = crate::Error;
+
     /// Marshal encodes the PictureLossIndication in binary
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         /*
@@ -102,6 +102,8 @@ impl Marshal for PictureLossIndication {
 }
 
 impl Unmarshal for PictureLossIndication {
+    type Error = crate::Error;
+
     /// Unmarshal decodes the PictureLossIndication from binary
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where

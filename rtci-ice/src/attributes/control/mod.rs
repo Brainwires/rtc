@@ -3,9 +3,9 @@ mod control_test;
 
 use std::fmt;
 
-use shared::error::*;
 use stun::attributes::*;
 use stun::checks::*;
+use stun::error::*;
 use stun::message::*;
 
 /// Common helper for ICE-{CONTROLLED,CONTROLLING} and represents the so-called Tiebreaker number.

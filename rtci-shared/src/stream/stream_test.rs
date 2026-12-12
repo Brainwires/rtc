@@ -155,10 +155,13 @@ fn sent_messages_come_out_framed_in_order_and_decode_back() {
 fn a_message_over_65535_bytes_is_refused_for_rfc4571() {
     let mut table = StreamTable::default();
     let id = connected(&mut table, Framing::Rfc4571);
-    assert_eq!(
+    assert!(matches!(
         table.send(id, &vec![0; 65536]),
-        Err(Error::ErrStreamMessageTooLong)
-    );
+        Err(StreamError::MessageTooLong {
+            len: 65536,
+            max: 65535
+        })
+    ));
     assert!(table.poll_transmit().is_none());
 }
 
@@ -221,7 +224,10 @@ fn bytes_that_are_not_turn_reset_the_connection() {
         Some(StreamNotice::Closed { id: closed, reset: true, .. }) if closed == id
     ));
     assert!(table.info(id).is_none());
-    assert_eq!(table.send(id, b"x"), Err(Error::ErrUnknownStream));
+    assert!(matches!(
+        table.send(id, b"x"),
+        Err(StreamError::UnknownStream(unknown)) if unknown == id
+    ));
 }
 
 #[test]
@@ -374,10 +380,10 @@ fn close_comes_after_the_last_transmit() {
         table.send(id, &[0u8; 998]).unwrap();
     }
     table.close(id);
-    assert_eq!(
+    assert!(matches!(
         table.send(id, b"late"),
-        Err(Error::ErrStreamConnectionClosed)
-    );
+        Err(StreamError::ConnectionClosed(closed)) if closed == id
+    ));
     let mut order = Vec::new();
     loop {
         if let Some(t) = table.poll_transmit() {
@@ -439,7 +445,10 @@ fn a_peer_reset_is_reported_and_the_id_forgotten() {
         })
     ));
     assert!(table.poll_transmit().is_none());
-    assert_eq!(table.read(id, b"x"), Err(Error::ErrUnknownStream));
+    assert!(matches!(
+        table.read(id, b"x"),
+        Err(StreamError::UnknownStream(unknown)) if unknown == id
+    ));
     // The driver's own Reset for it, crossing ours, is ignored.
     table.handle_event(StreamEvent::Reset { id }).unwrap();
     assert!(table.poll_notice().is_none());
@@ -545,7 +554,7 @@ fn accepts_beyond_the_connection_limit_are_refused() {
     assert!(table.accept(listener, local, addr("10.0.0.9:1")).is_some());
     assert!(table.accept(listener, local, addr("10.0.0.9:2")).is_some());
     assert!(table.accept(listener, local, addr("10.0.0.9:3")).is_none());
-    assert_eq!(
+    assert!(matches!(
         table.connect(
             addr("10.0.0.2:0"),
             addr("10.0.0.9:4"),
@@ -554,8 +563,8 @@ fn accepts_beyond_the_connection_limit_are_refused() {
             false,
             None
         ),
-        Err(Error::ErrBufferFull)
-    );
+        Err(StreamError::LimitExceeded)
+    ));
 }
 
 #[test]
@@ -635,11 +644,14 @@ impl ToyLayer {
 }
 
 impl StreamLayer for ToyLayer {
-    fn receive(&mut self, data: &[u8]) -> Result<()> {
+    fn receive(&mut self, data: &[u8]) -> StreamResult<()> {
         for &byte in data {
             if !self.established {
                 if byte != 0x16 {
-                    return Err(Error::Other("bad handshake".into()));
+                    return Err(StreamError::Layer(Box::new(std::io::Error::new(
+                        std::io::ErrorKind::InvalidData,
+                        "bad handshake",
+                    ))));
                 }
                 self.established = true;
             } else if byte == 0x15 ^ 0x5a {
@@ -650,19 +662,19 @@ impl StreamLayer for ToyLayer {
         }
         Ok(())
     }
-    fn read_plaintext(&mut self, out: &mut Vec<u8>) -> Result<()> {
+    fn read_plaintext(&mut self, out: &mut Vec<u8>) -> StreamResult<()> {
         out.append(&mut self.plaintext);
         Ok(())
     }
     fn is_established(&self) -> bool {
         self.established
     }
-    fn send(&mut self, plaintext: &[u8]) -> Result<()> {
+    fn send(&mut self, plaintext: &[u8]) -> StreamResult<()> {
         assert!(self.established, "plaintext before the handshake");
         self.wire.extend(plaintext.iter().map(|b| b ^ 0x5a));
         Ok(())
     }
-    fn write_wire(&mut self, out: &mut Vec<u8>) -> Result<()> {
+    fn write_wire(&mut self, out: &mut Vec<u8>) -> StreamResult<()> {
         if !self.hello_sent {
             self.hello_sent = true;
             out.push(0x16);

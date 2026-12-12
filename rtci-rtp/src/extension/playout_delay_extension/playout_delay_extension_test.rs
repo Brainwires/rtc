@@ -1,6 +1,6 @@
 use bytes::BytesMut;
 
-use shared::error::Result;
+use crate::error::Result;
 
 use super::*;
 

@@ -5,11 +5,11 @@ use std::time::Instant;
 
 use sansio::Protocol;
 
+use crate::error::Result;
 use crate::peer_connection::RTCPeerConnectionBuilder;
 use crate::peer_connection::configuration::{RTCConfigurationBuilder, RTCIceServer};
 use crate::peer_connection::state::{RTCIceConnectionState, RTCPeerConnectionState};
 use crate::peer_connection::transport::RTCDtlsTransportState;
-use shared::error::Result;
 
 #[test]
 fn test_set_get_configuration() -> Result<()> {

@@ -114,7 +114,7 @@ fn test_a_request_beyond_the_path_mtu_is_not_sent_over_udp() -> Result<()> {
     // Smaller than an Allocate (20-byte header, REQUESTED-TRANSPORT, SOFTWARE, FINGERPRINT)
     // plus 28 bytes of IPv4 and UDP.
     client.set_path_mtu(Some(60));
-    assert_eq!(client.allocate(now), Err(Error::ErrPacketTooBig));
+    assert!(matches!(client.allocate(now), Err(Error::ErrPacketTooBig)));
     assert!(client.poll_write().is_none(), "nothing left");
     // With the path's real MTU it goes.
     client.set_path_mtu(None);

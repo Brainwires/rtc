@@ -53,5 +53,9 @@
 
 /// One data channel's state and its read/write surface over an SCTP stream.
 pub mod data_channel;
+/// Typed errors returned by data channel operations and DCEP codecs.
+pub mod error;
 /// The DCEP messages exchanged to open, acknowledge and close a channel.
 pub mod message;
+
+pub use error::{Error, Result};

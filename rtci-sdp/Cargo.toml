@@ -19,6 +19,7 @@ shared = { workspace = true, default-features = false, features = [] }
 
 url.workspace = true
 rand.workspace = true
+thiserror.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 criterion.workspace = true

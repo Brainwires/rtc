@@ -84,11 +84,11 @@ fn direction_attribute(direction: RTCRtpTransceiverDirection) -> &'static str {
 }
 
 fn init(direction: RTCRtpTransceiverDirection) -> Option<RTCRtpTransceiverInit> {
-    Some(RTCRtpTransceiverInit {
-        direction,
-        streams: vec![],
-        send_encodings: vec![],
-    })
+    Some(
+        RTCRtpTransceiverInit::with_direction(direction)
+            .with_streams(vec![])
+            .with_send_encodings(vec![]),
+    )
 }
 
 /// RFC 3264 section 5.1, the three directions. An initial offer of a sendonly, a recvonly and

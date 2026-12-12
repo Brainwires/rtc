@@ -14,7 +14,7 @@ pub mod ogg_writer;
 /// Reassembles inbound RTP packets into complete media samples.
 pub mod sample_builder;
 
-use shared::error::Result;
+use crate::error::Result;
 
 /// A callback that produces a fresh reader or writer, used to restart a stream.
 pub type ResetFn<R> = Box<dyn FnMut(usize) -> R>;

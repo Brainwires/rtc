@@ -129,7 +129,7 @@ pub struct OutboundRtpStreamAccumulator {
 
     // ECN (RFC 3168, L4S RFC 9331) and RFC 8888 congestion control feedback
     /// The application's socket layer applies the ECN codepoint each datagram names, so
-    /// `packetsSentWithEct1` is measured (`SettingEngineBuilder::with_ecn`).
+    /// `packetsSentWithEct1` is measured (`CongestionSettings::with_ecn`).
     pub ecn: bool,
     /// The stream's codec negotiated RFC 8888 feedback (`a=rtcp-fb:<pt> ack ccfb`).
     pub ccfb_negotiated: bool,

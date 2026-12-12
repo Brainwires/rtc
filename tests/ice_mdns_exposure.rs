@@ -44,9 +44,11 @@ fn connection(known_public: bool, temporary: bool) -> Result<RTCPeerConnection> 
         .with_media_engine(media_engine)
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_multicast_dns_mode(MulticastDnsMode::QueryAndGather)
-                .with_multicast_dns_expose_known_public_addresses(known_public)
-                .with_multicast_dns_expose_temporary_ipv6_addresses(temporary)
+                .mdns(|s| {
+                    s.with_mode(MulticastDnsMode::QueryAndGather)
+                        .with_expose_known_public_addresses(known_public)
+                        .with_expose_temporary_ipv6_addresses(temporary)
+                })
                 .build(),
         )
         .build(Instant::now())?;
@@ -273,7 +275,7 @@ fn in_hiding_mode_a_stun_answer_equal_to_its_base_is_a_candidate_with_the_base_h
         .with_media_engine(media_engine)
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_multicast_dns_mode(MulticastDnsMode::QueryOnly)
+                .mdns(|s| s.with_mode(MulticastDnsMode::QueryOnly))
                 .build(),
         )
         .build(Instant::now())?;

@@ -68,13 +68,57 @@
 //! assert_eq!(messages, vec![b"bye".to_vec()]);
 //! ```
 
-use crate::error::{Error, Result};
 use crate::tcp_framing::{FRAMING_HEADER_LEN, MAX_FRAMED_PACKET_SIZE, TcpFrameDecoder};
 use crate::turn_framing::TurnStreamDecoder;
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
+use std::io;
 use std::net::SocketAddr;
 use std::ops::Bound;
+use thiserror::Error;
+
+/// Errors returned by [`StreamTable`], [`StreamLayer`], [`StreamDecoder`], [`Framing`], and
+/// [`TurnStreamDecoder`].
+#[derive(Debug, Error)]
+#[non_exhaustive]
+pub enum StreamError {
+    /// An underlying I/O failure.
+    #[error("stream I/O error: {0}")]
+    Io(#[from] io::Error),
+    /// A byte on a TURN stream starts neither a STUN (`00xxxxxx`) nor a ChannelData (`01xxxxxx`)
+    /// message.
+    #[error("stream byte {first_byte:#04x} starts neither a STUN nor a ChannelData message")]
+    InvalidTurnFraming {
+        /// The offending leading byte.
+        first_byte: u8,
+    },
+    /// A stream receive or framing buffer reached its limit.
+    #[error("stream buffer full")]
+    BufferFull,
+    /// The stream id is unknown (never opened, or already closed/reset).
+    #[error("unknown stream {0}")]
+    UnknownStream(StreamId),
+    /// The stream connection is closing or closed and accepts no further data.
+    #[error("stream {0} is closed")]
+    ConnectionClosed(StreamId),
+    /// A message exceeds the framing's maximum length (65535 bytes for RFC 4571).
+    #[error("stream message too long ({len} bytes, max {max})")]
+    MessageTooLong {
+        /// Message length in bytes.
+        len: usize,
+        /// Maximum permitted length in bytes.
+        max: usize,
+    },
+    /// The stream table reached its configured [`StreamConfig::max_connections`] limit.
+    #[error("stream connection limit exceeded")]
+    LimitExceeded,
+    /// An error returned by a [`StreamLayer`] (for example TLS).
+    #[error("stream layer error: {0}")]
+    Layer(#[source] Box<dyn std::error::Error + Send + Sync>),
+}
+
+/// Convenience result alias for stream transport operations.
+pub type StreamResult<T> = std::result::Result<T, StreamError>;
 
 /// A connection, as the engine names it. Every id is allocated by the engine: for a connection
 /// it asks for in [`StreamCommand::Connect`], and for one the driver accepted, by
@@ -325,12 +369,15 @@ impl Framing {
     ///
     /// # Errors
     ///
-    /// [`Error::ErrStreamMessageTooLong`] for an RFC 4571 message over 65535 bytes.
-    pub fn encode(self, message: &[u8]) -> Result<Vec<u8>> {
+    /// [`StreamError::MessageTooLong`] for an RFC 4571 message over 65535 bytes.
+    pub fn encode(self, message: &[u8]) -> StreamResult<Vec<u8>> {
         match self {
             Framing::Rfc4571 => {
                 if message.len() > MAX_FRAMED_PACKET_SIZE {
-                    return Err(Error::ErrStreamMessageTooLong);
+                    return Err(StreamError::MessageTooLong {
+                        len: message.len(),
+                        max: MAX_FRAMED_PACKET_SIZE,
+                    });
                 }
                 let mut framed = Vec::with_capacity(FRAMING_HEADER_LEN + message.len());
                 framed.extend_from_slice(&(message.len() as u16).to_be_bytes());
@@ -377,14 +424,16 @@ impl StreamDecoder {
     /// # Errors
     ///
     /// For [`Framing::Turn`], bytes that start neither a STUN nor a ChannelData message
-    /// ([`Error::OtherTurnErr`]): the stream cannot be resynchronised and must be closed.
-    pub fn decode(&mut self, data: &[u8]) -> Result<Vec<Vec<u8>>> {
+    /// ([`StreamError::InvalidTurnFraming`]): the stream cannot be resynchronised and must be closed.
+    pub fn decode(&mut self, data: &[u8]) -> StreamResult<Vec<Vec<u8>>> {
         let mut out = Vec::new();
         for chunk in data.chunks(self.framing.max_wire_len()) {
             match self.framing {
                 Framing::Rfc4571 => {
                     // Never refused: at most one partial frame is held before the chunk.
-                    self.rfc4571.push(chunk)?;
+                    self.rfc4571
+                        .push(chunk)
+                        .map_err(|_| StreamError::BufferFull)?;
                     while let Some(message) = self.rfc4571.next_packet() {
                         out.push(message);
                     }
@@ -426,15 +475,15 @@ pub trait StreamLayer: Send {
     ///
     /// A protocol error (bad record, failed certificate verification): the connection is
     /// reset.
-    fn receive(&mut self, data: &[u8]) -> Result<()>;
+    fn receive(&mut self, data: &[u8]) -> StreamResult<()>;
     /// Appends the plaintext received so far to `out`.
-    fn read_plaintext(&mut self, out: &mut Vec<u8>) -> Result<()>;
+    fn read_plaintext(&mut self, out: &mut Vec<u8>) -> StreamResult<()>;
     /// Whether plaintext can be sent: the handshake is complete.
     fn is_established(&self) -> bool;
     /// Takes plaintext to send.
-    fn send(&mut self, plaintext: &[u8]) -> Result<()>;
+    fn send(&mut self, plaintext: &[u8]) -> StreamResult<()>;
     /// Appends the bytes the layer has to write to `out`.
-    fn write_wire(&mut self, out: &mut Vec<u8>) -> Result<()>;
+    fn write_wire(&mut self, out: &mut Vec<u8>) -> StreamResult<()>;
     /// Starts an orderly close (TLS `close_notify`).
     fn close(&mut self);
     /// Whether the peer closed the layer (TLS `close_notify` received).
@@ -656,7 +705,7 @@ impl Connection {
     }
 
     /// Moves what the layer has to write into the queue.
-    fn collect_layer_output(&mut self) -> Result<()> {
+    fn collect_layer_output(&mut self) -> StreamResult<()> {
         if let Some(layer) = self.layer.as_mut() {
             let mut out = Vec::new();
             layer.write_wire(&mut out)?;
@@ -666,7 +715,7 @@ impl Connection {
     }
 
     /// Hands messages that waited for the handshake to the layer once it is established.
-    fn flush_pending_plaintext(&mut self) -> Result<()> {
+    fn flush_pending_plaintext(&mut self) -> StreamResult<()> {
         let Some(layer) = self.layer.as_mut() else {
             return Ok(());
         };
@@ -817,7 +866,7 @@ impl StreamTableInner {
     ///
     /// # Errors
     ///
-    /// [`Error::ErrBufferFull`] when the table holds [`StreamConfig::max_connections`]; an
+    /// [`StreamError::LimitExceeded`] when the table holds [`StreamConfig::max_connections`]; an
     /// error of the layer.
     pub fn connect(
         &mut self,
@@ -827,9 +876,9 @@ impl StreamTableInner {
         tag: u32,
         reuse_address: bool,
         layer: Option<Box<dyn StreamLayer>>,
-    ) -> Result<StreamId> {
+    ) -> StreamResult<StreamId> {
         if self.connections.len() >= self.config.max_connections {
-            return Err(Error::ErrBufferFull);
+            return Err(StreamError::LimitExceeded);
         }
         let id = StreamId(self.next_id);
         self.next_id += 1;
@@ -912,16 +961,16 @@ impl StreamTableInner {
     ///
     /// # Errors
     ///
-    /// [`Error::ErrUnknownStream`], [`Error::ErrStreamConnectionClosed`] (closing),
-    /// [`Error::ErrStreamMessageTooLong`], or an error of the layer.
-    pub fn send(&mut self, id: StreamId, message: &[u8]) -> Result<bool> {
+    /// [`StreamError::UnknownStream`], [`StreamError::ConnectionClosed`] (closing),
+    /// [`StreamError::MessageTooLong`], or an error of the layer.
+    pub fn send(&mut self, id: StreamId, message: &[u8]) -> StreamResult<bool> {
         let max_queued = self.config.max_queued;
         let connection = self
             .connections
             .get_mut(&id)
-            .ok_or(Error::ErrUnknownStream)?;
+            .ok_or(StreamError::UnknownStream(id))?;
         if connection.state == StreamState::Closing {
-            return Err(Error::ErrStreamConnectionClosed);
+            return Err(StreamError::ConnectionClosed(id));
         }
         let frame = connection.framing.encode(message)?;
         if connection.queued > 0 && connection.queued + frame.len() > max_queued {
@@ -948,14 +997,14 @@ impl StreamTableInner {
     ///
     /// # Errors
     ///
-    /// [`Error::ErrUnknownStream`]; a stream that is not of its framing (TURN) or a layer
+    /// [`StreamError::UnknownStream`]; a stream that is not of its framing (TURN) or a layer
     /// error: the connection is then reset ([`StreamCommand::Reset`] is issued) and reported
     /// [`StreamNotice::Closed`].
-    pub fn read(&mut self, id: StreamId, data: &[u8]) -> Result<Vec<Vec<u8>>> {
+    pub fn read(&mut self, id: StreamId, data: &[u8]) -> StreamResult<Vec<Vec<u8>>> {
         let connection = self
             .connections
             .get_mut(&id)
-            .ok_or(Error::ErrUnknownStream)?;
+            .ok_or(StreamError::UnknownStream(id))?;
         let result = (|| {
             let plaintext = match connection.layer.as_mut() {
                 Some(layer) => {
@@ -1028,7 +1077,7 @@ impl StreamTableInner {
     /// # Errors
     ///
     /// An error of a connection's layer once it is established.
-    pub fn handle_event(&mut self, event: StreamEvent) -> Result<()> {
+    pub fn handle_event(&mut self, event: StreamEvent) -> StreamResult<()> {
         match event {
             StreamEvent::Listening { listener, local } => {
                 if let Some(l) = self.listeners.get_mut(&listener) {
@@ -1306,7 +1355,7 @@ impl StreamTable {
     ///
     /// # Errors
     ///
-    /// [`Error::ErrBufferFull`] when the table holds [`StreamConfig::max_connections`]; an
+    /// [`StreamError::LimitExceeded`] when the table holds [`StreamConfig::max_connections`]; an
     /// error of the layer.
     pub fn connect(
         &mut self,
@@ -1316,7 +1365,7 @@ impl StreamTable {
         tag: u32,
         reuse_address: bool,
         layer: Option<Box<dyn StreamLayer>>,
-    ) -> Result<StreamId> {
+    ) -> StreamResult<StreamId> {
         self.ensure_inner()
             .connect(local, remote, framing, tag, reuse_address, layer)
     }
@@ -1339,8 +1388,8 @@ impl StreamTable {
     ///
     /// # Errors
     ///
-    /// [`Error::ErrStreamMessageTooLong`] or a framing/layer error.
-    pub fn send(&mut self, id: StreamId, message: &[u8]) -> Result<bool> {
+    /// [`StreamError::MessageTooLong`] or a framing/layer error.
+    pub fn send(&mut self, id: StreamId, message: &[u8]) -> StreamResult<bool> {
         match self.inner.as_deref_mut() {
             Some(inner) => inner.send(id, message),
             None => Ok(false),
@@ -1352,7 +1401,7 @@ impl StreamTable {
     /// # Errors
     ///
     /// A framing or layer error.
-    pub fn read(&mut self, id: StreamId, data: &[u8]) -> Result<Vec<Vec<u8>>> {
+    pub fn read(&mut self, id: StreamId, data: &[u8]) -> StreamResult<Vec<Vec<u8>>> {
         match self.inner.as_deref_mut() {
             Some(inner) => inner.read(id, data),
             None => Ok(Vec::new()),
@@ -1378,7 +1427,7 @@ impl StreamTable {
     /// # Errors
     ///
     /// A layer error when completing a connection handshake.
-    pub fn handle_event(&mut self, event: StreamEvent) -> Result<()> {
+    pub fn handle_event(&mut self, event: StreamEvent) -> StreamResult<()> {
         match self.inner.as_deref_mut() {
             Some(inner) => inner.handle_event(event),
             None => Ok(()),

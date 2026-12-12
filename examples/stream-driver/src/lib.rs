@@ -163,6 +163,7 @@ use std::time::Duration;
 
 /// What the driver has for the engine.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum DriverInput {
     /// Pass to the engine's `handle_stream_event`.
     Event(StreamEvent),

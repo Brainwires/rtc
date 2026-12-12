@@ -33,8 +33,8 @@ fn drivers_on_a_virtual_clock_do_not_share_the_process_mdns_budget() -> Result<(
     let shared: Arc<dyn Runtime> = Arc::new(runtime.clone());
     let settings = || {
         SettingEngineBuilder::new()
-            .with_multicast_dns_mode(MulticastDnsMode::QueryAndGather)
-            .with_tcp_candidate_gathering(false)
+            .mdns(|s| s.with_mode(MulticastDnsMode::QueryAndGather))
+            .ice(|s| s.with_tcp_candidate_gathering(false))
     };
     let mut a = Peer::with_settings(
         shared.clone(),

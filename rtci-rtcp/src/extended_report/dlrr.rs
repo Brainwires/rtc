@@ -96,6 +96,8 @@ impl MarshalSize for DLRRReportBlock {
 }
 
 impl Marshal for DLRRReportBlock {
+    type Error = crate::Error;
+
     /// marshal_to encodes the DLRRReportBlock in binary
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         if buf.remaining_mut() < self.marshal_size() {
@@ -117,6 +119,8 @@ impl Marshal for DLRRReportBlock {
 }
 
 impl Unmarshal for DLRRReportBlock {
+    type Error = crate::Error;
+
     /// Unmarshal decodes the DLRRReportBlock from binary
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where

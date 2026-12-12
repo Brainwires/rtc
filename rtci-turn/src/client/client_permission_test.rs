@@ -53,10 +53,10 @@ fn test_a_permission_does_not_cover_another_ip() -> Result<()> {
     let other: SocketAddr = "198.51.100.8:4000".parse().unwrap();
     server.permit(&mut client, now, relayed, permitted)?;
 
-    assert_eq!(
+    assert!(matches!(
         client.relay(relayed)?.send_to(now, b"hi", other),
         Err(Error::ErrNoPermission)
-    );
+    ));
     assert!(
         client
             .relay(relayed)?

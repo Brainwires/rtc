@@ -6,9 +6,9 @@
 //! channel negotiated onto a stream in use has to fail: it used to take the stream over.
 
 use anyhow::Result;
+use rtci::Error;
 use rtci::data_channel::RTCDataChannelInit;
 use rtci::peer_connection::RTCPeerConnectionBuilder;
-use rtci::shared::error::Error;
 use std::time::Instant;
 
 #[test]
@@ -17,37 +17,32 @@ fn a_label_over_65535_bytes_is_refused() -> Result<()> {
     let longest = "l".repeat(65535);
     assert_eq!(pc.create_data_channel(&longest, None)?.label().len(), 65535);
     let too_long = "l".repeat(65536);
-    assert_eq!(
+    assert!(matches!(
         pc.create_data_channel(&too_long, None).err(),
         Some(Error::ErrLabelTooLarge)
-    );
+    ));
     // Bytes, not characters: 32768 two-byte characters are 65536 bytes.
     let too_long = "\u{e9}".repeat(32768);
-    assert_eq!(
+    assert!(matches!(
         pc.create_data_channel(&too_long, None).err(),
         Some(Error::ErrLabelTooLarge)
-    );
+    ));
     Ok(())
 }
 
 #[test]
 fn a_protocol_over_65535_bytes_is_refused() -> Result<()> {
     let mut pc = RTCPeerConnectionBuilder::new().build(Instant::now())?;
-    let with_protocol = |protocol: String| {
-        Some(RTCDataChannelInit {
-            protocol,
-            ..Default::default()
-        })
-    };
+    let with_protocol = |protocol: String| Some(RTCDataChannelInit::new().with_protocol(protocol));
     assert!(
         pc.create_data_channel("a", with_protocol("p".repeat(65535)))
             .is_ok()
     );
-    assert_eq!(
+    assert!(matches!(
         pc.create_data_channel("b", with_protocol("p".repeat(65536)))
             .err(),
         Some(Error::ErrProtocolTooLarge)
-    );
+    ));
     Ok(())
 }
 
@@ -56,17 +51,12 @@ fn a_protocol_over_65535_bytes_is_refused() -> Result<()> {
 #[test]
 fn a_second_negotiated_channel_on_a_stream_in_use_is_refused() -> Result<()> {
     let mut pc = RTCPeerConnectionBuilder::new().build(Instant::now())?;
-    let negotiated = |id| {
-        Some(RTCDataChannelInit {
-            negotiated: Some(id),
-            ..Default::default()
-        })
-    };
+    let negotiated = |id| Some(RTCDataChannelInit::new().with_negotiated(id));
     let first = pc.create_data_channel("first", negotiated(4))?.id();
-    assert_eq!(
+    assert!(matches!(
         pc.create_data_channel("second", negotiated(4)).err(),
         Some(Error::ErrDataChannelIdInUse)
-    );
+    ));
     let first = pc.data_channel(first).expect("the first channel");
     assert_eq!(first.label(), "first");
     assert_eq!(first.stream_id(), Some(4));
@@ -81,17 +71,12 @@ fn a_second_negotiated_channel_on_a_stream_in_use_is_refused() -> Result<()> {
 #[test]
 fn negotiated_id_65535_is_refused() -> Result<()> {
     let mut pc = RTCPeerConnectionBuilder::new().build(Instant::now())?;
-    let negotiated = |id| {
-        Some(RTCDataChannelInit {
-            negotiated: Some(id),
-            ..Default::default()
-        })
-    };
-    assert_eq!(
+    let negotiated = |id| Some(RTCDataChannelInit::new().with_negotiated(id));
+    assert!(matches!(
         pc.create_data_channel("out of range", negotiated(65535))
             .err(),
         Some(Error::ErrMaxDataChannelID)
-    );
+    ));
     pc.create_data_channel("highest", negotiated(65534))?;
     Ok(())
 }

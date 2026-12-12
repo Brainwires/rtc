@@ -4,7 +4,7 @@
 //! appendix A): "the attribute value MUST be taken from the m= line whose information is used
 //! to set up the underlying transport", which with BUNDLE is the tagged section (RFC 9143
 //! section 7.1.3). By default the tagged section's fingerprints are the group's and what the
-//! other bundled sections carry is not used; `SettingEngineBuilder::with_bundled_fingerprints_agreeing(true)`
+//! other bundled sections carry is not used; `SdpSettings::with_bundled_fingerprints_agreeing(true)`
 //! is a hardening that refuses a description whose bundled sections disagree.
 
 mod dtls_sdp_common;
@@ -13,13 +13,13 @@ use std::time::Instant;
 
 use anyhow::Result;
 use dtls_sdp_common::{Peer, World, keep};
-use rtci::peer_connection::certificate::{CertificateParams, RTCCertificate};
+use rtci::Error;
+use rtci::peer_connection::certificate::{RTCCertificate, RTCCertificateParams};
 use rtci::peer_connection::configuration::RTCConfigurationBuilder;
 use rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder;
 use rtci::peer_connection::sdp::RTCSessionDescription;
 use rtci::rtp_transceiver::RTCRtpTransceiverInit;
 use rtci::rtp_transceiver::rtp_sender::RtpCodecKind;
-use rtci::shared::error::Error;
 
 /// The text with the `a=fingerprint` lines of m= section `index` replaced by a well-formed
 /// fingerprint of no certificate this test has.
@@ -49,7 +49,7 @@ fn certificate() -> Result<RTCCertificate> {
     Ok(RTCCertificate::generate(
         provider.crypto(),
         rtci::crypto::SignatureScheme::EcdsaP256Sha256,
-        CertificateParams::new(vec!["bundle-fingerprints".to_owned()])?,
+        RTCCertificateParams::new(vec!["bundle-fingerprints".to_owned()]),
     )?)
 }
 
@@ -121,20 +121,21 @@ fn a_wrong_fingerprint_in_the_tagged_section_is_not_rescued_by_the_others() -> R
 /// answerer stays in `stable`.
 #[test]
 fn with_the_hardening_bundled_sections_that_disagree_refuse_the_description() -> Result<()> {
-    let mut world = world(SettingEngineBuilder::new().with_bundled_fingerprints_agreeing(true))?;
+    let mut world =
+        world(SettingEngineBuilder::new().sdp(|s| s.with_bundled_fingerprints_agreeing(true)))?;
     let now = Instant::now();
     let offer = world.peers[0].pc.create_offer(None)?;
     world.peers[0]
         .pc
         .set_local_description(now, offer.clone())?;
     let munged = RTCSessionDescription::offer(other_fingerprint_in_section(&offer.sdp, 1))?;
-    assert_eq!(
+    assert!(matches!(
         world.peers[1]
             .pc
             .set_remote_description(now, munged)
             .unwrap_err(),
         Error::ErrSessionDescriptionConflictingFingerprints
-    );
+    ));
     // The same offer unchanged is applied.
     world.peers[1]
         .pc

@@ -1,6 +1,6 @@
+use crate::error::{Error, Result};
 use crypto::{CryptoAlgorithm, HashAlgorithm, RTCCrypto};
 use serde::{Deserialize, Serialize};
-use shared::error::{Error, Result};
 
 /// DTLS certificate fingerprint for authentication.
 ///
@@ -133,7 +133,7 @@ impl TryFrom<&str> for RTCDtlsFingerprint {
                 value: fields[1].to_string(),
             })
         } else {
-            Err(Error::Other("invalid fingerprint".to_string()))
+            Err(Error::InvalidFingerprint)
         }
     }
 }
@@ -178,7 +178,7 @@ pub(crate) fn format_fingerprint(digest: &[u8]) -> String {
 /// The value must be colon-separated bytes of two hex digits each, and for a hash function
 /// RFC 8122 defines, as many bytes as its digest has. The hex digits are upper-case (`UHEX`);
 /// `accept_lowercase` also reads lower-case ones, as browsers do
-/// (`SettingEngineBuilder::with_lowercase_fingerprints_accepted`). A fingerprint of a hash
+/// (`DtlsSettings::with_lowercase_fingerprints_accepted`). A fingerprint of a hash
 /// function this endpoint does not know is kept, syntax-checked, and never matches a
 /// certificate.
 pub(crate) fn parse_fingerprint_attribute(
@@ -268,9 +268,11 @@ mod tests {
                 "{name}"
             );
             for wrong in [len - 1, len + 1] {
-                assert_eq!(
-                    parse_fingerprint_attribute(&format!("{name} {}", hex(wrong)), false),
-                    Err(Error::ErrSessionDescriptionInvalidFingerprint),
+                assert!(
+                    matches!(
+                        parse_fingerprint_attribute(&format!("{name} {}", hex(wrong)), false),
+                        Err(Error::ErrSessionDescriptionInvalidFingerprint)
+                    ),
                     "{name} with {wrong} bytes"
                 );
             }
@@ -278,9 +280,11 @@ mod tests {
         // The name is case-insensitive, lower-case hex is read only on request, and an
         // unknown function's fingerprint is kept (it is never matched).
         let lowercase = format!("SHA-256 {}", SHA256.to_lowercase());
-        assert_eq!(
-            parse_fingerprint_attribute(&lowercase, false),
-            Err(Error::ErrSessionDescriptionInvalidFingerprint),
+        assert!(
+            matches!(
+                parse_fingerprint_attribute(&lowercase, false),
+                Err(Error::ErrSessionDescriptionInvalidFingerprint)
+            ),
             "UHEX is upper-case"
         );
         assert!(parse_fingerprint_attribute(&lowercase, true).is_ok());
@@ -308,9 +312,11 @@ mod tests {
             &format!("md5 {}", hex(20)),
             "sha3-256 ",
         ] {
-            assert_eq!(
-                parse_fingerprint_attribute(value, true),
-                Err(Error::ErrSessionDescriptionInvalidFingerprint),
+            assert!(
+                matches!(
+                    parse_fingerprint_attribute(value, true),
+                    Err(Error::ErrSessionDescriptionInvalidFingerprint)
+                ),
                 "{value:?}"
             );
         }

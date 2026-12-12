@@ -466,7 +466,7 @@ What can be checked in this repository:
   `subtle`); record sequence numbers stop at 2^48 - 1, and SRTP refuses packets past a master
   key's lifetime. Secret keys are erased when dropped, and tests measure it on the heap and on
   the stack ([docs/key-erasure.md](docs/key-erasure.md)). An application that requires
-  post-quantum key exchange sets `SettingEngineBuilder::with_require_post_quantum_key_exchange`:
+  post-quantum key exchange sets `DtlsSettings::with_require_post_quantum_key_exchange`:
   DTLS 1.3 with a hybrid group, or no handshake.
 - **Fuzzing.** 169 cargo-fuzz targets in 16 fuzz crates, among them stateful targets for DTLS,
   SCTP, ICE, TURN, mDNS, SRTP, SFrame, data channels and a whole peer connection. The release
@@ -531,7 +531,7 @@ needing OpenSSL, a FIPS-validated module, an HSM, or a platform backend can impl
 validate the result against the bundled conformance suite (`rtci_crypto::conformance::assert_provider`, behind the
 `test-support` feature). The other features: `turn-tls-webpki-roots` (the Mozilla roots for TURN over TLS), `ecdsa-rfc6979`
 (RFC 6979 deterministic ECDSA for the certificate key, RFC 8446 appendix C.3: RustCrypto's `p256` / `p384`, selected by
-`SettingEngineBuilder::with_deterministic_ecdsa` and the `StrictRfc` profile, which needs it) and `openssl` /
+`DtlsSettings::with_deterministic_ecdsa` and the `StrictRfc` profile, which needs it) and `openssl` /
 `vendored-openssl` (an OpenSSL AES-CTR cipher for SRTP). `pem` changes nothing: PEM certificate import and
 export is always built, and the feature is kept so that dependents that enable it still build.
 
@@ -577,7 +577,7 @@ the application may then close. With one socket the old allocation is released f
 **Re-allocating on the same socket after a release.** A TURN server refuses an Allocate on a
 5-tuple whose allocation it still holds (437), and some servers (coturn) hold a released one for
 a second more. What the engine does about it, the setting that waits longer
-(`SettingEngineBuilder::with_turn_reallocation_delay`) and the rules for an application that runs
+(`TurnSettings::with_reallocation_delay`) and the rules for an application that runs
 its own TURN client: [docs/turn-reallocation.md](docs/turn-reallocation.md).
 
 `handle_event` is also part of the trait, but `RTCEvent` is currently uninhabited: no value of it can be constructed,
@@ -843,15 +843,15 @@ STUN/TURN server the candidate was gathered from so it is attributed correctly i
 After an ICE restart, send your local candidates to the peer again: a candidate the engine kept across the restart is
 not announced again, and without them a peer reached only through a relay never selects a pair in the new generation.
 (The restarted generation keeps its local candidates by default;
-`SettingEngineBuilder::with_discard_local_candidates_during_ice_restart(true)` drops them instead.)
+`IceSettings::with_discard_local_candidates_during_ice_restart(true)` drops them instead.)
 
 Browsers often send their host candidates under `<uuid>.local` names
 (draft-ietf-mmusic-mdns-ice-candidates). By default (`MulticastDnsMode::QueryOnly`) the connection resolves such a
 name with an mDNS query, which leaves through `poll_write` to `224.0.0.251:5353`, as the draft's processing procedure
 says (section 3.2.1, step 3). A name that does not resolve, the usual case when the peer is not on your link, is
-ignored when its query ends (10 s by default, `SettingEngineBuilder::with_multicast_dns_timeout`) and logged at debug
+ignored when its query ends (10 s by default, `MdnsSettings::with_timeout`) and logged at debug
 level only; the peer's checks can still reach you as a peer-reflexive candidate. To send no mDNS at all and ignore
-remote `.local` candidates at once, set `SettingEngineBuilder::with_multicast_dns_mode(MulticastDnsMode::Disabled)`.
+remote `.local` candidates at once, set `MdnsSettings::with_mode(MulticastDnsMode::Disabled)`.
 
 ## Back-Pressure
 
@@ -892,7 +892,7 @@ that ported code trips over first:
   `ReflexiveGathering::Engine` and `RelayGathering::Engine` are the defaults: with `stun:` /
   `turn:` servers configured the engine sends the Binding and Allocate requests through
   `poll_write` from the UDP host candidates you add. Code that ran its own STUN / TURN
-  client sets `SettingEngineBuilder::with_server_reflexive_gathering(ReflexiveGathering::
+  client sets `IceSettings::with_server_reflexive_gathering(ReflexiveGathering::
   Application)` and `with_relay_gathering(RelayGathering::Application)`, or the engine
   gathers too.
 - **Two ways to restart ICE.** `RTCOfferOptions { ice_restart: true, .. }` restarts ICE in the
@@ -971,7 +971,7 @@ that ported code trips over first:
 - **Interceptors** - Composable RTP/RTCP pipeline: the RTCP session (reports, CNAME, BYE, RFC 3550 / RFC 4585 timing, compound packets), NACK, TWCC and RFC 8888 feedback,
   GCC bandwidth estimation (OLS Trendline delay filter + L4S Prague ECN-CE reaction) with a pacer, the RTP circuit breaker and key-frame requests by default; the jitter buffer, FlexFEC and ULPFEC are opt-in.
   The encoder's target: `register_default_interceptors_with_handles` (`DefaultInterceptorHandles::congestion_control`) or `RTCRtpSender::target_bitrates`
-- **Pluggable crypto** - `ring` or `aws-lc-rs` built in, or bring your own provider; both built-ins offer the hybrid post-quantum key exchanges of RFC 10024 in DTLS 1.3 and TURN over TLS: X25519MLKEM768 first, and SecP384r1MLKEM1024 (P-384 and ML-KEM-1024), which `SettingEngineBuilder::with_prefer_post_quantum_1024` puts first; `with_require_post_quantum_key_exchange` makes a hybrid the only key exchange the DTLS associations accept (off by default: Chromium, Firefox and WebKit negotiate DTLS 1.3 with rtci in CI, but which group each settles on is being measured, see [docs/interop.md](docs/interop.md#browsers-dtls-version-and-key-exchange-group))
+- **Pluggable crypto** - `ring` or `aws-lc-rs` built in, or bring your own provider; both built-ins offer the hybrid post-quantum key exchanges of RFC 10024 in DTLS 1.3 and TURN over TLS: X25519MLKEM768 first, and SecP384r1MLKEM1024 (P-384 and ML-KEM-1024), which `DtlsSettings::with_prefer_post_quantum_1024` puts first; `with_require_post_quantum_key_exchange` makes a hybrid the only key exchange the DTLS associations accept (off by default: Chromium, Firefox and WebKit negotiate DTLS 1.3 with rtci in CI, but which group each settles on is being measured, see [docs/interop.md](docs/interop.md#browsers-dtls-version-and-key-exchange-group))
 
 Each claim above, with its specification section, where it is implemented and the test that proves it, is in
 [docs/conformance.md](docs/conformance.md), which also lists what is not implemented on purpose (media coding, DTLS 1.3 resumption
@@ -998,7 +998,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let setting_engine = SettingEngineBuilder::new()
         .with_behaviour_profile(profile)
         // A setting given after the profile overrides it.
-        .with_sctp_message_size_limit_without_interleaving(true)
+        .sctp(|s| s.with_message_size_limit_without_interleaving(true))
         .build();
     let mut media_engine = MediaEngine::for_profile(profile);
     media_engine.register_default_codecs()?;
@@ -1026,14 +1026,14 @@ credentials, no other BUNDLE attribute), which
 Chromium, WebKit and Firefox refuse. With the default profile no browser accepts an rtci offer under `max-bundle` with
 more than one m= section (nor, by the same rule, a `balanced` offer with two sections of one media type). Use the
 `Chrome` profile, or
-`SettingEngineBuilder::with_bundle_only_sections_in_browser_form(true)` alone, or `balanced`
+`SdpSettings::with_bundle_only_sections_in_browser_form(true)` alone, or `balanced`
 with one section of each type. Offers from browsers and answers are not affected.
 
 **Answers list the offered formats only (since 0.3.0).** Without codec preferences, an answer lists the offered
 formats this endpoint supports, in the offer's order, as libwebrtc (Chrome, WebKit) answers (RFC 9429 5.3.1: the answer "MAY include
 formats that are locally supported but not present in the offer"). Up to 0.2.x it also listed every other media format
 registered for the kind after them, the literal reading of the bullet before ("MUST be added after all existing
-formats"), and received on them; `SettingEngineBuilder::with_answer_offered_formats_only(false)`, or the `StrictRfc`
+formats"), and received on them; `SdpSettings::with_answer_offered_formats_only(false)`, or the `StrictRfc`
 profile, still answers that way. The two bullets of RFC 9429 5.3.1 contradict each other; the choice and its reasons
 are a standing departure in [docs/conformance.md](docs/conformance.md).
 
@@ -1147,11 +1147,7 @@ use rtci::sansio::Protocol;
 use std::time::Instant;
 
 fn open(pc: &mut RTCPeerConnection) -> Result<RTCDataChannelId, Box<dyn std::error::Error>> {
-    let init = RTCDataChannelInit {
-        ordered: true,
-        max_retransmits: None,
-        ..Default::default()
-    };
+    let init = RTCDataChannelInit::new().with_ordered(true);
     // The handle borrows `pc`, so keep the id to reach the channel again later.
     let id = pc.create_data_channel("my-channel", Some(init))?.id();
     Ok(id)

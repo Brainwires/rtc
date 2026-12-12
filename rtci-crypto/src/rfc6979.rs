@@ -10,7 +10,7 @@
 //! attacks in easily accessible Internet of Things (IoT) devices." The providers' hedged nonce
 //! is therefore the
 //! default, and the RFC 6979 form is available where it is asked for
-//! (`SettingEngineBuilder::with_deterministic_ecdsa` in `rtci`, on in its `StrictRfc` profile).
+//! (`DtlsSettings::with_deterministic_ecdsa` in `rtci`, on in its `StrictRfc` profile).
 //!
 //! The RFC 6979 signer is RustCrypto's (`p256` / `p384` with `ecdsa`), built only with this
 //! crate's `ecdsa-rfc6979` feature, which is off by default. [`deterministic_ecdsa`] exists in

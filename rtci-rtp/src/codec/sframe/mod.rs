@@ -12,11 +12,11 @@
 #[cfg(test)]
 mod sframe_test;
 
+use crate::error::{Error, Result};
 use crate::header::Header;
 use crate::packet::Packet;
 use crate::packetizer::{Depacketizer, Payloader};
 use bytes::{BufMut, Bytes, BytesMut};
-use shared::error::{Error, Result};
 
 /// The size of the SFrame payload descriptor.
 pub const SFRAME_DESCRIPTOR_SIZE: usize = 1;

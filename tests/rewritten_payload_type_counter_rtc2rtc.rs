@@ -14,7 +14,7 @@
 //!
 //! The offerer registers VP8 on 96 with RTX on 97, and VP9 on 98. The answerer registers VP8
 //! on 100 with RTX on 101 only, and numbers its answer with its own payload types
-//! (`SettingEngineBuilder::with_own_payload_types_in_answers`): the answer negotiates VP8 on
+//! (`SdpSettings::with_own_payload_types_in_answers`): the answer negotiates VP8 on
 //! 100 (and its RTX on 101), so the offerer sends VP8 with 100. VP9 is not in the answer.
 
 use anyhow::{Result, bail};
@@ -93,7 +93,7 @@ impl Peer {
             .with_media_engine(media_engine)
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_own_payload_types_in_answers(own_payload_types)
+                    .sdp(|s| s.with_own_payload_types_in_answers(own_payload_types))
                     .build(),
             )
             .with_interceptor_registry(registry)
@@ -225,14 +225,14 @@ impl World {
         let mut peers = [offerer, answerer];
         let transceiver = peers[0].pc.add_transceiver_from_kind(
             RtpCodecKind::Video,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Sendonly,
-                streams: vec![],
-                send_encodings: vec![RTCRtpEncodingParameters {
-                    active: true,
-                    ..Default::default()
-                }],
-            }),
+            Some(
+                RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                    .with_streams(vec![])
+                    .with_send_encodings(vec![RTCRtpEncodingParameters {
+                        active: true,
+                        ..Default::default()
+                    }]),
+            ),
         )?;
         let sender = peers[0]
             .pc

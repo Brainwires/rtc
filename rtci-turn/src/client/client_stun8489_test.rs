@@ -31,7 +31,7 @@ pub(super) enum Sign {
 pub(super) struct Raw(pub(super) AttrType, pub(super) Vec<u8>);
 
 impl Setter for Raw {
-    fn add_to(&self, m: &mut Message) -> Result<()> {
+    fn add_to(&self, m: &mut Message) -> stun::Result<()> {
         m.add(self.0, &self.1);
         Ok(())
     }
@@ -119,13 +119,13 @@ pub(super) fn md5_and_sha256() -> PasswordAlgorithms {
 
 /// The SHA-256 long-term key of the test credential in `realm`.
 pub(super) fn sha256_key(realm: &str, password: &str) -> Result<Vec<u8>> {
-    long_term_key(
+    Ok(long_term_key(
         PASSWORD_ALGORITHM_SHA256,
         USERNAME,
         realm,
         password,
         test_crypto_provider().crypto(),
-    )
+    )?)
 }
 
 /// The 401 of a server of RFC 8489 that offers MD5 and SHA-256.
@@ -1051,10 +1051,10 @@ fn test_connection_bind_carries_the_sha256_credential_of_the_control_connection(
         },
         message: BytesMut::from(&success[..]),
     })?;
-    assert_eq!(
+    assert!(matches!(
         connection.poll_event(),
         Some(data_connection::DataConnectionEvent::Bound)
-    );
+    ));
     client.close()
 }
 

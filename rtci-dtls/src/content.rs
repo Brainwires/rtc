@@ -4,7 +4,7 @@ use super::alert::*;
 use super::application_data::*;
 use super::change_cipher_spec::*;
 use super::handshake::*;
-use shared::error::*;
+use crate::error::*;
 
 /// ## Specifications
 ///

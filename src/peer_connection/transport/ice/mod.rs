@@ -1,3 +1,4 @@
+use crate::error::{Error, Result};
 use crate::peer_connection::state::ice_connection_state::RTCIceConnectionState;
 use crate::peer_connection::state::ice_gathering_state::RTCIceGatheringState;
 use crate::peer_connection::transport::RTCTransportId;
@@ -11,7 +12,6 @@ use crypto::RTCCryptoProvider;
 use ice::candidate::Candidate;
 use ice::tcp_type::TcpType;
 use ice::{Agent, AgentConfig};
-use shared::error::{Error, Result};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Instant;
@@ -290,7 +290,7 @@ impl IceTransport {
     ///
     /// `None` until ICE has a pair to send on: the nominated one, or, before the nomination,
     /// the valid pair data goes on (RFC 8445 section 12.1,
-    /// `SettingEngineBuilder::with_ice_data_before_nomination`, on by default).
+    /// `IceSettings::with_data_before_nomination`, on by default).
     pub(crate) fn get_selected_candidate_pair(&self) -> Option<RTCIceCandidatePair> {
         let (local, remote) = self.agent.get_selected_candidate_pair()?;
         Some(self.exposed_pair(local, remote))
@@ -331,9 +331,9 @@ impl IceTransport {
         remote_pwd: String,
     ) -> Result<()> {
         if remote_ufrag.is_empty() {
-            return Err(Error::ErrRemoteUfragEmpty);
+            return Err(ice::Error::ErrRemoteUfragEmpty.into());
         } else if remote_pwd.is_empty() {
-            return Err(Error::ErrRemotePwdEmpty);
+            return Err(ice::Error::ErrRemotePwdEmpty.into());
         }
 
         self.agent
@@ -357,11 +357,11 @@ impl IceTransport {
             return Ok(true);
         }
 
-        self.agent.add_remote_candidate(c)
+        Ok(self.agent.add_remote_candidate(c)?)
     }
 
     pub(crate) fn add_local_candidate(&mut self, c: Candidate) -> Result<bool> {
-        self.agent.add_local_candidate(c)
+        Ok(self.agent.add_local_candidate(c)?)
     }
 
     /// Before an ICE restart is applied: when it sets up a new DTLS association
@@ -449,7 +449,7 @@ impl IceTransport {
         ufrag: String,
         pwd: String,
     ) -> Result<()> {
-        self.agent.generate_restart_credentials(ufrag, pwd)
+        Ok(self.agent.generate_restart_credentials(ufrag, pwd)?)
     }
 
     /// Whether an ICE restart has been staged but not yet applied.
@@ -468,7 +468,7 @@ impl IceTransport {
         now: Instant,
         keep_local_candidates: bool,
     ) -> Result<()> {
-        self.agent.apply_restart(now, keep_local_candidates)
+        Ok(self.agent.apply_restart(now, keep_local_candidates)?)
     }
 
     pub(crate) fn start(

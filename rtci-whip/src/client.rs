@@ -23,6 +23,7 @@ use crate::{
 
 /// What went wrong reading a response.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum ClientError {
     /// A status the step does not expect. Its generic meaning applies (RFC 9725 section 4.1:
     /// clients "MUST be able to handle all applicable status codes by gracefully falling back
@@ -45,6 +46,7 @@ pub enum ClientError {
 
 /// The outcome of the offer POST.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum OfferOutcome {
     /// `201 Created`: the session exists, its answer is in [`Session::answer`].
     Created(Session),

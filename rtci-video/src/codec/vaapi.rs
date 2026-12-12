@@ -12,6 +12,7 @@
 
 /// Codec selected for [`VaApiEncoder`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum VaApiCodec {
     /// H.264 / AVC Constrained Baseline (Annex-B output).
     H264,

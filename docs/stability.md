@@ -15,7 +15,7 @@ For the per-enum `#[non_exhaustive]` decision rule and workspace inventory, see
 This workspace adheres to [Semantic Versioning 2.0.0](https://semver.org/) and follows Cargo's
 compatibility rules for `0.x` vs `1.x`.
 
-### Pre-1.0 (`0.x`, current line: `0.8.x`)
+### Pre-1.0 (`0.x`, current line: `0.9.0-dev`)
 
 - **Patch releases (`0.X.Y`)** are strictly backwards-compatible: bug fixes, performance
   improvements, and additive API changes (new methods, new types, new variants on
@@ -66,9 +66,10 @@ Pre-release versions follow increasing stability:
 
 ## Workspace Crate Stability Tiers
 
-As of `0.8.0`, the workspace contains **32** packages: **25** published to crates.io (all sharing
-the workspace version) and **7** unpublished packages (`publish = false`), alongside standalone
-fuzz, benchmark, and interop-peer packages outside the workspace.
+As of `0.9.0-dev`, the workspace contains **33** packages: **26** published to crates.io (all
+sharing the workspace version, including `rtci-c`) and **7** unpublished packages
+(`publish = false`), alongside standalone fuzz, benchmark, and interop-peer packages outside the
+workspace.
 
 ### Tier 1 — Core Engine & Re-exported Protocol Crates (18 published crates)
 
@@ -90,7 +91,7 @@ Guarantees:
   `assert_dyn_compatible` across default, `crypto-aws-lc-rs`, and combined feature sets.
 - Security fixes follow [SECURITY.md](../SECURITY.md#supported-versions).
 
-### Tier 2 — Companion Media, Driver, Signalling, SFU, Simulation & FFI Crates (7 published crates + planned `rtci-c`)
+### Tier 2 — Companion Media, Driver, Signalling, SFU, Simulation & FFI Crates (8 published crates)
 
 These published crates build on top of (or alongside) Tier 1 for applications that want batteries
 included — async I/O drivers, native media/capture pipelines, HTTP signalling, SFU routing,
@@ -105,7 +106,7 @@ deterministic network simulation, or C/C++ bindings:
 | `rtci-whip` | Sans-I/O RFC 9725 WHIP/WHEP over `http` types | Zero engine coupling |
 | `rtci-sfu` | Sans-I/O multi-room SFU, simulcast/SVC layer routing, BWE allocator, `DirectApi` cascading | `#![forbid(unsafe_code)]` |
 | `rtci-simnet` | Deterministic virtual-time network simulator (NATs, AQM, L4S ECN, loss, roaming) | Optional `mock-runtime` feature integrates with `rtci-stream-driver` |
-| `rtci-c` *(planned, [#112](https://github.com/Brainwires/rtci/issues/112))* | C / C++ FFI (`staticlib` + `cdylib`, `cbindgen` header, CMake / pkg-config) | Not yet published; will carry its own C ABI policy (see below) |
+| `rtci-c` | C / C++ FFI (`staticlib` + `cdylib`, `cbindgen` header, CMake / pkg-config) | Carries its own C ABI policy (see below) |
 
 Guarantees:
 
@@ -173,9 +174,11 @@ apply to every new public item today and govern the pre-1.0 API audit:
 2. **`#[non_exhaustive]` structs & builders** — Configuration, options, statistics, and event
    payload structs that may gain fields over time should either:
    - be marked `#[non_exhaustive]` and expose a `Default` / constructor / builder path (currently
-     33 `pub struct` items across the published crates are marked `#[non_exhaustive]`, including
-     `DefaultInterceptorOptions`, `FecStats`, `RTCKeyFrameRequestEvent`, and `rtci-stream-driver`'s
-     config structs), or
+     95 `pub struct` items across the published crates are marked `#[non_exhaustive]`, including
+     all 19 W3C `RTCStats` structs, all 9 event payload structs, `RTCCertificateParams`,
+     `TurnTlsConfig`, `RTCOfferOptions`, `RTCAnswerOptions`, `RTCDataChannelInit`,
+     `RTCRtpTransceiverInit`, `DefaultInterceptorOptions`, and `rtci-stream-driver`'s config
+     structs), or
    - keep fields private behind a builder or accessor methods (such as `SettingEngine` and
      `RTCConfiguration`).
    Avoid public plain-old-data structs with all-public fields for extensible configs, because adding
@@ -184,7 +187,9 @@ apply to every new public item today and govern the pre-1.0 API audit:
 3. **Sealed traits vs extension traits** —
    - Traits intended to be implemented **only inside this workspace** (marker traits, internal
      buffer layouts, protocol adapters whose method set must remain free to evolve) must be sealed
-     via a private `sealed::Sealed` supertrait (for example `rtci_media::audio::BufferLayout`).
+     via a private `sealed::Sealed` supertrait (for example `rtci_media::audio::BufferLayout`,
+     `FromBytes`, `ToByteBufferRef`, `rtci_dtls::cipher_suite::CipherSuite`,
+     `rtci_shared::replay_detector::ReplayDetector`, and `rtci_sdp::attribute::TypedAttribute`).
    - Traits intended to be implemented **by downstream users** (such as `RTCCryptoProvider`,
      `Interceptor`, `Runtime`, `Packetizer`, `Depacketizer`) must **never** add required methods
      without defaults after `1.0`; any new method on an open trait must provide a default
@@ -211,102 +216,71 @@ starting the final semver-clean minor sequence into `1.0.0`):
 
 ### 1. Replace `rtci-shared::Error` & `Other*(String)` Catch-Alls with Typed Per-Crate Errors
 
-Current state in `0.8.0` (`rtci-shared/src/error.rs`):
+Completed in `0.9.0`:
 
-- `rtci_shared::Error` is a single monolithic enum with **749 variants** spanning every protocol
-  layer.
-- It contains **15 `Other*` catch-all variants** — `Error::Other(String)` plus 14 per-layer
-  variants (`OtherRtcpErr`, `OtherRtpErr`, `OtherSrtpErr`, `OtherStunErr`, `OtherTurnErr`,
-  `OtherIceErr`, `OtherDtlsErr`, `OtherSctpErr`, `OtherDataChannelErr`, `OtherInterceptorErr`,
-  `OtherMediaErr`, `OtherMdnsErr`, `OtherSdpErr`, `OtherPeerConnectionErr`) — and **33
-  `String`-carrying variants** in total.
-- Outside `rtci-shared/src/error.rs`, `Error::Other*` appears at **388 library (`src/`) sites**
-  across 14 crates (`361` `Error::Other`, `24` `Error::OtherSctpErr`, `3` `Error::OtherTurnErr`;
-  `395` including tests and examples).
-
-Pre-1.0 target:
-
-- [ ] Give each protocol subcrate its own focused, `#[non_exhaustive]` error enum preserving
-      underlying `#[source]` chains (`std::error::Error::source`).
-- [ ] Replace `rtci`'s top-level `Error` with a structured enum wrapping subcrate error types via
-      `#[from]`, without stringly-typed `Other(String)` / `Other*Err(String)` catch-alls in public
-      error enums.
-- [ ] Eliminate all 388 library sites constructing or matching `Error::Other*`.
+- [x] Give each protocol subcrate its own focused, `#[non_exhaustive]` error enum preserving
+      underlying `#[source]` chains (`std::error::Error::source`); slim `rtci-shared::Error`
+      from 750 variants to 12 core wire/buffer/framing/time/I/O variants plus `StreamError`.
+- [x] Replace `rtci`'s top-level `Error` with a structured `#[non_exhaustive]` enum (`rtci::Error`,
+      `rtci::Result`) wrapping all subcrate error types via `#[from]`, with zero `Other(String)` /
+      `Other*Err(String)` catch-alls in any public error enum.
+- [x] Eliminate all 395 workspace `Error::Other*` call sites and enforce zero regressions via
+      `scripts/check-no-other-errors.py` in CI.
 
 ### 2. Group `SettingEngineBuilder` into Typed Sub-Configurations
 
-Current state in `0.8.0` (`src/peer_connection/configuration/setting_engine.rs`, 4,662 lines):
+Completed in `0.9.0`:
 
-- `SettingEngineBuilder` exposes **163 `with_*` builder methods** (169 `pub fn` methods total,
-  backing 114 private fields on `SettingEngine`), mixing ICE/network/mDNS (63 methods),
-  TURN/STUN/streams (22), SDP/JSEP/BUNDLE (22), SCTP/data channels (15), DTLS/crypto/post-quantum
-  (8), SRTP/Cryptex/SFrame (3), and RTP/RTCP/profile/observability settings (30) on one flat
-  builder.
-- Legacy no-op methods (`with_receive_mtu`, `with_include_loopback_candidate`,
-  `with_disable_media_engine_copy`, and deprecated ICE/STUN buffer-size setters) remain deprecated
-  pending removal.
-
-Pre-1.0 target:
-
-- [ ] Group settings into typed, `#[non_exhaustive]` or builder-backed sub-configuration structs
-      (e.g. `IceSettings`, `DtlsSettings`, `TurnSettings`, `SctpSettings`, `SrtpSettings`,
-      `SdpSettings`, `ObservabilitySettings`), while preserving `BehaviourProfile` one-call
-      selection and per-field overrides.
-- [ ] Remove deprecated no-op builder methods that have been deprecated for at least one minor
-      release.
+- [x] Group all 159 active settings into 9 cohesive sub-configuration structs (`IceSettings`,
+      `MdnsSettings`, `TurnSettings`, `DtlsSettings`, `SrtpSettings`, `SctpSettings`,
+      `SdpSettings`, `MediaSettings`, `CongestionSettings`) plus 4 top-level
+      `SettingEngineBuilder` methods, with closure overlays preserving `BehaviourProfile` defaults
+      and standalone `with_<group>` setters.
+- [x] Remove the 3 deprecated no-op builder methods (`with_receive_mtu`,
+      `with_include_loopback_candidate`, `with_disable_media_engine_copy`) and encapsulate the 6
+      legacy raw-pub-field structs.
 
 ### 3. Final `#[non_exhaustive]`, Visibility, and Leaked-Internal Audit
 
-Current state in `0.8.0` (full breakdown in [docs/semver.md](semver.md)):
+Completed in `0.9.0` (full breakdown in [docs/semver.md](semver.md)):
 
-- Across all 25 published crates' `src/`, there are **350 `pub enum` declarations**: **198**
-  `#[non_exhaustive]` and **152** exhaustive (**64** in `rtci` `src/` with 13 exhaustive; **218**
-  in the 16 re-exported protocol subcrates with 76 exhaustive; **68** in the 7 Tier 2 companion
-  crates with 63 exhaustive).
-- Several recently added open-ended enums — including W3C/protocol enums and Tier 2 error/event
-  enums (such as `rtci::RTCSFrameTransformErrorType`, `rtci_sframe::ErrorKind`,
-  `rtci_video::{Error, DecodeError, EncodeError}`, `rtci_audio::MediaError`,
-  `rtci_capture::{MediaError, CaptureError}`, `rtci_sfu::{SfuError, RoomEvent}`,
-  `rtci_whip::ClientError`, `rtci_stream_driver::SessionError`) — are currently exhaustive.
+- [x] Audit all `pub enum` declarations across all 26 published crates (**371** total: **320**
+      `#[non_exhaustive]`, **51** recorded deliberate exhaustive exceptions including 4
+      `#[repr(C)]` FFI enums in `rtci-c` and 1 `#[doc(hidden)]` helper).
+- [x] Mark all 19 W3C `RTCStats` structs, all 9 event payload structs, and key public config /
+      options structs (`TurnTlsConfig`, `StreamSettings`, `RTCOfferOptions`, `RTCAnswerOptions`,
+      `RTCDataChannelInit`, `RTCRtpTransceiverInit`, `RTCCertificateParams`, Tier-2 stats)
+      `#[non_exhaustive]` with ergonomic `Default` + builder constructors.
+- [x] Eliminate 0.x third-party leaks (`rcgen` replaced by `RTCCertificateParams` + removal of
+      `from_key_pair`; `TurnTlsConfig` DER/PEM primary API isolating `rustls` behind documented
+      escape hatches while preserving `rtci-dtls::rustls_provider` as the intentional `rustls`
+      interop surface; `socket2::SockRef` replaced by `AsFd`/`AsSocket` in `rtci-stream-driver::sockets`;
+      intentional 1.x/2.x public deps `bytes`, `sansio`, `http`, `url` documented in `docs/semver.md`).
+- [x] Demote internal helper traits (`BytesMutExt`, `BytesSource`) to `pub(crate)`, seal
+      workspace-only traits (`CipherSuite`, `ReplayDetector`, `TypedAttribute`, `FromBytes`,
+      `ToByteBufferRef`), and hide `rtci-crypto` test/conformance hooks (`#[doc(hidden)]`).
 
-Pre-1.0 target:
+### 4. C ABI Stability Policy for `rtci-c`
 
-- [ ] Audit all 89 exhaustive `pub enum` declarations in Tier 1 (`rtci` + 16 re-exported protocol
-      subcrates) and 63 in Tier 2: mark every open-ended error, event, state, and external-spec
-      enum `#[non_exhaustive]`, and record every intentional exhaustive exception in
-      [docs/semver.md](semver.md).
-- [ ] Audit public structs (including `RTCStatsReport` stats structs such as `RTCTransportStats`)
-      for `#[non_exhaustive]` or constructor/accessor patterns so future W3C stats additions do not
-      require awkward side-channel accessors.
-- [ ] Audit public re-exports and modules for leaked internal types or third-party dependency types
-      (e.g. `bytes`, `http`, `sansio`, `rustls`) that should either be intentional public
-      dependencies or hidden behind `rtci` wrapper types.
-- [ ] Audit public traits to ensure workspace-only traits are sealed and user-implemented traits
-      have clean extension points.
+Completed in `0.9.0`:
 
-### 4. C ABI Stability Policy for `rtci-c` (Planned, [#112](https://github.com/Brainwires/rtci/issues/112))
-
-`rtci-c` is not yet published in `0.8.0` (tracked in
-[#112](https://github.com/Brainwires/rtci/issues/112)). When it ships, its C ABI will follow these
-rules before reaching `1.0`:
-
-- [ ] **Opaque handles & caller-owned buffers**: expose opaque pointer types (`rtci_pc_t*`, etc.)
-      rather than exposing Rust struct layouts across FFI; keep memory ownership and thread-safety
-      contracts explicit in the header.
-- [ ] **Panic safety**: wrap every `extern "C"` entry point in `std::panic::catch_unwind` and
-      translate panics into a documented error code (never unwind across FFI).
-- [ ] **ABI versioning & header drift gate**: export an ABI version query function
-      (`rtci_abi_version()` / header version macros), generate `rtci.h` with `cbindgen`, and fail
-      CI on uncommitted header drift.
-- [ ] **Binary compatibility**: once `rtci-c` reaches `1.0`, treat symbol removals, signature
-      changes, struct layout changes, or enum discriminant renumbering as ABI-breaking (requiring a
-      new major version and SONAME bump); versioned `struct_size` fields or trailing reserved
-      fields will be used for extensible C option structs.
+- [x] **Opaque handles & caller-owned buffers**: expose opaque pointer types (`RtciPeerConnection*`,
+      `RtciConfig*`) rather than Rust struct layouts across FFI; keep memory ownership and
+      thread-safety contracts explicit in `rtci-c/include/rtci.h`.
+- [x] **Panic safety**: wrap every `extern "C"` entry point in `std::panic::catch_unwind` and
+      translate panics into `RTCI_ERR_PANIC = 8` (never unwind across FFI).
+- [x] **ABI versioning & header drift gate**: export `RTCI_ABI_VERSION` and `rtci_abi_version()`,
+      generate `rtci-c/include/rtci.h` with `cbindgen`, and fail CI on uncommitted header drift.
+- [x] **Binary compatibility**: add `struct_size` and trailing `reserved: [u64; 4]` fields to
+      `RtciEvent` for forward-compatible extension; once `rtci-c` reaches `1.0`, treat symbol
+      removals, signature changes, struct layout changes, or enum discriminant renumbering as
+      ABI-breaking (requiring a new major version and SONAME bump).
 
 ### 5. Pre-1.0 Release Candidate & Verification Gate
 
-- [ ] Publish a migration guide covering the error-type, `SettingEngineBuilder`, and
-      `#[non_exhaustive]` changes.
+- [x] Publish a migration guide covering the error-type, `SettingEngineBuilder`,
+      `#[non_exhaustive]`, leaked-dependency, and `rtci-c` ABI changes
+      ([docs/migration-0.9.md](migration-0.9.md)).
 - [ ] Cut `1.0.0-rc.1` and validate against downstream consumers (including `ParolNet` and
       `ReachMyDevice`) and the full interop, fuzz, and key-erasure release gates.
 - [ ] Confirm **three consecutive semver-clean minor releases** (`cargo-semver-checks` clean) prior

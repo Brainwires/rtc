@@ -10,7 +10,7 @@ use crate::config::ConfigBuilder;
 use crate::crypto::Certificate;
 use bytes::BytesMut;
 
-use shared::error::Result;
+use crate::error::Result;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 

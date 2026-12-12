@@ -4,7 +4,7 @@ use sdp::description::session::SessionDescription;
 use serde::{Deserialize, Serialize};
 
 use super::sdp_type::RTCSdpType;
-use shared::error::{Error, Result};
+use crate::error::{Error, Result};
 
 /// Represents a session description in the SDP offer/answer model.
 ///
@@ -499,7 +499,7 @@ impl RTCSessionDescription {
         )
         .map_err(|err| Error::SdpSyntaxError {
             line_number: err.line_number,
-            error: Box::new(err.error),
+            error: Box::new(err.error.into()),
         })
     }
 

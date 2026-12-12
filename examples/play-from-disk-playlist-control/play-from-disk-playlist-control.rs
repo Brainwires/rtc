@@ -22,6 +22,7 @@ use env_logger::Target;
 use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
 use log::{debug, error, trace};
+use rtci::Error;
 use rtci::data_channel::RTCDataChannelId;
 use rtci::interceptor::Registry;
 use rtci::media::io::ogg_reader::{
@@ -49,7 +50,6 @@ use rtci::rtp_transceiver::rtp_sender::{
 };
 use rtci::rtp_transceiver::{RTCRtpSenderId, SSRC};
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use signal::http::{Body, BodyExt, Incoming};
 use std::fs::OpenOptions;
@@ -524,7 +524,7 @@ async fn handle_whep_connection(
 
     // Setup media engine
     let setting_engine = SettingEngineBuilder::new()
-        .with_answering_dtls_role(RTCDtlsRole::Server)
+        .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
         .build();
 
     let mut media_engine = MediaEngine::default();

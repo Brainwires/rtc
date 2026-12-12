@@ -8,8 +8,8 @@
 #[path = "superframe_test.rs"]
 mod superframe_test;
 
+use crate::error::{Error, Result};
 use bytes::{BufMut, Bytes, BytesMut};
-use shared::error::{Error, Result};
 
 /// The most frames a superframe index describes (`frames_in_superframe_minus_1` is 3 bits).
 pub const VP9_MAX_SUPERFRAME_FRAMES: usize = 8;
@@ -48,16 +48,16 @@ pub fn split_superframe(chunk: &Bytes) -> Result<Vec<Bytes>> {
             .rev()
             .fold(0usize, |value, &byte| (value << 8) | usize::from(byte));
         if size == 0 || offset + size > chunk.len() - index_size {
-            return Err(Error::Other(
-                "VP9 superframe: the index does not describe the chunk".to_owned(),
+            return Err(Error::InvalidVp9Superframe(
+                "the index does not describe the chunk",
             ));
         }
         out.push(chunk.slice(offset..offset + size));
         offset += size;
     }
     if offset != chunk.len() - index_size {
-        return Err(Error::Other(
-            "VP9 superframe: the frames do not fill the chunk".to_owned(),
+        return Err(Error::InvalidVp9Superframe(
+            "the frames do not fill the chunk",
         ));
     }
     Ok(out)
@@ -72,7 +72,7 @@ pub fn split_superframe(chunk: &Bytes) -> Result<Vec<Bytes>> {
 ///
 /// No frame, an empty frame, more than eight frames, or a frame of 2^32 bytes or more.
 pub fn join_superframe(frames: &[Bytes]) -> Result<Bytes> {
-    let fail = |what: &str| Err(Error::Other(format!("VP9 superframe: {what}")));
+    let fail = |what: &'static str| Err(Error::InvalidVp9Superframe(what));
     match frames {
         [] => return fail("no frame"),
         [frame]

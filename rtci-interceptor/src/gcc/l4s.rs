@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 /// How GCC reacts to ECN Congestion Experienced (CE) marks reported in RFC 8888 CCFB or
 /// RFC 6679 XR summaries.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum EcnReaction {
     /// Treat CE marks identically to packet loss (RFC 6679 / RFC 3168, default for RFC profile).
     #[default]

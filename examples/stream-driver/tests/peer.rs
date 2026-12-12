@@ -204,14 +204,14 @@ fn exchange(a: &mut Side, b: &mut Side) -> Result<String> {
 }
 
 fn sendrecv() -> Option<RTCRtpTransceiverInit> {
-    Some(RTCRtpTransceiverInit {
-        direction: RTCRtpTransceiverDirection::Sendrecv,
-        streams: vec![],
-        send_encodings: vec![RTCRtpEncodingParameters {
-            active: true,
-            ..Default::default()
-        }],
-    })
+    Some(
+        RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendrecv)
+            .with_streams(vec![])
+            .with_send_encodings(vec![RTCRtpEncodingParameters {
+                active: true,
+                ..Default::default()
+            }]),
+    )
 }
 
 /// Writes one Opus packet on the transceiver's sender.
@@ -358,7 +358,7 @@ async fn automatic_srtp_re_keying_carries_every_packet_onto_new_sockets() -> Res
         srtp_packets: 960,
         srtcp_packets: 1 << 31,
     });
-    let mut a = Side::new(SettingEngineBuilder::new().with_srtp_key_lifetime(lifetime))?;
+    let mut a = Side::new(SettingEngineBuilder::new().srtp(|s| s.with_key_lifetime(lifetime)))?;
     let mut b = Side::new(SettingEngineBuilder::new())?;
     let audio = connected(&mut a, &mut b).await?;
     let before = (a.driver.local_addresses(), b.driver.local_addresses());
@@ -484,7 +484,7 @@ async fn automatic_srtp_re_keying_carries_every_packet_onto_new_sockets() -> Res
 #[tokio::test]
 async fn with_the_opt_out_the_driver_keeps_its_sockets() -> Result<()> {
     let settings =
-        || SettingEngineBuilder::new().with_dtls_new_association_on_previous_addresses(true);
+        || SettingEngineBuilder::new().dtls(|s| s.with_new_association_on_previous_addresses(true));
     let mut a = Side::new(settings())?;
     let mut b = Side::new(settings())?;
     let audio = connected(&mut a, &mut b).await?;
@@ -550,12 +550,13 @@ async fn with_the_opt_out_the_driver_keeps_its_sockets() -> Result<()> {
 async fn crossing_re_keying_offers_are_rolled_back_and_carry_every_packet() -> Result<()> {
     const PACKETS: u16 = 1100;
     let settings = || {
-        SettingEngineBuilder::new()
-            .with_srtp_key_lifetime(Some(rtci::srtp::keying::KeyLifetime {
+        SettingEngineBuilder::new().srtp(|s| {
+            s.with_key_lifetime(Some(rtci::srtp::keying::KeyLifetime {
                 srtp_packets: 960,
                 srtcp_packets: 1 << 31,
             }))
-            .with_srtp_rekeying_dtls_client_first(false)
+            .with_rekeying_dtls_client_first(false)
+        })
     };
     let mut a = Side::new(settings())?;
     let mut b = Side::new(settings())?;
@@ -684,10 +685,11 @@ async fn the_driver_marks_each_datagram_with_its_flows_codepoint() -> Result<()>
         // connections are marked by `StreamDriver`, `loopback.rs`).
         let mut a = Side::new(
             SettingEngineBuilder::new()
-                .with_dscp_marking(marking)
-                .with_tcp_candidate_gathering(false),
+                .congestion(|s| s.with_dscp_marking(marking))
+                .ice(|s| s.with_tcp_candidate_gathering(false)),
         )?;
-        let mut b = Side::new(SettingEngineBuilder::new().with_tcp_candidate_gathering(false))?;
+        let mut b =
+            Side::new(SettingEngineBuilder::new().ice(|s| s.with_tcp_candidate_gathering(false)))?;
         let audio = connected(&mut a, &mut b).await?;
         {
             let pc = a.driver.pc_mut();
@@ -746,7 +748,7 @@ async fn the_driver_marks_each_datagram_with_its_flows_codepoint() -> Result<()>
 /// accepted, and the offerer's media arrives.
 #[tokio::test]
 async fn two_lite_peers_connect_over_tcp_and_carry_media() -> Result<()> {
-    let lite = || SettingEngineBuilder::new().with_lite(true);
+    let lite = || SettingEngineBuilder::new().ice(|s| s.with_lite(true));
     let mut a = Side::new(lite())?;
     let mut b = Side::new(lite())?;
     a.carry = Some("active");

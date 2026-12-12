@@ -1,12 +1,12 @@
 //! Lets inbound key-frame requests reach the application.
 
 use crate::Interceptor;
+use crate::error::Error;
 use crate::stream_info::StreamInfo;
 use crate::{Attribute, Packet, TaggedPacket};
 use rtcp::payload_feedbacks::full_intra_request::{FirEntry, FullIntraRequest};
 use rtcp::payload_feedbacks::picture_loss_indication::PictureLossIndication;
 use sansio::Protocol;
-use shared::error::Error;
 use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};
 

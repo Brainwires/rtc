@@ -31,11 +31,11 @@
 //! [`Slot::JitterBuffer`](crate::Slot::JitterBuffer). The compiled example is on the builder
 //! (exported as `AdaptiveJitterBufferBuilder`; this module is not public).
 
+use crate::error::Error;
 use crate::jitterbuffer::discards::JitterBufferDiscards;
 use crate::stream_info::StreamInfo;
 use crate::{Interceptor, Packet, TaggedPacket, interceptor};
 use log::error;
-use shared::error::Error;
 use std::collections::BTreeMap;
 use std::marker::PhantomData;
 use std::time::{Duration, Instant};

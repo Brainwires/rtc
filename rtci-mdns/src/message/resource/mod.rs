@@ -27,7 +27,7 @@ use txt::*;
 use super::name::*;
 use super::packer::*;
 use super::*;
-use shared::error::*;
+use crate::error::*;
 
 // EDNS(0) wire constants.
 

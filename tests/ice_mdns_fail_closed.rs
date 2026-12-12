@@ -5,7 +5,7 @@
 //!
 //! - by default the draft's form: "the ICE agent SHOULD still provide mDNS candidates in step
 //!   6": the candidate goes out under a `.local` name that is not published;
-//! - with `SettingEngineBuilder::with_multicast_dns_fail_closed(true)` no host candidate at
+//! - with `MdnsSettings::with_fail_closed(true)` no host candidate at
 //!   all, while the server-reflexive candidate of the address is still gathered (without the
 //!   address: raddr `0.0.0.0` rport 9, section 3.1.2.2).
 //!
@@ -51,8 +51,10 @@ fn gathered(fail_closed: bool) -> Result<(RTCPeerConnection, Vec<String>)> {
         .with_media_engine(media_engine)
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_multicast_dns_mode(MulticastDnsMode::QueryAndGather)
-                .with_multicast_dns_fail_closed(fail_closed)
+                .mdns(|s| {
+                    s.with_mode(MulticastDnsMode::QueryAndGather)
+                        .with_fail_closed(fail_closed)
+                })
                 .build(),
         )
         .build(Instant::now())?;

@@ -31,6 +31,7 @@
 
 use anyhow::Result;
 use bytes::BytesMut;
+use rtci::Error;
 use rtci::interceptor::{
     Attribute, FlexFec03ReceiveBuilder, FlexFec03SendBuilder, FlexFecProtection,
     FlexFecReceiveBuilder, FlexFecSendBuilder, Interceptor, Packet, Registry, Slot, StreamInfo,
@@ -55,7 +56,6 @@ use rtci::rtp_transceiver::rtp_sender::{
 };
 use rtci::rtp_transceiver::{RTCRtpTransceiverDirection, RTCRtpTransceiverInit, SSRC};
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::Arc;
@@ -124,7 +124,7 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for DropFilter {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
     fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), Self::Error> {
@@ -209,7 +209,7 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for RecoveryRecorder {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
     fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), Self::Error> {
@@ -418,7 +418,7 @@ async fn run_fec(fec: Fec, drop_on_the_wire: bool) -> Result<()> {
         .with_configuration(RTCConfigurationBuilder::new().build())
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_answering_dtls_role(RTCDtlsRole::Server)
+                .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
                 .build(),
         )
         .with_media_engine(std::mem::take(&mut answerer_media_engine))
@@ -427,10 +427,9 @@ async fn run_fec(fec: Fec, drop_on_the_wire: bool) -> Result<()> {
 
     answerer_pc.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Recvonly,
-            ..Default::default()
-        }),
+        Some(RTCRtpTransceiverInit::with_direction(
+            RTCRtpTransceiverDirection::Recvonly,
+        )),
     )?;
     answerer_pc.add_local_candidate(
         RTCIceCandidate::from(&host_candidate(&answerer_local_addr)?).to_json()?,
@@ -454,7 +453,7 @@ async fn run_fec(fec: Fec, drop_on_the_wire: bool) -> Result<()> {
         .with_configuration(RTCConfigurationBuilder::new().build())
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_answering_dtls_role(RTCDtlsRole::Server)
+                .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
                 .build(),
         )
         .with_media_engine(std::mem::take(&mut offerer_media_engine))

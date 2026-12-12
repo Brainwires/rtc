@@ -1,5 +1,5 @@
 //! One DTLS session per peer connection (RFC 5764 section 3), when the application turns it on
-//! (`SettingEngineBuilder::with_dtls_session_resumption(true)`; off by default).
+//! (`DtlsSettings::with_session_resumption(true)`; off by default).
 //!
 //! A peer connection whose m= sections are not bundled has a DTLS association per transport.
 //! RFC 5764 section 3: "As an optimization, the DTLS-SRTP implementation SHOULD use the
@@ -65,6 +65,7 @@
 //! What it saves is one signature and one verification per other transport. That is why it
 //! is an opt-in and not the default.
 
+use crate::error::Result;
 use crate::peer_connection::transport::dtls::fingerprint::RTCDtlsFingerprint;
 use crate::peer_connection::transport::dtls::role::RTCDtlsRole;
 use crate::peer_connection::transport::dtls::same_fingerprints;
@@ -72,7 +73,6 @@ use crypto::RTCCryptoProvider;
 use dtls::session::{
     Dtls12Session, MemorySessionStore, SessionStore, SessionTicketIssuer, Tls13Session,
 };
-use shared::error::Result;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
@@ -89,7 +89,7 @@ pub(crate) const SESSION_LIFETIME: Duration = Duration::from_secs(5 * 60);
 /// 400 ms) from the moment its own handshake was due, then runs a full handshake. A leader
 /// that started no later than the waiter completes a DTLS 1.3 handshake with a cookie
 /// exchange in about 2.5 round trips, and without one (the default over ICE,
-/// `SettingEngineBuilder::with_dtls_cookie_exchange`) in about 1.5.
+/// `DtlsSettings::with_cookie_exchange`) in about 1.5.
 pub(crate) const LEADER_WAIT_FLIGHTS: u32 = 3;
 /// The longest a client transport waits for the leader's handshake, whatever its flight
 /// interval: the round trip time ICE measured is one sample, which a peer that answers

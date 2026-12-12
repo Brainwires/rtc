@@ -1,11 +1,9 @@
 #[cfg(test)]
 mod ecn_feedback_test;
 
+use crate::error::{Error, Result};
 use crate::{header::*, packet::*, util::*};
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut};
 use std::any::Any;
@@ -142,6 +140,8 @@ impl MarshalSize for EcnFeedback {
 }
 
 impl Marshal for EcnFeedback {
+    type Error = crate::Error;
+
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         if buf.remaining_mut() < self.marshal_size() {
             return Err(Error::BufferTooShort);
@@ -158,6 +158,8 @@ impl Marshal for EcnFeedback {
 }
 
 impl Unmarshal for EcnFeedback {
+    type Error = crate::Error;
+
     /// Decodes the packet. Its FCI is one ECN Feedback Report ("Each ECN Feedback Report
     /// corresponds to a single RTP source"): an FCI of another length is refused.
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>

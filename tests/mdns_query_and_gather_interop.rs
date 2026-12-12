@@ -264,21 +264,26 @@ fn create_rtc_peer_with_mdns(
         // answers here, so it is the DTLS client: under the RFC 5764 section 4.1 default it
         // would offer no `use_srtp` on this data-channel-only session and the peer would never
         // connect. So this peer offers it on every association, as browsers do.
-        .with_dtls_use_srtp_on_every_association(true)
-        .with_answering_dtls_role(if is_answerer {
-            RTCDtlsRole::Client
-        } else {
-            RTCDtlsRole::Server
+        .dtls(|s| {
+            s.with_use_srtp_on_every_association(true)
+                .with_answering_role(if is_answerer {
+                    RTCDtlsRole::Client
+                } else {
+                    RTCDtlsRole::Server
+                })
         })
         // Configure mDNS
-        .with_multicast_dns_timeout(Some(Duration::from_secs(10)))
-        .with_multicast_dns_mode(mdns_mode);
+        .mdns(|s| {
+            s.with_timeout(Some(Duration::from_secs(10)))
+                .with_mode(mdns_mode)
+        });
 
     if mdns_mode == MulticastDnsMode::QueryAndGather {
         // In QueryAndGather mode, hide the local IP behind mDNS name
-        builder = builder
-            .with_multicast_dns_local_name(MDNS_LOCAL_NAME.to_string())
-            .with_multicast_dns_local_ip(Some(local_addr.ip()));
+        builder = builder.mdns(|s| {
+            s.with_local_name(MDNS_LOCAL_NAME.to_string())
+                .with_local_ip(Some(local_addr.ip()))
+        });
     }
 
     let setting_engine = builder.build();

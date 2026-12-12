@@ -456,7 +456,7 @@ impl sansio::Protocol<crate::TaggedPacket, crate::TaggedPacket, ()> for LazyChai
     type Rout = crate::TaggedPacket;
     type Wout = crate::TaggedPacket;
     type Eout = ();
-    type Error = shared::error::Error;
+    type Error = crate::Error;
     type Time = std::time::Instant;
 
     fn handle_read(&mut self, msg: crate::TaggedPacket) -> Result<(), Self::Error> {
@@ -562,7 +562,7 @@ impl sansio::Protocol<crate::TaggedPacket, crate::TaggedPacket, ()> for BuiltCha
     type Rout = crate::TaggedPacket;
     type Wout = crate::TaggedPacket;
     type Eout = ();
-    type Error = shared::error::Error;
+    type Error = crate::Error;
     type Time = std::time::Instant;
 
     fn handle_read(&mut self, msg: crate::TaggedPacket) -> Result<(), Self::Error> {
@@ -641,7 +641,7 @@ impl Interceptor for BuiltChain {
         &mut self,
         session: Option<usize>,
         msg: crate::TaggedPacket,
-    ) -> Result<(), shared::error::Error> {
+    ) -> Result<(), crate::Error> {
         match self {
             Self::Generic(c) => c.handle_read_session(session, msg),
             Self::Default(c) => c.handle_read_session(session, msg),
@@ -660,7 +660,7 @@ impl Interceptor for BuiltChain {
         now: std::time::Instant,
         transport: shared::TransportContext,
         raw: &[u8],
-    ) -> Result<(), shared::error::Error> {
+    ) -> Result<(), crate::Error> {
         match self {
             Self::Generic(_) => Ok(()),
             Self::Default(c) => c.handle_read_raw_rtcp(now, transport, raw),
@@ -960,10 +960,10 @@ impl Registry {
 mod tests {
     use super::*;
     use crate::StreamInfo;
+    use crate::error::Error;
     use crate::{AttributedPacket, Packet, TaggedPacket};
     use sansio::Protocol;
     use shared::TransportContext;
-    use shared::error::Error;
     use std::collections::VecDeque;
     use std::sync::{Arc, Mutex};
     use std::time::Instant;

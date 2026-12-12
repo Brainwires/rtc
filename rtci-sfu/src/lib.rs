@@ -31,6 +31,7 @@ pub mod cascade;
 pub mod dd;
 #[cfg(all(feature = "whip", feature = "driver"))]
 pub mod driver;
+pub mod error;
 #[cfg(feature = "whip")]
 pub mod http;
 pub mod layers;
@@ -43,3 +44,5 @@ pub mod shard;
 pub mod speaker;
 pub mod vp8;
 pub mod vp9;
+
+pub use error::SfuError;

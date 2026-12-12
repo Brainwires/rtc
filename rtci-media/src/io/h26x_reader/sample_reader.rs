@@ -1,5 +1,5 @@
+use crate::error::{Error, Result};
 use bytes::{Bytes, BytesMut};
-use shared::error::{Error, Result};
 use std::io::Read;
 
 use super::H26xReader;

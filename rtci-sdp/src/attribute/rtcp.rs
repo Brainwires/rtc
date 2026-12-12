@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use shared::error::Result;
+use crate::error::Result;
 
 use super::TypedAttribute;
 use crate::description::common::Address;
@@ -30,6 +30,8 @@ pub struct RtcpAddress {
     /// The address.
     pub address: String,
 }
+
+impl crate::attribute::sealed::Sealed for Rtcp {}
 
 impl TypedAttribute for Rtcp {
     const NAME: &'static str = "rtcp";
@@ -71,6 +73,7 @@ impl fmt::Display for Rtcp {
 
 /// `rtcp-fb-pt`: the formats an `a=rtcp-fb` line applies to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum RtcpFbPayloadType {
     /// `*`: every format of the media section.
     All,
@@ -90,6 +93,7 @@ impl fmt::Display for RtcpFbPayloadType {
 /// What an `a=rtcp-fb` line stands for: the feedback messages the specifications define,
 /// and [`RtcpFbKind::Other`] for the rest.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RtcpFbKind {
     /// `ack`: positive acknowledgements (RFC 4585).
     Ack,
@@ -241,6 +245,8 @@ impl RtcpFb {
     }
 }
 
+impl crate::attribute::sealed::Sealed for RtcpFb {}
+
 impl TypedAttribute for RtcpFb {
     const NAME: &'static str = "rtcp-fb";
 
@@ -292,6 +298,7 @@ impl fmt::Display for RtcpFb {
 
 /// `rcvr-rtt-mode`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum RtcpXrRttMode {
     /// `all`: every receiver may send receiver reference time reports.
     All,
@@ -301,6 +308,7 @@ pub enum RtcpXrRttMode {
 
 /// `stat-flag`: a statistic of the `stat-summary` report block.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum RtcpXrStatFlag {
     /// `loss`
     Loss,
@@ -328,6 +336,7 @@ impl RtcpXrStatFlag {
 
 /// One `xr-format` of an `a=rtcp-xr` line.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RtcpXrFormat {
     /// `pkt-loss-rle[=<max-size>]`
     PktLossRle(Option<u32>),
@@ -362,6 +371,8 @@ fn max_size(value: &str, size: Option<&str>) -> Result<Option<u32>> {
     size.map(|s| grammar::digits("a=rtcp-xr max-size", s).map_err(|_| syntax("a=rtcp-xr", value)))
         .transpose()
 }
+
+impl crate::attribute::sealed::Sealed for RtcpXr {}
 
 impl TypedAttribute for RtcpXr {
     const NAME: &'static str = "rtcp-xr";

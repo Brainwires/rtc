@@ -677,13 +677,13 @@ fn test_dont_fragment_goes_in_a_send_indication_on_an_allocation_made_with_it() 
     }
     // A permission is needed as for any send.
     let stranger: SocketAddr = "203.0.113.9:1".parse().unwrap();
-    assert_eq!(
+    assert!(matches!(
         client
             .relay(relayed_addr())?
             .send_to_dont_fragment(now, b"x", stranger)
             .err(),
         Some(Error::ErrNoPermission)
-    );
+    ));
     client.close()
 }
 
@@ -861,7 +861,7 @@ fn test_a_stale_nonce_to_an_allocate_is_retried_once() -> Result<()> {
 struct AlternateServer(SocketAddr);
 
 impl Setter for AlternateServer {
-    fn add_to(&self, m: &mut Message) -> Result<()> {
+    fn add_to(&self, m: &mut Message) -> stun::Result<()> {
         stun::addr::MappedAddress {
             ip: self.0.ip(),
             port: self.0.port(),

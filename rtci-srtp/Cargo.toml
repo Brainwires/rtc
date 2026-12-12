@@ -30,6 +30,7 @@ crypto.workspace = true
 
 bytes.workspace = true
 zeroize.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
 criterion.workspace = true

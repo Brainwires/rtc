@@ -13,8 +13,8 @@ mod extmap_test;
 use super::direction::*;
 use crate::attribute::TypedAttribute;
 use crate::description::common::*;
+use crate::error::{Error, Result};
 use crate::grammar;
-use shared::error::{Error, Result};
 
 use std::fmt;
 use std::io;
@@ -112,6 +112,8 @@ impl fmt::Display for ExtMap {
         Ok(())
     }
 }
+
+impl crate::attribute::sealed::Sealed for ExtMap {}
 
 impl TypedAttribute for ExtMap {
     const NAME: &'static str = "extmap";

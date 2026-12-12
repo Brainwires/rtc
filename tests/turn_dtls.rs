@@ -220,10 +220,7 @@ impl Harness {
         Self::with(
             &format!("turns:{SERVER}?transport=udp"),
             server_cert,
-            TurnTlsConfig {
-                roots: Some(Arc::new(roots)),
-                ..Default::default()
-            },
+            TurnTlsConfig::new().with_rustls_roots(Arc::new(roots)),
         )
     }
 
@@ -231,7 +228,7 @@ impl Harness {
         Self::with_settings(
             url,
             server_cert,
-            SettingEngineBuilder::new().with_turn_tls(tls),
+            SettingEngineBuilder::new().turn(|s| s.with_tls(tls)),
         )
     }
 
@@ -448,12 +445,10 @@ fn the_engine_dtls_turn_client_sends_the_software_with_ice_software_names() -> R
         (Some(Some("app 1.0".to_owned())), Some("app 1.0".to_owned())),
     ] {
         let (cert, roots) = certificate("192.0.2.20")?;
-        let mut settings = SettingEngineBuilder::new().with_turn_tls(TurnTlsConfig {
-            roots: Some(Arc::new(roots)),
-            ..Default::default()
-        });
+        let mut settings = SettingEngineBuilder::new()
+            .turn(|s| s.with_tls(TurnTlsConfig::new().with_rustls_roots(Arc::new(roots))));
         if let Some(software) = setting.clone() {
-            settings = settings.with_ice_software(software);
+            settings = settings.ice(|s| s.with_software(software));
         }
         let mut h =
             Harness::with_settings(&format!("turns:{SERVER}?transport=udp"), cert, settings)?;
@@ -565,10 +560,7 @@ fn a_turns_udp_uri_without_a_port_uses_5349() -> Result<()> {
     let mut h = Harness::with(
         "turns:192.0.2.20?transport=udp",
         cert,
-        TurnTlsConfig {
-            roots: Some(Arc::new(roots)),
-            ..Default::default()
-        },
+        TurnTlsConfig::new().with_rustls_roots(Arc::new(roots)),
     )?;
     h.add_host()?;
     h.run(h.now + Duration::from_secs(10))?;

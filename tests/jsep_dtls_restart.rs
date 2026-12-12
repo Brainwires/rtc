@@ -30,7 +30,7 @@ fn connected(b_allows: bool) -> Result<World> {
         Peer::new(
             "10.0.0.2:5000",
             SettingEngineBuilder::new()
-                .with_dtls_new_association_without_ice_restart(b_allows)
+                .dtls(|s| s.with_new_association_without_ice_restart(b_allows))
                 .build(),
         )?,
     );

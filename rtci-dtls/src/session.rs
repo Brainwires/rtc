@@ -515,7 +515,7 @@ impl SessionTicketIssuer {
         provider: &dyn crypto::RTCCryptoProvider,
         count: u8,
         lifetime: std::time::Duration,
-    ) -> shared::error::Result<Self> {
+    ) -> crate::error::Result<Self> {
         Ok(Self(std::sync::Arc::new(
             crate::dtls13::psk::TicketIssuer::new(provider, count, lifetime)?,
         )))

@@ -7,12 +7,12 @@
 mod jsep_common;
 
 use jsep_common::{TestResult, default_peer, video_track};
+use rtci::Error;
 use rtci::media_stream::MediaStreamTrack;
 use rtci::rtp_transceiver::RTCRtpTransceiverInit;
 use rtci::rtp_transceiver::rtp_sender::{
     RTCRtpCodingParameters, RTCRtpEncodingParameters, RTCRtpRtxParameters, RtpCodecKind,
 };
-use rtci::shared::error::Error;
 use std::collections::HashSet;
 
 const SSRC: u32 = 0x5151_0001;
@@ -47,24 +47,21 @@ fn a_second_local_stream_cannot_take_an_ssrc_in_use() -> TestResult {
     pc.add_track(video_track("first", SSRC))?;
 
     // add_track, add_transceiver_from_track and add_transceiver_from_kind with encodings.
-    assert_eq!(
+    assert!(matches!(
         pc.add_track(video_track("second", SSRC)).err(),
         Some(Error::ErrRTPSenderSsrcTaken(SSRC))
-    );
-    assert_eq!(
+    ));
+    assert!(matches!(
         pc.add_transceiver_from_track(video_track("third", SSRC), None)
             .err(),
         Some(Error::ErrRTPSenderSsrcTaken(SSRC))
-    );
-    let init = RTCRtpTransceiverInit {
-        send_encodings: vec![encoding(SSRC, None, "")],
-        ..Default::default()
-    };
-    assert_eq!(
+    ));
+    let init = RTCRtpTransceiverInit::new().with_send_encodings(vec![encoding(SSRC, None, "")]);
+    assert!(matches!(
         pc.add_transceiver_from_kind(RtpCodecKind::Video, Some(init))
             .err(),
         Some(Error::ErrRTPSenderSsrcTaken(SSRC))
-    );
+    ));
     // The first stream's RTX SSRC is taken too.
     let rtx = pc.get_senders().next().expect("the first sender");
     let rtx = pc
@@ -77,10 +74,10 @@ fn a_second_local_stream_cannot_take_an_ssrc_in_use() -> TestResult {
         .as_ref()
         .map(|rtx| rtx.ssrc);
     if let Some(rtx) = rtx {
-        assert_eq!(
+        assert!(matches!(
             pc.add_track(video_track("fourth", rtx)).err(),
-            Some(Error::ErrRTPSenderSsrcTaken(rtx))
-        );
+            Some(Error::ErrRTPSenderSsrcTaken(ssrc)) if ssrc == rtx
+        ));
     }
     // Another SSRC is fine.
     pc.add_track(video_track("fifth", SSRC + 1))?;
@@ -95,15 +92,15 @@ fn one_stream_cannot_name_an_ssrc_twice() -> TestResult {
         "twice",
         vec![encoding(SSRC, None, "low"), encoding(SSRC, None, "high")],
     );
-    assert_eq!(
+    assert!(matches!(
         pc.add_track(twice).err(),
         Some(Error::ErrRTPSenderSsrcTaken(SSRC))
-    );
+    ));
     let own_rtx = track_with("own-rtx", vec![encoding(SSRC, Some(SSRC), "")]);
-    assert_eq!(
+    assert!(matches!(
         pc.add_track(own_rtx).err(),
         Some(Error::ErrRTPSenderSsrcTaken(SSRC))
-    );
+    ));
     Ok(())
 }
 

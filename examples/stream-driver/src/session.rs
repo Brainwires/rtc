@@ -19,6 +19,7 @@ use crate::runtime::JoinHandle;
 use crate::task::{DEFAULT_STEP_WAIT, TaskEnded};
 use bytes::BytesMut;
 use futures_core::Stream;
+use rtci::Error as RtcError;
 use rtci::data_channel::{RTCDataChannelId, RTCDataChannelInit};
 use rtci::peer_connection::RTCPeerConnection;
 use rtci::peer_connection::event::{
@@ -29,7 +30,6 @@ use rtci::peer_connection::sdp::RTCSessionDescription;
 use rtci::peer_connection::state::RTCPeerConnectionState;
 use rtci::peer_connection::transport::RTCIceCandidateInit;
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error as RtcError;
 use rtci::statistics::StatsSelector;
 use rtci::statistics::report::RTCStatsReport;
 use std::fmt;
@@ -76,41 +76,20 @@ impl SessionConfig {
 }
 
 /// Errors returned by [`PeerSessionHandle`] operations.
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum SessionError {
     /// The session loop has already ended.
+    #[error("the peer session has ended")]
     Ended,
     /// The underlying `rtci` peer connection returned an error.
-    Rtc(RtcError),
-}
-
-impl fmt::Display for SessionError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Ended => f.write_str("the peer session has ended"),
-            Self::Rtc(err) => err.fmt(f),
-        }
-    }
-}
-
-impl std::error::Error for SessionError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::Ended => None,
-            Self::Rtc(err) => Some(err),
-        }
-    }
+    #[error(transparent)]
+    Rtc(#[from] RtcError),
 }
 
 impl From<TaskEnded> for SessionError {
     fn from(_: TaskEnded) -> Self {
         Self::Ended
-    }
-}
-
-impl From<RtcError> for SessionError {
-    fn from(err: RtcError) -> Self {
-        Self::Rtc(err)
     }
 }
 
@@ -208,7 +187,7 @@ pub struct PeerSessionEvents {
 }
 
 enum Woke {
-    Stepped(rtci::shared::error::Result<()>),
+    Stepped(rtci::Result<()>),
     Command(Option<Command>),
 }
 

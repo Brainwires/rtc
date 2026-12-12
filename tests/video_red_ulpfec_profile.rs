@@ -32,10 +32,9 @@ fn video_offer(profile: BehaviourProfile) -> (Vec<String>, Vec<String>) {
         .unwrap();
     pc.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendrecv,
-            ..Default::default()
-        }),
+        Some(RTCRtpTransceiverInit::with_direction(
+            RTCRtpTransceiverDirection::Sendrecv,
+        )),
     )
     .unwrap();
     let offer = pc.create_offer(None).unwrap();

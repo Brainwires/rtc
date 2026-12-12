@@ -9,13 +9,13 @@ mod jsep_common;
 use std::time::Instant;
 
 use jsep_common::{TestResult, exchange, media_sections};
+use rtci::Error;
 use rtci::peer_connection::configuration::media_engine::MediaEngine;
 use rtci::peer_connection::{RTCPeerConnection, RTCPeerConnectionBuilder};
 use rtci::rtp_transceiver::rtp_sender::{
     RTCRtpHeaderExtensionCapability, RTCRtpHeaderExtensionToNegotiate, RtpCodecKind,
 };
 use rtci::rtp_transceiver::{RTCRtpTransceiverDirection, RTCRtpTransceiverId};
-use rtci::shared::error::Error;
 
 use RTCRtpTransceiverDirection::{Inactive, Recvonly, Sendonly, Sendrecv, Stopped};
 

@@ -23,10 +23,10 @@ use super::buffer::{JitterBuffer as Buffer, Rejected, State};
 use super::discards::JitterBufferDiscards;
 use super::sequence::TimestampExtender;
 use crate::Interceptor;
+use crate::error::Error;
 use crate::stream_info::StreamInfo;
 use crate::{Packet, TaggedPacket};
 use sansio::Protocol;
-use shared::error::Error;
 use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};
 

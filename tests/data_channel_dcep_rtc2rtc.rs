@@ -32,9 +32,9 @@ fn data_sent_before_the_ack_arrives_on_an_unordered_channel() -> Result<()> {
         };
         let mut pair = Pair::with_setting_engines(
             "127.0.0.1:50010",
-            SettingEngineBuilder::new().with_answering_dtls_role(offerer_role),
+            SettingEngineBuilder::new().dtls(|s| s.with_answering_role(offerer_role)),
             "127.0.0.1:50011",
-            SettingEngineBuilder::new().with_answering_dtls_role(answerer_role),
+            SettingEngineBuilder::new().dtls(|s| s.with_answering_role(answerer_role)),
         )?;
         pair.offerer.pc.create_data_channel("first", None)?;
         pair.negotiate()?;
@@ -51,11 +51,11 @@ fn data_sent_before_the_ack_arrives_on_an_unordered_channel() -> Result<()> {
             .pc
             .create_data_channel(
                 "early",
-                Some(RTCDataChannelInit {
-                    ordered: false,
-                    max_retransmits: Some(0),
-                    ..Default::default()
-                }),
+                Some(
+                    RTCDataChannelInit::new()
+                        .with_ordered(false)
+                        .with_max_retransmits(0),
+                ),
             )?
             .id();
         assert_eq!(
@@ -109,10 +109,10 @@ fn first_message_times(send_before_ack: bool) -> Result<(Duration, Duration)> {
     let mut pair = Pair::with_setting_engines(
         "127.0.0.1:50012",
         SettingEngineBuilder::new()
-            .with_answering_dtls_role(RTCDtlsRole::Server)
-            .with_data_channel_send_before_ack(send_before_ack),
+            .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
+            .sctp(|s| s.with_data_channel_send_before_ack(send_before_ack)),
         "127.0.0.1:50013",
-        SettingEngineBuilder::new().with_answering_dtls_role(RTCDtlsRole::Client),
+        SettingEngineBuilder::new().dtls(|s| s.with_answering_role(RTCDtlsRole::Client)),
     )?;
     pair.offerer.pc.create_data_channel("first", None)?;
     pair.negotiate()?;
@@ -270,10 +270,10 @@ fn a_channel_whose_ack_takes_longer_than_thirty_seconds_still_opens() -> Result<
     let mut pair = Pair::with_setting_engines(
         "127.0.0.1:50010",
         SettingEngineBuilder::new()
-            .with_answering_dtls_role(RTCDtlsRole::Server)
-            .with_data_channel_send_before_ack(false),
+            .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
+            .sctp(|s| s.with_data_channel_send_before_ack(false)),
         "127.0.0.1:50011",
-        SettingEngineBuilder::new().with_answering_dtls_role(RTCDtlsRole::Client),
+        SettingEngineBuilder::new().dtls(|s| s.with_answering_role(RTCDtlsRole::Client)),
     )?;
     let channel = pair.offerer.pc.create_data_channel("slow", None)?.id();
     pair.negotiate()?;

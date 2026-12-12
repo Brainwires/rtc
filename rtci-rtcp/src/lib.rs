@@ -65,6 +65,8 @@
 pub mod application_defined;
 /// Compound RTCP packets — the several reports that share one datagram.
 pub mod compound_packet;
+/// Typed errors for RTCP packet encoding and decoding.
+pub mod error;
 /// Extended reports (XR, [RFC 3611]): loss/discard run lengths, receipt times and per-block
 /// statistics.
 ///
@@ -107,5 +109,6 @@ mod feedback_rules_test;
 #[cfg(test)]
 mod packet_dispatch_test;
 
+pub use error::{Error, Result};
 pub use header::Header;
 pub use packet::Packet;

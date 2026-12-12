@@ -16,6 +16,7 @@
 //! application), as before.
 
 use super::RTCPeerConnection;
+use crate::error::{Error, Result};
 use crate::peer_connection::handler::transport_set::TransportId;
 use crate::peer_connection::transport::ice::candidate::RTCIceServerTransportProtocol;
 use bytes::BytesMut;
@@ -26,7 +27,6 @@ use ice::candidate::{
 use ice::network_type::NetworkType;
 use ice::tcp_type::TcpType;
 use log::{debug, trace};
-use shared::error::{Error, Result};
 use shared::stream::{
     Framing, ListenerId, StreamCommand, StreamConfig, StreamEvent, StreamId, StreamNotice,
     StreamOrigin, StreamState, StreamTable, StreamTransmit,
@@ -54,6 +54,7 @@ const ACTIVE_PORT: u16 = 9;
 /// `with_tcp_candidate_gathering`, `with_tcp_simultaneous_open`,
 /// `with_tcp_close_unused_connections` and `with_stream_limits`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct StreamSettings {
     /// Gather TCP host candidates for each address of a UDP host candidate (RFC 6544 section
     /// 4.1, browsers' default). On by default.
@@ -560,9 +561,9 @@ impl RTCPeerConnection {
             let mut inner = Box::new(EngineStreamsInner::new(
                 self.streams.settings,
                 &[],
-                self.setting_engine.turn_tls.clone(),
-                self.setting_engine.prefer_post_quantum_1024,
-                self.setting_engine.require_post_quantum_key_exchange,
+                self.setting_engine.turn.tls.clone(),
+                self.setting_engine.dtls.prefer_post_quantum_1024,
+                self.setting_engine.dtls.require_post_quantum_key_exchange,
             ));
             for transport_id in self.pipeline_context.transports.ids() {
                 for candidate in self
@@ -701,7 +702,7 @@ impl RTCPeerConnection {
         self.pipeline_context.observe(now);
         let result = self.streams_inner_mut().table.handle_event(event);
         self.process_stream_notices(now);
-        result
+        Ok(result?)
     }
 
     /// The driver accepted a connection from `remote` on `listener`, arriving on `local`.
@@ -751,7 +752,7 @@ impl RTCPeerConnection {
             Ok(messages) => messages,
             Err(err) => {
                 self.process_stream_notices(now);
-                return Err(err);
+                return Err(err.into());
             }
         };
         if info.tag == TURN {
@@ -944,7 +945,7 @@ impl RTCPeerConnection {
         } else {
             NetworkType::Tcp6
         };
-        let types = &self.setting_engine.candidates.ice_network_types;
+        let types = &self.setting_engine.ice.network_types;
         if !accepted || (!types.is_empty() && !types.contains(&network)) {
             return;
         }
@@ -1129,6 +1130,7 @@ impl RTCPeerConnection {
         }
         .new_candidate_host();
         let value = candidate
+            .map_err(crate::Error::from)
             .and_then(|c| crate::peer_connection::transport::RTCIceCandidate::from(&c).to_json())
             .map(|init| {
                 init.candidate
@@ -2064,7 +2066,7 @@ mod tests {
         let mut pc = RTCPeerConnectionBuilder::new()
             .with_setting_engine(
                 crate::peer_connection::configuration::setting_engine::SettingEngineBuilder::new()
-                    .with_tcp_candidate_gathering(false)
+                    .ice(|s| s.with_tcp_candidate_gathering(false))
                     .build(),
             )
             .build(Instant::now())
@@ -2138,7 +2140,7 @@ mod tests {
         let mut pc = RTCPeerConnectionBuilder::new()
             .with_setting_engine(
                 crate::peer_connection::configuration::setting_engine::SettingEngineBuilder::new()
-                    .with_unique_transport_credentials(true)
+                    .ice(|s| s.with_unique_transport_credentials(true))
                     .build(),
             )
             .build(now)

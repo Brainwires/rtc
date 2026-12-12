@@ -1,11 +1,9 @@
 #[cfg(test)]
 mod transport_cc_extension_test;
 
+use crate::error::{Error, Result};
 use serde::{Deserialize, Serialize};
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut};
 
@@ -31,6 +29,8 @@ pub struct TransportCcExtension {
 }
 
 impl Unmarshal for TransportCcExtension {
+    type Error = crate::Error;
+
     /// Unmarshal parses the passed byte slice and stores the result in the members
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where
@@ -56,6 +56,8 @@ impl MarshalSize for TransportCcExtension {
 }
 
 impl Marshal for TransportCcExtension {
+    type Error = crate::Error;
+
     /// Marshal serializes the members to buffer
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         if buf.remaining_mut() < TRANSPORT_CC_EXTENSION_SIZE {

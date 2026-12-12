@@ -426,21 +426,19 @@ fn rsa_certificate_and_raw_signature(
     digest_info_prefix: &[u8],
 ) -> Result<(Vec<u8>, Vec<u8>)> {
     use der_parser::num_bigint::BigUint;
-    let key_pair = rcgen::KeyPair::from_pem(include_str!("../dtls13/testdata/rsa-2048.pkcs8.pem"))
-        .map_err(|e| Error::Other(e.to_string()))?;
-    let certificate = rcgen::CertificateParams::new(vec!["rsa-digest-info".to_owned()])
-        .map_err(|e| Error::Other(e.to_string()))?
-        .self_signed(&key_pair)
-        .map_err(|e| Error::Other(e.to_string()))?;
+    let key_pair = rcgen::KeyPair::from_pem(include_str!("../dtls13/testdata/rsa-2048.pkcs8.pem"))?;
+    let certificate = rcgen::CertificateParams::new(vec!["rsa-digest-info".to_owned()])?
+        .self_signed(&key_pair)?;
     // PKCS#8 PrivateKeyInfo { version, algorithm, OCTET STRING RSAPrivateKey { version, n, e,
     // d, ... } } (RFC 5208, RFC 8017 appendix A.1.2).
     let pkcs8 = key_pair.serialize_der();
-    let bad = |e: der_parser::error::BerError| Error::Other(e.to_string());
-    let (_, info) = der_parser::parse_der(&pkcs8).map_err(|e| Error::Other(e.to_string()))?;
+    let bad = |e: der_parser::error::BerError| Error::X509Parse(e.to_string());
+    let (_, info) = der_parser::parse_der(&pkcs8).map_err(|e| Error::X509Parse(e.to_string()))?;
     let private_key = info.as_sequence().map_err(bad)?[2]
         .as_slice()
         .map_err(bad)?;
-    let (_, rsa) = der_parser::parse_der(private_key).map_err(|e| Error::Other(e.to_string()))?;
+    let (_, rsa) =
+        der_parser::parse_der(private_key).map_err(|e| Error::X509Parse(e.to_string()))?;
     let rsa = rsa.as_sequence().map_err(bad)?;
     let n = rsa[1].as_biguint().map_err(bad)?;
     let d = rsa[3].as_biguint().map_err(bad)?;

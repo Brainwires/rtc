@@ -36,8 +36,8 @@ fn with_window(window: u32) -> Result<Pair> {
     let now = Instant::now();
     let settings = |role| {
         SettingEngineBuilder::new()
-            .with_answering_dtls_role(role)
-            .with_sctp_max_receive_buffer_size(window)
+            .dtls(|s| s.with_answering_role(role))
+            .sctp(|s| s.with_max_receive_buffer_size(window))
     };
     let mut p = Pair::of(
         Peer::with_setting_engine(

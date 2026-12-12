@@ -23,6 +23,7 @@ pub const CHROME_MIN_FREEZE_SAMPLES: usize = 5;
 
 /// The render-side statistics of one stream.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct RenderStats {
     min_samples: usize,
     last: Option<Instant>,

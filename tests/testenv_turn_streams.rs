@@ -118,14 +118,16 @@ fn peer(
                 .with_ice_transport_policy(RTCIceTransportPolicy::Relay)
                 .build()
         };
-        let mut settings = SettingEngineBuilder::new().with_turn_tls(TurnTlsConfig {
-            roots: Some(roots(&env)),
-            disable_tls12: kind == PeerKind::RelayTls13Only,
-            ..Default::default()
+        let mut settings = SettingEngineBuilder::new().turn(|s| {
+            s.with_tls(
+                TurnTlsConfig::new()
+                    .with_rustls_roots(roots(&env))
+                    .with_disable_tls12(kind == PeerKind::RelayTls13Only),
+            )
         });
         if kind == PeerKind::RelayTcpOnly {
-            settings =
-                settings.with_network_types(vec![rtci::ice::network_type::NetworkType::Tcp4]);
+            settings = settings
+                .ice(|s| s.with_network_types(vec![rtci::ice::network_type::NetworkType::Tcp4]));
         }
         let mut pc = RTCPeerConnectionBuilder::new()
             .with_configuration(configuration)
@@ -287,6 +289,7 @@ fn peer(
                                 driver.adopt(id, accepted);
                             }
                         }
+                        _ => {}
                     }
                 }
             }

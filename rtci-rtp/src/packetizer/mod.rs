@@ -3,9 +3,9 @@ mod packetizer_rules_test;
 #[cfg(test)]
 mod packetizer_test;
 
+use crate::error::{Error, Result};
 use crate::{extension::abs_send_time_extension::*, header::*, packet::*, sequence::*};
 use shared::{
-    error::{Error, Result},
     marshal::{Marshal, MarshalSize},
     time::SystemInstant,
 };
@@ -210,12 +210,9 @@ impl Packetizer for PacketizerImpl {
             .mtu
             .checked_sub(RTP_FIXED_HEADER_SIZE)
             .filter(|&payload_mtu| payload_mtu > 0)
-            .ok_or_else(|| {
-                Error::Other(format!(
-                    "an RTP MTU of {} bytes leaves no room for a payload after the \
-                     {RTP_FIXED_HEADER_SIZE}-byte header",
-                    self.mtu
-                ))
+            .ok_or(Error::MtuTooSmall {
+                mtu: self.mtu,
+                header_size: RTP_FIXED_HEADER_SIZE,
             })?;
         let payloads = self.payloader.payload(payload_mtu, payload)?;
         let payloads_len = payloads.len();

@@ -1,6 +1,6 @@
 use super::*;
 use crate::attributes::use_candidate::UseCandidateAttr;
-use shared::error::Result;
+use crate::error::Result;
 use stun::integrity::MessageIntegrity;
 use stun::message::BINDING_REQUEST;
 use stun::textattrs::TextAttribute;

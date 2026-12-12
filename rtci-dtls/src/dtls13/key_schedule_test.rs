@@ -4,7 +4,7 @@
 use super::key_schedule::*;
 use super::suite::Suite13;
 use crate::cipher_suite::CipherSuiteId;
-use shared::error::Result;
+use crate::error::Result;
 use std::sync::Arc;
 
 fn provider() -> Arc<dyn crypto::RTCCryptoProvider> {

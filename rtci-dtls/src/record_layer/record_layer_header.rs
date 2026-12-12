@@ -9,7 +9,7 @@
 //! largest value that fits.
 use crate::content::*;
 
-use shared::error::*;
+use crate::error::*;
 
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
 use std::io::{Read, Write};

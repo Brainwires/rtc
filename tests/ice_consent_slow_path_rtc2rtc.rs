@@ -308,10 +308,7 @@ impl World {
     fn signal(&mut self) -> Result<()> {
         self.peers[0].pc.create_data_channel(
             "slow-path",
-            Some(RTCDataChannelInit {
-                ordered: true,
-                ..Default::default()
-            }),
+            Some(RTCDataChannelInit::new().with_ordered(true)),
         )?;
         let now = self.now;
         let offer = self.peers[0].pc.create_offer(None)?;

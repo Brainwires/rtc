@@ -105,15 +105,18 @@ fn the_track_event_fires_when_a_remote_offer_makes_the_transceiver_receive() -> 
     let id = answerer.get_transceivers().next().expect("a transceiver");
     let (track_id, muted) = receiver_track(&mut answerer, id);
     let events = track_events(&mut answerer);
+    let tracks = remote_tracks(&events);
     assert_eq!(
-        remote_tracks(&events),
-        vec![RTCRemoteTrackEventInit {
-            receiver_id: RTCRtpReceiverId::from(id),
-            transceiver_id: id,
-            track_id: track_id.clone(),
-            stream_ids: vec!["first".to_owned(), "second".to_owned()],
-        }],
-        "one track event, at setRemoteDescription, with both msid streams"
+        tracks.len(),
+        1,
+        "one track event, at setRemoteDescription, with both msid streams: {tracks:?}"
+    );
+    assert_eq!(tracks[0].receiver_id, RTCRtpReceiverId::from(id));
+    assert_eq!(tracks[0].transceiver_id, id);
+    assert_eq!(tracks[0].track_id, track_id);
+    assert_eq!(
+        tracks[0].stream_ids,
+        vec!["first".to_owned(), "second".to_owned()]
     );
     assert_ne!(
         track_id, "offered",
@@ -121,13 +124,13 @@ fn the_track_event_fires_when_a_remote_offer_makes_the_transceiver_receive() -> 
     );
     assert!(!track_id.is_empty());
     assert!(muted, "a receiver's track starts muted");
+    let changes = stream_changes(&events);
+    assert_eq!(changes.len(), 1, "{changes:?}");
+    assert_eq!(changes[0].track_id, track_id);
+    assert!(changes[0].removed.is_empty());
     assert_eq!(
-        stream_changes(&events),
-        vec![RTCRemoteStreamsChange {
-            track_id,
-            removed: vec![],
-            added: vec!["first".to_owned(), "second".to_owned()],
-        }]
+        changes[0].added,
+        vec!["first".to_owned(), "second".to_owned()]
     );
     // W3C 4.4.1.6: stream changes are reported before the track event.
     let position = |wanted: fn(&RTCTrackEvent) -> bool| events.iter().position(wanted);
@@ -155,14 +158,11 @@ fn a_local_answer_that_stops_receiving_takes_the_track_out_of_its_streams() -> T
     let (_, answer) = exchange(&mut offerer, &mut answerer)?;
     assert!(answer.contains("a=inactive"), "{answer}");
     let events = track_events(&mut answerer);
-    assert_eq!(
-        stream_changes(&events),
-        vec![RTCRemoteStreamsChange {
-            track_id: track_id.clone(),
-            removed: vec!["a".to_owned()],
-            added: vec![],
-        }]
-    );
+    let changes = stream_changes(&events);
+    assert_eq!(changes.len(), 1, "{changes:?}");
+    assert_eq!(changes[0].track_id, track_id);
+    assert_eq!(changes[0].removed, vec!["a".to_owned()]);
+    assert!(changes[0].added.is_empty());
     assert!(remote_tracks(&events).is_empty());
 
     answerer
@@ -229,27 +229,21 @@ fn the_track_event_follows_fired_direction_and_added_streams() -> TestResult {
     set_streams(&mut offerer, &["a", "b"]);
     exchange(&mut offerer, &mut answerer)?;
     let events = track_events(&mut answerer);
-    assert_eq!(
-        stream_changes(&events),
-        vec![RTCRemoteStreamsChange {
-            track_id: track_id.clone(),
-            removed: vec![],
-            added: vec!["b".to_owned()],
-        }]
-    );
+    let changes = stream_changes(&events);
+    assert_eq!(changes.len(), 1, "{changes:?}");
+    assert_eq!(changes[0].track_id, track_id);
+    assert!(changes[0].removed.is_empty());
+    assert_eq!(changes[0].added, vec!["b".to_owned()]);
     assert_eq!(remote_tracks(&events).len(), 1, "a stream was added");
 
     set_streams(&mut offerer, &["b"]);
     exchange(&mut offerer, &mut answerer)?;
     let events = track_events(&mut answerer);
-    assert_eq!(
-        stream_changes(&events),
-        vec![RTCRemoteStreamsChange {
-            track_id: track_id.clone(),
-            removed: vec!["a".to_owned()],
-            added: vec![],
-        }]
-    );
+    let changes = stream_changes(&events);
+    assert_eq!(changes.len(), 1, "{changes:?}");
+    assert_eq!(changes[0].track_id, track_id);
+    assert_eq!(changes[0].removed, vec!["a".to_owned()]);
+    assert!(changes[0].added.is_empty());
     assert!(remote_tracks(&events).is_empty(), "only a removal");
 
     offerer
@@ -258,15 +252,15 @@ fn the_track_event_follows_fired_direction_and_added_streams() -> TestResult {
         .set_direction(RTCRtpTransceiverDirection::Recvonly)?;
     exchange(&mut offerer, &mut answerer)?;
     let events = track_events(&mut answerer);
+    let changes = stream_changes(&events);
     assert_eq!(
-        stream_changes(&events),
-        vec![RTCRemoteStreamsChange {
-            track_id: track_id.clone(),
-            removed: vec!["b".to_owned()],
-            added: vec![],
-        }],
-        "a section the remote no longer sends takes the track out of its streams"
+        changes.len(),
+        1,
+        "a section the remote no longer sends takes the track out of its streams: {changes:?}"
     );
+    assert_eq!(changes[0].track_id, track_id);
+    assert_eq!(changes[0].removed, vec!["b".to_owned()]);
+    assert!(changes[0].added.is_empty());
     assert!(remote_tracks(&events).is_empty());
 
     offerer
@@ -354,14 +348,11 @@ fn a_rejected_section_ends_the_receivers_track() -> TestResult {
     answerer.set_remote_description(Instant::now(), offer)?;
     let events = track_events(&mut answerer);
     assert_eq!(closed(&events), vec![track_id.clone()], "{events:?}");
-    assert_eq!(
-        stream_changes(&events),
-        vec![RTCRemoteStreamsChange {
-            track_id,
-            removed: vec!["a".to_owned()],
-            added: vec![],
-        }]
-    );
+    let changes = stream_changes(&events);
+    assert_eq!(changes.len(), 1, "{changes:?}");
+    assert_eq!(changes[0].track_id, track_id);
+    assert_eq!(changes[0].removed, vec!["a".to_owned()]);
+    assert!(changes[0].added.is_empty());
     Ok(())
 }
 
@@ -397,11 +388,11 @@ fn a_rollback_ends_the_track_of_a_transceiver_it_removes_and_restores_streams() 
     let events = track_events(&mut answerer);
     assert_eq!(closed(&events), vec![added_track], "{events:?}");
     assert!(
-        stream_changes(&events).contains(&RTCRemoteStreamsChange {
-            track_id: kept_track,
-            removed: vec!["z".to_owned()],
-            added: vec!["a".to_owned()],
-        }),
+        stream_changes(&events)
+            .iter()
+            .any(|c| c.track_id == kept_track
+                && c.removed == ["z".to_owned()]
+                && c.added == ["a".to_owned()]),
         "{events:?}"
     );
     assert_eq!(answerer.get_transceivers().count(), 1);
@@ -414,8 +405,8 @@ fn a_rollback_ends_the_track_of_a_transceiver_it_removes_and_restores_streams() 
 /// as they were; a local track takes them.
 #[test]
 fn a_remote_track_refuses_constraints_on_its_video_properties() -> TestResult {
+    use rtci::Error;
     use rtci::media_stream::{Constrain, MediaTrackConstraintSet, MediaTrackConstraints};
-    use rtci::shared::error::Error;
     let (_offerer, mut answerer, _) = negotiated(&["s"])?;
     let id = answerer.get_transceivers().next().expect("a transceiver");
     let mut receiver = answerer.rtp_receiver(id.into()).expect("receiver");
@@ -452,12 +443,12 @@ fn a_remote_track_refuses_constraints_on_its_video_properties() -> TestResult {
         ),
     ];
     for (constraints, property) in cases {
-        assert_eq!(
+        assert!(matches!(
             receiver
                 .track_mut()
                 .apply_constraints(Some(constraints.clone())),
-            Err(Error::OverconstrainedError(property.to_owned()))
-        );
+            Err(Error::OverconstrainedError(ref p)) if p == property
+        ));
         assert!(receiver.track().get_constraints().basic().width().is_none());
 
         let mut local = video_track("local", 0x0f09_0909);

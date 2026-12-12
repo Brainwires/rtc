@@ -88,28 +88,28 @@ fn test_smpte336m_transceiver_negotiates_alongside_video_and_data_channel() {
     offerer
         .add_transceiver_from_kind(
             RtpCodecKind::Video,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Sendonly,
-                streams: vec![],
-                send_encodings: vec![RTCRtpEncodingParameters {
-                    codec: video_codec().rtp_codec,
-                    ..Default::default()
-                }],
-            }),
+            Some(
+                RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                    .with_streams(vec![])
+                    .with_send_encodings(vec![RTCRtpEncodingParameters {
+                        codec: video_codec().rtp_codec,
+                        ..Default::default()
+                    }]),
+            ),
         )
         .expect("add video transceiver");
 
     let smpte336m_transceiver_id = offerer
         .add_transceiver_from_kind(
             RtpCodecKind::Application,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Sendonly,
-                streams: vec![],
-                send_encodings: vec![RTCRtpEncodingParameters {
-                    codec: application_codec().rtp_codec,
-                    ..Default::default()
-                }],
-            }),
+            Some(
+                RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                    .with_streams(vec![])
+                    .with_send_encodings(vec![RTCRtpEncodingParameters {
+                        codec: application_codec().rtp_codec,
+                        ..Default::default()
+                    }]),
+            ),
         )
         .expect("add smpte336m transceiver");
 

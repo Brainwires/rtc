@@ -21,6 +21,7 @@ sansio.workspace = true
 bytes.workspace = true
 log.workspace = true
 socket2.workspace = true
+thiserror.workspace = true
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = [

@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::time::Instant;
 
+use crate::error::SfuError;
 use bytes::BytesMut;
 use rtci::data_channel::RTCDataChannelId;
 use rtci::peer_connection::RTCPeerConnection;
@@ -25,7 +26,7 @@ use rtci::rtp;
 use rtci::rtp_transceiver::rtp_sender::{RTCRtpCodecParameters, RtpCodecKind};
 use rtci::rtp_transceiver::{RTCRtpReceiverId, RTCRtpSenderId};
 use rtci::sansio::Protocol as _;
-use rtci::shared::error::{Error, Result};
+type Result<T> = std::result::Result<T, SfuError>;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 
 /// Label of the SCTP control channel carried on a [`CascadeLink`].
@@ -68,6 +69,7 @@ impl CascadeEndpointInfo {
 
 /// Control messages exchanged over the encrypted SCTP control channel between SFU nodes.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CascadeControl {
     /// Announces a cascaded track published on the remote node.
     TrackAnnounce {
@@ -134,6 +136,7 @@ impl CascadeControl {
 
 /// Events surfaced by [`CascadeLink::poll_event`].
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum CascadeEvent {
     /// Cascade DTLS/ICE/SCTP trunk is connected and ready to forward media.
     Connected,
@@ -196,7 +199,8 @@ impl CascadeLink {
                 },
                 ..Default::default()
             }
-            .new_candidate_host()?,
+            .new_candidate_host()
+            .map_err(rtci::Error::from)?,
         )
         .to_json()?;
         let remote_cand = RTCIceCandidate::from(
@@ -210,7 +214,8 @@ impl CascadeLink {
                 },
                 ..Default::default()
             }
-            .new_candidate_host()?,
+            .new_candidate_host()
+            .map_err(rtci::Error::from)?,
         )
         .to_json()?;
 
@@ -317,13 +322,13 @@ impl CascadeLink {
         let sender_id = *self
             .senders
             .get(&ssrc)
-            .ok_or_else(|| Error::Other(format!("unknown cascade send ssrc {ssrc}")))?;
+            .ok_or(SfuError::UnknownCascadeSendSsrc(ssrc))?;
         packet.header.ssrc = ssrc;
         let mut sender = self
             .pc
             .rtp_sender(sender_id)
-            .ok_or_else(|| Error::Other("cascade sender missing".into()))?;
-        sender.write_rtp(now, packet)
+            .ok_or(SfuError::CascadeSenderMissing)?;
+        Ok(sender.write_rtp(now, packet)?)
     }
 
     /// Sends an RTCP PLI for an inbound cascaded stream `media_ssrc`.
@@ -335,18 +340,18 @@ impl CascadeLink {
         let receiver_id = *self
             .receivers
             .get(&media_ssrc)
-            .ok_or_else(|| Error::Other(format!("unknown cascade receive ssrc {media_ssrc}")))?;
+            .ok_or(SfuError::UnknownCascadeReceiveSsrc(media_ssrc))?;
         let mut receiver = self
             .pc
             .rtp_receiver(receiver_id)
-            .ok_or_else(|| Error::Other("cascade receiver missing".into()))?;
-        receiver.write_rtcp(
+            .ok_or(SfuError::CascadeReceiverMissing)?;
+        Ok(receiver.write_rtcp(
             now,
             vec![Box::new(PictureLossIndication {
                 sender_ssrc: 0,
                 media_ssrc,
             })],
-        )
+        )?)
     }
 
     /// Sends a [`CascadeControl`] message over the SCTP control channel.
@@ -357,12 +362,12 @@ impl CascadeLink {
     pub fn send_control(&mut self, now: Instant, msg: &CascadeControl) -> Result<()> {
         let dc_id = self
             .control_dc
-            .ok_or_else(|| Error::Other("cascade control channel not open yet".into()))?;
+            .ok_or(SfuError::CascadeControlChannelNotOpen)?;
         let mut dc = self
             .pc
             .data_channel(dc_id)
-            .ok_or_else(|| Error::Other("cascade control channel closed".into()))?;
-        dc.send(now, msg.encode())
+            .ok_or(SfuError::CascadeControlChannelClosed)?;
+        Ok(dc.send(now, msg.encode())?)
     }
 
     /// Feeds an inbound UDP datagram into the cascade link and drains resulting events.

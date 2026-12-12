@@ -31,7 +31,7 @@ fn setup(sdp: &str) -> String {
 fn peer(addr: &str, answering_dtls_role: Option<RTCDtlsRole>) -> Result<Peer> {
     let mut setting_engine = SettingEngineBuilder::new();
     if let Some(role) = answering_dtls_role {
-        setting_engine = setting_engine.with_answering_dtls_role(role);
+        setting_engine = setting_engine.dtls(|s| s.with_answering_role(role));
     }
     Peer::new(addr, setting_engine.build())
 }

@@ -11,8 +11,8 @@ mod error_code_test;
 
 use crate::attributes::*;
 use crate::checks::*;
+use crate::error::*;
 use crate::message::*;
-use shared::error::*;
 
 use std::collections::HashMap;
 use std::fmt;
@@ -62,18 +62,14 @@ impl Setter for ErrorCodeAttribute {
     /// else is refused.
     fn add_to(&self, m: &mut Message) -> Result<()> {
         if !(300..=699).contains(&self.code.0) {
-            return Err(Error::Other(format!(
-                "error code {} is outside 300 to 699",
-                self.code.0
-            )));
+            return Err(Error::ErrorCodeOutOfRange(self.code.0));
         }
         check_overflow(
             ATTR_ERROR_CODE,
             self.reason.len() + ERROR_CODE_REASON_START,
             ERROR_CODE_REASON_MAX_B + ERROR_CODE_REASON_START,
         )?;
-        let reason = std::str::from_utf8(&self.reason)
-            .map_err(|_| Error::Other("the reason phrase is not UTF-8".to_owned()))?;
+        let reason = std::str::from_utf8(&self.reason).map_err(Error::ReasonNotUtf8)?;
         if reason.chars().count() >= ERROR_CODE_REASON_MAX_CHARS {
             return Err(Error::ErrAttributeSizeOverflow);
         }
@@ -113,9 +109,7 @@ impl Getter for ErrorCodeAttribute {
         let class = (v[ERROR_CODE_CLASS_BYTE] & ERROR_CODE_CLASS_MASK) as u16;
         let number = v[ERROR_CODE_NUMBER_BYTE] as u16;
         if !(3..=6).contains(&class) || number >= ERROR_CODE_MODULO {
-            return Err(Error::Other(format!(
-                "error class {class} and number {number} are not an error code"
-            )));
+            return Err(Error::InvalidErrorCode { class, number });
         }
         let code = class * ERROR_CODE_MODULO + number;
         self.code = ErrorCode(code);

@@ -1,9 +1,9 @@
 //! `CipherAeadAesGcm::new` refuses what it cannot build instead of panicking.
 
 use super::cipher_aead_aes_gcm::CipherAeadAesGcm;
+use crate::error::Error;
 use crate::keying::KeyDerivationRate;
 use crate::protection_profile::ProtectionProfile;
-use shared::error::Error;
 
 #[test]
 fn test_aead_cipher_refuses_a_non_gcm_profile() {

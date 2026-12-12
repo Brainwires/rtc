@@ -3,6 +3,7 @@ use bytes::BytesMut;
 use clap::Parser;
 use env_logger::Target;
 use log::{debug, error, trace};
+use rtci::Error;
 use rtci::interceptor::Registry;
 use rtci::media_stream::MediaStreamTrack;
 use rtci::peer_connection::RTCPeerConnectionBuilder;
@@ -26,7 +27,6 @@ use rtci::rtp_transceiver::rtp_sender::{
     RTCRtpCodecParameters, RTCRtpCodingParameters, RTCRtpEncodingParameters,
 };
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::collections::HashMap;
 use std::fs::OpenOptions;
@@ -176,8 +176,8 @@ async fn run_broadcaster(
     // (Chromium writes no a=end-of-candidates): without it a lost path would stay "disconnected"
     // (W3C webrtc-pc 5.6.4). The PAC timer stands in for it (RFC 8863 section 5).
     let setting_engine = SettingEngineBuilder::new()
-        .with_ice_failed_without_end_of_candidates(true)
-        .with_answering_dtls_role(RTCDtlsRole::Server)
+        .ice(|s| s.with_failed_without_end_of_candidates(true))
+        .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
         .build();
 
     let mut media_engine = MediaEngine::default();
@@ -294,7 +294,7 @@ async fn run_broadcaster(
                                     track
                                         .ssrcs()
                                         .next()
-                                        .ok_or(Error::ErrRTPReceiverForSSRCTrackStreamNotFound)?,
+                                        .ok_or(anyhow::anyhow!("no track stream found for SSRC"))?,
                                 )
                                 .ok_or(Error::ErrCodecNotFound)?
                                 .clone();
@@ -306,7 +306,7 @@ async fn run_broadcaster(
                                 track
                                     .ssrcs()
                                     .last()
-                                    .ok_or(Error::ErrRTPReceiverForSSRCTrackStreamNotFound)?,
+                                    .ok_or(anyhow::anyhow!("no track stream found for SSRC"))?,
                             );
                         }
                     }
@@ -530,8 +530,8 @@ async fn run_viewer(
     // (Chromium writes no a=end-of-candidates): without it a lost path would stay "disconnected"
     // (W3C webrtc-pc 5.6.4). The PAC timer stands in for it (RFC 8863 section 5).
     let setting_engine = SettingEngineBuilder::new()
-        .with_ice_failed_without_end_of_candidates(true)
-        .with_answering_dtls_role(RTCDtlsRole::Server)
+        .ice(|s| s.with_failed_without_end_of_candidates(true))
+        .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
         .build();
 
     let mut media_engine = MediaEngine::default();
@@ -734,9 +734,7 @@ async fn run_viewer(
                                     .last()
                                     .ok_or(Error::ErrSenderWithNoSSRCs)?;
                                 if let Err(err) = sender.write_rtp(Instant::now(), packet.clone()) {
-                                    if err != Error::ErrClosedPipe {
-                                        debug!("[Viewer {}] sender {:?} write error: {}", viewer_id, sender_id, err);
-                                    }
+                                    debug!("[Viewer {}] sender {:?} write error: {}", viewer_id, sender_id, err);
                                 } else {
                                     sent_count += 1;
                                     if sent_count.is_multiple_of(100) {

@@ -122,7 +122,7 @@ fn message_id_exhaustion_preserves_write_state_and_input() -> Result<()> {
     for _ in 0..2 {
         assert!(matches!(
             a.stream(1)?.write_chunks(now, &mut input),
-            Err(Error::OtherSctpErr(message)) if message == "message identity exhausted"
+            Err(Error::MessageIdentityExhausted)
         ));
         assert_eq!(original, input, "a failed write must not consume input");
         assert_eq!(u64::MAX, a.next_message_id, "identities must not wrap");

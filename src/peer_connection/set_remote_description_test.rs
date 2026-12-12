@@ -3,11 +3,11 @@
 
 use std::time::Instant;
 
+use crate::error::Result;
 use crate::peer_connection::RTCPeerConnectionBuilder;
 use crate::peer_connection::configuration::media_engine::MediaEngine;
 use crate::peer_connection::sdp::RTCSessionDescription;
 use crate::peer_connection::state::RTCSignalingState;
-use shared::error::Result;
 
 fn offer(rtx_fmtp: &str) -> String {
     format!(

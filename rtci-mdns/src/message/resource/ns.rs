@@ -1,6 +1,6 @@
 use super::*;
+use crate::error::Result;
 use crate::message::name::*;
-use shared::error::Result;
 
 // An NSResource is an NS Resource record.
 #[derive(Default, Debug, Clone, PartialEq, Eq)]

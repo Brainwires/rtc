@@ -11,9 +11,9 @@ use crate::dtls13::handshake_test::{
     take,
 };
 use crate::endpoint::Endpoint;
+use crate::error::Result;
 use bytes::BytesMut;
 use shared::TransportProtocol;
-use shared::error::Result;
 use std::sync::Arc;
 
 fn dtls12(builder: ConfigBuilder) -> ConfigBuilder {

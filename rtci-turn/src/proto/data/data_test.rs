@@ -1,5 +1,4 @@
 use super::*;
-use shared::error::Error;
 
 #[test]
 fn test_data_add_to() -> Result<()> {
@@ -22,9 +21,8 @@ fn test_data_add_to() -> Result<()> {
             let m = Message::new();
             let mut handle = Data::default();
             if let Err(err) = handle.get_from(&m) {
-                assert_eq!(
-                    Error::ErrAttributeNotFound,
-                    err,
+                assert!(
+                    matches!(err, stun::Error::ErrAttributeNotFound),
                     "{err} should be not found"
                 );
             }

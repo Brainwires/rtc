@@ -66,7 +66,7 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for WireTap {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = rtci::shared::error::Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
     fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), Self::Error> {
@@ -591,14 +591,14 @@ impl World {
         if WITH_VOICE.with(|w| w.get()) {
             let transceiver = world.peers[0].pc.add_transceiver_from_kind(
                 RtpCodecKind::Audio,
-                Some(RTCRtpTransceiverInit {
-                    direction: RTCRtpTransceiverDirection::Sendonly,
-                    streams: vec![],
-                    send_encodings: vec![RTCRtpEncodingParameters {
-                        active: true,
-                        ..Default::default()
-                    }],
-                }),
+                Some(
+                    RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                        .with_streams(vec![])
+                        .with_send_encodings(vec![RTCRtpEncodingParameters {
+                            active: true,
+                            ..Default::default()
+                        }]),
+                ),
             )?;
             world.voice = world.peers[0]
                 .pc
@@ -607,28 +607,28 @@ impl World {
         }
         let transceiver = world.peers[0].pc.add_transceiver_from_kind(
             kind,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Sendonly,
-                streams: vec![],
-                send_encodings: vec![RTCRtpEncodingParameters {
-                    active: true,
-                    rtp_coding_parameters: if record.is_some() {
-                        RTCRtpCodingParameters {
-                            ssrc: Some(RECORDED_SSRC),
-                            rtx: Some(RTCRtpRtxParameters {
-                                ssrc: RECORDED_RTX_SSRC,
-                            }),
-                            fec: Some(RTCRtpFecParameters {
-                                ssrc: RECORDED_FEC_SSRC,
-                            }),
-                            ..Default::default()
-                        }
-                    } else {
-                        RTCRtpCodingParameters::default()
-                    },
-                    ..Default::default()
-                }],
-            }),
+            Some(
+                RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                    .with_streams(vec![])
+                    .with_send_encodings(vec![RTCRtpEncodingParameters {
+                        active: true,
+                        rtp_coding_parameters: if record.is_some() {
+                            RTCRtpCodingParameters {
+                                ssrc: Some(RECORDED_SSRC),
+                                rtx: Some(RTCRtpRtxParameters {
+                                    ssrc: RECORDED_RTX_SSRC,
+                                }),
+                                fec: Some(RTCRtpFecParameters {
+                                    ssrc: RECORDED_FEC_SSRC,
+                                }),
+                                ..Default::default()
+                            }
+                        } else {
+                            RTCRtpCodingParameters::default()
+                        },
+                        ..Default::default()
+                    }]),
+            ),
         )?;
         let sender = world.peers[0]
             .pc

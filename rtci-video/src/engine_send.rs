@@ -82,10 +82,7 @@ impl VideoSender {
         config: SendConfig,
     ) -> Result<Self, Error> {
         let mut s = pc.rtp_sender(sender).ok_or(Error::NoReceiver)?;
-        let ssrc = s
-            .ssrcs()
-            .next()
-            .ok_or_else(|| Error::Engine("the sender has no SSRC".into()))?;
+        let ssrc = s.ssrcs().next().ok_or(Error::NoSsrc)?;
         let codec = s
             .get_parameters()
             .rtp_parameters
@@ -93,11 +90,9 @@ impl VideoSender {
             .iter()
             .find(|c| crate::Codec::from_mime_type(&c.rtp_codec.mime_type).is_some())
             .cloned()
-            .ok_or_else(|| Error::Engine("no negotiated video codec".into()))?;
+            .ok_or(Error::NoNegotiatedVideoCodec)?;
         // The connection's packetization (its behaviour profile: VP8 partitions or not).
-        let payloader = s
-            .payloader(&codec.rtp_codec)
-            .map_err(|e| Error::Engine(e.to_string()))?;
+        let payloader = s.payloader(&codec.rtp_codec).map_err(Error::Engine)?;
         // RFC 7941 section 4.2.2: the payload leaves room for the header extensions (and the
         // RTX original sequence number) the engine adds, so the packet on the wire stays
         // within DEFAULT_RTP_MTU.
@@ -209,15 +204,14 @@ impl VideoSender {
             .rtp_sender(self.sender)
             .ok_or(Error::NoReceiver)?
             .send_resolution(size.0, size.1)
-            .map_err(|e| Error::Engine(e.to_string()))?;
+            .map_err(Error::Engine)?;
         self.pipeline
             .set_top_resolution((top != size).then_some(top));
         let outcome = self.pipeline.send_frame(now, capture, picture)?;
         if let FrameOutcome::Sent(frame) = &outcome {
             let mut s = pc.rtp_sender(self.sender).ok_or(Error::NoReceiver)?;
             for packet in &frame.packets {
-                s.write_rtp(now, packet.clone())
-                    .map_err(|e| Error::Engine(e.to_string()))?;
+                s.write_rtp(now, packet.clone()).map_err(Error::Engine)?;
             }
         }
         Ok(outcome)

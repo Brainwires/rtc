@@ -641,7 +641,7 @@ impl sansio::Protocol<TaggedPacket, TaggedPacket, ()> for RetransmissionsMade {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = shared::error::Error;
+    type Error = rtci_interceptor::Error;
     type Time = Instant;
 
     fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), Self::Error> {

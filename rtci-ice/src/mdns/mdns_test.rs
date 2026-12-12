@@ -12,8 +12,8 @@ use super::*;
 use crate::agent::Agent;
 use crate::agent::agent_config::AgentConfig;
 use crate::candidate::CandidateType;
+use crate::error::Error;
 use crate::network_type::NetworkType;
-use shared::error::Error;
 
 fn provider() -> Arc<dyn crypto::RTCCryptoProvider> {
     crypto::default_provider().expect("a built-in crypto provider must be enabled for tests")
@@ -33,7 +33,10 @@ fn config(name: &str) -> Arc<AgentConfig> {
 fn test_multicast_dns_static_host_name() {
     for invalid in ["invalidHostName", "two.labels.local", "name.lan"] {
         match Agent::new(Instant::now(), config(invalid), provider()) {
-            Err(err) => assert_eq!(err, Error::ErrInvalidMulticastDnshostName, "{invalid}"),
+            Err(err) => assert!(
+                matches!(err, Error::ErrInvalidMulticastDnshostName),
+                "{invalid}: {err}"
+            ),
             Ok(_) => panic!("{invalid}: expected ErrInvalidMulticastDnshostName"),
         }
     }

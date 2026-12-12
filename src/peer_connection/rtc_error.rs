@@ -1,13 +1,13 @@
 //! `RTCError` and `RTCErrorDetailType` (W3C webrtc-pc section 11): the WebRTC-specific detail an
 //! API layer attaches to an `OperationError`, and that error events carry.
 //!
-//! The engine reports failures as [`shared::error::Error`] values. Where the W3C API asks for
+//! The engine reports failures as [`crate::Error`] values. Where the W3C API asks for
 //! an `RTCError`, the engine gives one: [`RTCError::from_error`] maps an error a method
 //! returned (a description that does not parse is `sdp-syntax-error`, with its line), and the
 //! error events carry one built where the failure happened (a DTLS transport's `error` event,
 //! with the alert sent or received; a data channel's `error`, with the SCTP cause code).
 
-use shared::error::Error;
+use crate::error::Error;
 use std::fmt;
 
 /// W3C `RTCErrorDetailType`: which WebRTC failure an [`RTCError`] reports.

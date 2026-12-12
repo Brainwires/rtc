@@ -1,5 +1,5 @@
 //! The embedder's address policy at the peer connection
-//! (`SettingEngineBuilder::with_ice_address_policy`, an `IceAddressPolicy`): one predicate over
+//! (`IceSettings::with_address_policy`, an `IceAddressPolicy`): one predicate over
 //! an address, its direction and its purpose, asked wherever an address enters the ICE agent
 //! or the peer connection's stream, TURN and server-reflexive code. What it refuses is never
 //! answered, learned, paired, contacted or taken in; with the "relay" ICE transport policy no
@@ -348,7 +348,7 @@ fn behind_a_nat(refused: &str, purpose: AddressPurpose, seed: u64) -> Result<(Pe
         pc(
             RTCConfigurationBuilder::new().build(),
             seeded(seed ^ 0x5eed_0000)
-                .with_ice_address_policy(refusing(&[refused], purpose))
+                .ice(|s| s.with_address_policy(refusing(&[refused], purpose)))
                 .build(),
             start,
         ),
@@ -470,10 +470,12 @@ fn a_denied_remote_candidate_is_added_but_never_checked() -> Result<()> {
         pc(
             RTCConfigurationBuilder::new().build(),
             SettingEngineBuilder::new()
-                .with_ice_address_policy(refusing(
-                    &["198.51.100.8"],
-                    AddressPurpose::RemoteCandidate,
-                ))
+                .ice(|s| {
+                    s.with_address_policy(refusing(
+                        &["198.51.100.8"],
+                        AddressPurpose::RemoteCandidate,
+                    ))
+                })
                 .build(),
             start,
         ),
@@ -523,8 +525,10 @@ impl Gatherer {
                 .with_ice_servers(vec![server])
                 .build(),
             SettingEngineBuilder::new()
-                .with_tcp_candidate_gathering(false)
-                .with_ice_address_policy(policy)
+                .ice(|s| {
+                    s.with_tcp_candidate_gathering(false)
+                        .with_address_policy(policy)
+                })
                 .build(),
             now,
         );
@@ -778,8 +782,10 @@ fn relay_only_with_a_policy_neither_uses_nor_reveals_a_host_address() -> Result<
                 .with_ice_transport_policy(RTCIceTransportPolicy::Relay)
                 .build(),
             seeded(1)
-                .with_tcp_candidate_gathering(false)
-                .with_ice_address_policy(no_private_peers())
+                .ice(|s| {
+                    s.with_tcp_candidate_gathering(false)
+                        .with_address_policy(no_private_peers())
+                })
                 .build(),
             start,
         ),
@@ -788,7 +794,9 @@ fn relay_only_with_a_policy_neither_uses_nor_reveals_a_host_address() -> Result<
     let mut p = Peer::new(
         pc(
             RTCConfigurationBuilder::new().build(),
-            seeded(2).with_tcp_candidate_gathering(false).build(),
+            seeded(2)
+                .ice(|s| s.with_tcp_candidate_gathering(false))
+                .build(),
             start,
         ),
         "198.51.100.9:5000",
@@ -898,7 +906,7 @@ fn ice_tcp_stream_data_from_a_denied_source_is_dropped() -> Result<()> {
     let mut pc = pc(
         RTCConfigurationBuilder::new().build(),
         SettingEngineBuilder::new()
-            .with_ice_address_policy(policy)
+            .ice(|s| s.with_address_policy(policy))
             .build(),
         now,
     );

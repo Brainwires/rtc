@@ -82,7 +82,10 @@ fn bound(server: &TestServer, client: &mut Client, now: Instant) -> Result<DataC
     let (bind, _) = next_bind(&mut connection);
     let success = server.reply(&bind, CLASS_SUCCESS_RESPONSE, vec![], Some(&server.key))?;
     connection.handle_read(chunk(now, &success))?;
-    assert_eq!(connection.poll_event(), Some(DataConnectionEvent::Bound));
+    assert!(matches!(
+        connection.poll_event(),
+        Some(DataConnectionEvent::Bound)
+    ));
     Ok(connection)
 }
 
@@ -467,7 +470,10 @@ fn test_a_data_connection_binds_with_the_connection_id_and_then_carries_bytes_as
     assert!(connection.poll_event().is_none());
     assert!(connection.poll_read().is_none());
     connection.handle_read(chunk(now, tail))?;
-    assert_eq!(connection.poll_event(), Some(DataConnectionEvent::Bound));
+    assert!(matches!(
+        connection.poll_event(),
+        Some(DataConnectionEvent::Bound)
+    ));
     assert!(connection.is_bound());
     assert!(connection.poll_timeout().is_none());
     assert_eq!(
@@ -616,12 +622,12 @@ fn test_a_connection_bind_that_fails_is_reported() -> Result<()> {
         let (bind, _) = next_bind(&mut connection);
         let reply = server.reply(&bind, CLASS_SUCCESS_RESPONSE, vec![], forged)?;
         connection.handle_read(chunk(now, &reply))?;
-        assert_eq!(
+        assert!(matches!(
             connection.poll_event(),
             Some(DataConnectionEvent::BindError(RequestError::Failed(
                 Error::ErrIntegrityMismatch
             )))
-        );
+        ));
         assert!(!connection.is_bound());
         assert!(connection.poll_timeout().is_none(), "nothing is waited for");
     }
@@ -663,12 +669,12 @@ fn test_a_connection_bind_unanswered_for_thirty_seconds_has_failed() -> Result<(
     connection.handle_timeout(deadline - Duration::from_millis(1))?;
     assert!(connection.poll_event().is_none());
     connection.handle_timeout(deadline)?;
-    assert_eq!(
+    assert!(matches!(
         connection.poll_event(),
         Some(DataConnectionEvent::BindError(RequestError::Failed(
             Error::ErrTimeout
         )))
-    );
+    ));
     assert!(connection.poll_timeout().is_none());
     assert!(
         connection.poll_write().is_none(),
@@ -705,11 +711,14 @@ fn test_an_unsigned_400_to_a_connection_bind_is_never_received() -> Result<()> {
             .data_connection(now, ConnectionId(6), data_local())?;
     let (bind, _) = next_bind(&mut connection);
     connection.handle_read(chunk(now, &unsigned_400(&bind)?))?;
-    assert_eq!(connection.poll_event(), None, "the 400 was acted on");
+    assert!(connection.poll_event().is_none(), "the 400 was acted on");
     assert!(!connection.is_bound());
     let success = server.reply(&bind, CLASS_SUCCESS_RESPONSE, vec![], Some(&server.key))?;
     connection.handle_read(chunk(now, &success))?;
-    assert_eq!(connection.poll_event(), Some(DataConnectionEvent::Bound));
+    assert!(matches!(
+        connection.poll_event(),
+        Some(DataConnectionEvent::Bound)
+    ));
 
     // Nothing after it: the bind times out.
     let mut connection =
@@ -718,18 +727,18 @@ fn test_an_unsigned_400_to_a_connection_bind_is_never_received() -> Result<()> {
             .data_connection(now, ConnectionId(7), data_local())?;
     let (bind, _) = next_bind(&mut connection);
     connection.handle_read(chunk(now, &unsigned_400(&bind)?))?;
-    assert_eq!(connection.poll_event(), None, "the 400 was acted on");
+    assert!(connection.poll_event().is_none(), "the 400 was acted on");
     let deadline = connection
         .poll_timeout()
         .expect("the bind is still waited for");
     assert_eq!(deadline, now + CONNECTION_BIND_TIMEOUT);
     connection.handle_timeout(deadline)?;
-    assert_eq!(
+    assert!(matches!(
         connection.poll_event(),
         Some(DataConnectionEvent::BindError(RequestError::Failed(
             Error::ErrTimeout
         )))
-    );
+    ));
     client.close()
 }
 
@@ -804,7 +813,10 @@ fn test_a_connection_attempt_from_a_permitted_peer_is_offered_and_accepted() -> 
     MessageIntegrity::check(&mut bind, &server.key, test_crypto_provider().crypto())?;
     let success = server.reply(&bind, CLASS_SUCCESS_RESPONSE, vec![], Some(&server.key))?;
     connection.handle_read(chunk(now, &success))?;
-    assert_eq!(connection.poll_event(), Some(DataConnectionEvent::Bound));
+    assert!(matches!(
+        connection.poll_event(),
+        Some(DataConnectionEvent::Bound)
+    ));
 
     // Not from a peer with a permission, not from the server, or missing an attribute:
     // nothing is offered.

@@ -39,7 +39,7 @@ use rtci::rtp_transceiver::rtp_sender::{
 };
 use rtci::rtp_transceiver::{RTCRtpSenderId, SSRC};
 
-use shared::error::Error;
+use rtci::Error;
 use webrtc::api::APIBuilder;
 use webrtc::api::interceptor_registry::register_default_interceptors;
 use webrtc::api::media_engine::MediaEngine as WebrtcMediaEngine;
@@ -186,7 +186,7 @@ async fn test_play_from_disk_rtc_set_remote_before_add_track() -> Result<()> {
     log::info!("RTC peer bound to {}", local_addr);
 
     let setting_engine = SettingEngineBuilder::new()
-        .with_answering_dtls_role(RTCDtlsRole::Client)
+        .dtls(|s| s.with_answering_role(RTCDtlsRole::Client))
         .build();
 
     // Create a MediaEngine object to configure the supported codec

@@ -1,5 +1,4 @@
 use super::*;
-use shared::error::Error;
 
 /// RFC 6062 §6.2.1: CONNECTION-ID (0x002a) is a 32-bit unsigned value in network order.
 #[test]
@@ -24,10 +23,10 @@ fn test_connection_id_round_trip() -> Result<()> {
 #[test]
 fn test_connection_id_refuses_a_missing_or_wrong_sized_value() {
     let m = Message::new();
-    assert_eq!(
+    assert!(matches!(
         ConnectionId::default().get_from(&m),
-        Err(Error::ErrAttributeNotFound)
-    );
+        Err(stun::Error::ErrAttributeNotFound)
+    ));
     for bad in [&[1u8, 2, 3][..], &[1, 2, 3, 4, 5]] {
         let mut m = Message::new();
         m.add(ATTR_CONNECTION_ID, bad);

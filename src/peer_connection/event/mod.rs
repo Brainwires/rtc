@@ -601,7 +601,7 @@ pub enum RTCPeerConnectionEvent {
     OnIceCandidatePairAdd(RTCIceCandidatePair),
 
     /// webrtc-extensions 7 `icecandidatepairnominate`, cancelable: with
-    /// `SettingEngineBuilder::with_candidate_pair_proposals(true)`, the ICE agent picked this
+    /// `IceSettings::with_candidate_pair_proposals(true)`, the ICE agent picked this
     /// pair to nominate and waits: `RTCPeerConnection::resolve_candidate_pair_nomination`
     /// accepts it or cancels it (`[[ProposalPending]]` until then).
     OnIceCandidatePairNominate(RTCIceCandidatePair),
@@ -613,7 +613,7 @@ pub enum RTCPeerConnectionEvent {
     OnIceCandidatePairRemove(RTCIceCandidatePair),
 
     /// webrtc-extensions 7 `icecandidatepairremove`, cancelable: with
-    /// `SettingEngineBuilder::with_candidate_pair_proposals(true)`, ICE completed and the
+    /// `IceSettings::with_candidate_pair_proposals(true)`, ICE completed and the
     /// engine is about to free an unused candidate (close the TURN link of a relayed candidate
     /// the selected pair does not use, or an ICE-TCP connection that carries no selected
     /// pair), which removes this pair. It waits: `RTCPeerConnection::resolve_candidate_pair_removal`
@@ -760,7 +760,7 @@ pub enum RTCPeerConnectionEvent {
     /// stream has used fifteen sixteenths of its lifetime (RFC 3711 section 9.2): `remaining`
     /// more packets of `rtcp` (SRTCP) or RTP may be protected with it. The connection then
     /// asks for a new DTLS association by itself (RFC 5764 section 4.4; negotiation-needed
-    /// follows), unless `SettingEngineBuilder::with_srtp_automatic_rekeying(false)`. At the
+    /// follows), unless `SrtpSettings::with_automatic_rekeying(false)`. At the
     /// limit the connection's DTLS transport fails. Not a W3C event: a fork addition.
     OnSrtpKeyLifetimeExpiring {
         /// Whether it is the key this side sends with.
@@ -831,7 +831,7 @@ pub enum RTCPeerConnectionEvent {
     /// section, when the next description is set. Also for an ICE restart with
     /// `with_discard_local_candidates_during_ice_restart(true)` (any addresses then).
     ///
-    /// Not fired with `SettingEngineBuilder::with_dtls_new_association_on_previous_addresses(true)`:
+    /// Not fired with `DtlsSettings::with_new_association_on_previous_addresses(true)`:
     /// the candidates are kept and their addresses accepted. Not a W3C event: a fork addition
     /// (a browser gathers by itself).
     OnLocalCandidatesNeeded(RTCLocalCandidatesNeededEvent),
@@ -980,13 +980,13 @@ pub(crate) enum RTCEventInternal {
 
     /// A thirty-second of an SRTP master key's lifetime is left: the DTLS server's threshold
     /// for asking for a new association by itself
-    /// (`SettingEngineBuilder::with_srtp_rekeying_dtls_client_first`).
+    /// (`SrtpSettings::with_rekeying_dtls_client_first`).
     SrtpRekeyingDue,
 
     /// An SRTP master key has no more packets left than it protects, at the rate it is used,
     /// in the time a re-keying needs (measured on the handshake that keyed it), and that is
     /// more than the sixteenth of its lifetime the lifetime warning leaves: the re-keying
-    /// starts as at that warning (`SettingEngineBuilder::with_srtp_key_lifetime`).
+    /// starts as at that warning (`SrtpSettings::with_key_lifetime`).
     SrtpRekeyingMarginReached,
 
     /// The application bytes that left a stream's send queue, reported once as the stream is
@@ -1019,7 +1019,7 @@ pub(crate) enum RTCEventInternal {
 
     /// A message read in parts (RFC 9260 6.9) would have taken the incomplete messages held
     /// for the association past the inbound reassembly limit
-    /// (`SettingEngineBuilder::with_sctp_inbound_reassembly_limit`): the data channel on the
+    /// (`SctpSettings::with_inbound_reassembly_limit`): the data channel on the
     /// stream fails, with an error naming the limit (RFC 8831 6.6). Its stream is reset by
     /// the SCTP handler once the rest of the message has been read and dropped.
     ///
@@ -1100,7 +1100,7 @@ pub(crate) struct DeferredSrtpKeys {
 }
 
 impl DeferredSrtpKeys {
-    pub(crate) fn materialize(self) -> shared::error::Result<(Box<Context>, Box<Context>)> {
+    pub(crate) fn materialize(self) -> crate::Result<(Box<Context>, Box<Context>)> {
         let mut local_context = Context::new(
             &self.config.keys.local_master_key,
             &self.config.keys.local_master_salt,

@@ -36,7 +36,6 @@ use rtci::rtp_transceiver::{
     RTCRtpTransceiverInit,
 };
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use rtci::statistics::StatsSelector;
 use std::collections::{HashSet, VecDeque};
@@ -88,10 +87,13 @@ impl rtci::sansio::Protocol<TaggedPacket, TaggedPacket, ()> for FeedbackRecorder
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
-    fn handle_read(&mut self, msg: TaggedPacket) -> std::result::Result<(), Error> {
+    fn handle_read(
+        &mut self,
+        msg: TaggedPacket,
+    ) -> std::result::Result<(), rtci::interceptor::Error> {
         if let Packet::Rtcp(packets) = &msg.message.packet {
             let mut seen = self.seen.lock().unwrap();
             for packet in packets {
@@ -121,7 +123,10 @@ impl rtci::sansio::Protocol<TaggedPacket, TaggedPacket, ()> for FeedbackRecorder
         self.read_queue.pop_front()
     }
 
-    fn handle_write(&mut self, msg: TaggedPacket) -> std::result::Result<(), Error> {
+    fn handle_write(
+        &mut self,
+        msg: TaggedPacket,
+    ) -> std::result::Result<(), rtci::interceptor::Error> {
         if let Packet::Rtp(packet) = &msg.message.packet {
             let mut seen = self.seen.lock().unwrap();
             if seen.fec_streams.contains(&packet.header.ssrc) {
@@ -141,7 +146,10 @@ impl rtci::sansio::Protocol<TaggedPacket, TaggedPacket, ()> for FeedbackRecorder
         self.write_queue.pop_front()
     }
 
-    fn handle_timeout(&mut self, _now: Instant) -> std::result::Result<(), Error> {
+    fn handle_timeout(
+        &mut self,
+        _now: Instant,
+    ) -> std::result::Result<(), rtci::interceptor::Error> {
         Ok(())
     }
 
@@ -247,8 +255,8 @@ impl Peer {
             .with_configuration(RTCConfigurationBuilder::new().build())
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_unique_transport_credentials(true)
-                    .with_separate_fec_sessions(accept)
+                    .ice(|s| s.with_unique_transport_credentials(true))
+                    .sdp(|s| s.with_separate_fec_sessions(accept))
                     .build(),
             )
             .with_media_engine(media_engine)
@@ -508,14 +516,14 @@ impl World {
         let pc = &mut self.peers[0].pc;
         let video = pc.add_transceiver_from_kind(
             RtpCodecKind::Video,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Sendonly,
-                streams: vec![],
-                send_encodings: vec![RTCRtpEncodingParameters {
-                    active: true,
-                    ..Default::default()
-                }],
-            }),
+            Some(
+                RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                    .with_streams(vec![])
+                    .with_send_encodings(vec![RTCRtpEncodingParameters {
+                        active: true,
+                        ..Default::default()
+                    }]),
+            ),
         )?;
         let sender = pc
             .rtp_transceiver(video)

@@ -349,7 +349,7 @@ fn shared_setting_engine() -> Result<Arc<rtci::peer_connection::configuration::s
     let provider = rtci::crypto::default_provider()?;
     let se = Arc::new(
         SettingEngineBuilder::new()
-            .with_tcp_candidate_gathering(false)
+            .ice(|s| s.with_tcp_candidate_gathering(false))
             .with_crypto_provider(provider)
             .build(),
     );

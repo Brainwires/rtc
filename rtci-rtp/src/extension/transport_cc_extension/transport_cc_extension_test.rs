@@ -1,6 +1,6 @@
 use super::*;
+use crate::error::Result;
 use bytes::{Bytes, BytesMut};
-use shared::error::Result;
 
 #[test]
 fn test_transport_cc_extension_too_small() -> Result<()> {

@@ -2,7 +2,7 @@
 //! `f(n)`, an unsigned number of n bits, most significant first, and `ns(n)`, the
 //! non-symmetric encoding of a value in `0..n`.
 
-use shared::error::{Error, Result};
+use crate::error::{Error, Result};
 
 /// Reads `f(n)` and `ns(n)` values from a byte slice.
 pub(super) struct BitReader<'a> {

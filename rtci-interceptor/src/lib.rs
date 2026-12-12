@@ -179,7 +179,7 @@
 //!     type Rout = TaggedPacket;
 //!     type Wout = TaggedPacket;
 //!     type Eout = ();
-//!     type Error = shared::error::Error;
+//!     type Error = rtci_interceptor::Error;
 //!     type Time = Instant;
 //!
 //!     fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), Self::Error> {
@@ -237,6 +237,8 @@ pub(crate) fn enqueue<T>(queue: &mut std::collections::VecDeque<T>, item: T) {
 
 pub(crate) mod chain;
 pub(crate) mod default_chain;
+/// Typed errors returned by interceptor stages and FEC codecs.
+pub mod error;
 pub(crate) mod noop;
 pub(crate) mod pass_through;
 pub(crate) mod registry;
@@ -319,6 +321,7 @@ pub use circuit_breaker::{
 pub use default_chain::{
     DefaultChainHandles, DefaultMediaChainConfig, DefaultMediaChainOptions, DefaultRedAudioConfig,
 };
+pub use error::{Error, Result};
 pub use fec_sent::FecSent;
 pub use fec_session::FecSessionSsrcMap;
 pub use flexfec::bit_array::BitArray;
@@ -545,7 +548,7 @@ pub trait Interceptor:
         Wout = TaggedPacket,
         Eout = (),
         Time = Instant,
-        Error = shared::error::Error,
+        Error = crate::Error,
     > + Send
     + Sync
 {
@@ -616,11 +619,7 @@ pub trait Interceptor:
     /// Like [`Protocol::handle_read`](sansio::Protocol::handle_read), carrying the RTP session
     /// index out of band so chains that route sessions natively avoid allocating a per-packet
     /// [`RtpSession`] attribute.
-    fn handle_read_session(
-        &mut self,
-        session: Option<usize>,
-        mut msg: TaggedPacket,
-    ) -> Result<(), shared::error::Error> {
+    fn handle_read_session(&mut self, session: Option<usize>, mut msg: TaggedPacket) -> Result<()> {
         if let Some(session) = session {
             msg.message.add(RtpSession(session).attribute());
         }
@@ -643,7 +642,7 @@ pub trait Interceptor:
         _now: Instant,
         _transport: shared::TransportContext,
         _raw: &[u8],
-    ) -> Result<(), shared::error::Error> {
+    ) -> Result<()> {
         Ok(())
     }
 
@@ -712,11 +711,7 @@ impl<P: Interceptor + ?Sized> Interceptor for Box<P> {
         (**self).write_quiescent()
     }
 
-    fn handle_read_session(
-        &mut self,
-        session: Option<usize>,
-        msg: TaggedPacket,
-    ) -> Result<(), shared::error::Error> {
+    fn handle_read_session(&mut self, session: Option<usize>, msg: TaggedPacket) -> Result<()> {
         (**self).handle_read_session(session, msg)
     }
 
@@ -729,7 +724,7 @@ impl<P: Interceptor + ?Sized> Interceptor for Box<P> {
         now: Instant,
         transport: shared::TransportContext,
         raw: &[u8],
-    ) -> Result<(), shared::error::Error> {
+    ) -> Result<()> {
         (**self).handle_read_raw_rtcp(now, transport, raw)
     }
 
@@ -781,11 +776,7 @@ impl<P: Interceptor + ?Sized> Interceptor for &mut P {
         (**self).write_quiescent()
     }
 
-    fn handle_read_session(
-        &mut self,
-        session: Option<usize>,
-        msg: TaggedPacket,
-    ) -> Result<(), shared::error::Error> {
+    fn handle_read_session(&mut self, session: Option<usize>, msg: TaggedPacket) -> Result<()> {
         (**self).handle_read_session(session, msg)
     }
 
@@ -798,7 +789,7 @@ impl<P: Interceptor + ?Sized> Interceptor for &mut P {
         now: Instant,
         transport: shared::TransportContext,
         raw: &[u8],
-    ) -> Result<(), shared::error::Error> {
+    ) -> Result<()> {
         (**self).handle_read_raw_rtcp(now, transport, raw)
     }
 
@@ -822,15 +813,15 @@ mod forward_test {
         type Rout = TaggedPacket;
         type Wout = TaggedPacket;
         type Eout = ();
-        type Error = shared::error::Error;
+        type Error = crate::Error;
         type Time = std::time::Instant;
-        fn handle_read(&mut self, _msg: TaggedPacket) -> Result<(), Self::Error> {
+        fn handle_read(&mut self, _msg: TaggedPacket) -> std::result::Result<(), Self::Error> {
             Ok(())
         }
         fn poll_read(&mut self) -> Option<Self::Rout> {
             None
         }
-        fn handle_write(&mut self, _msg: TaggedPacket) -> Result<(), Self::Error> {
+        fn handle_write(&mut self, _msg: TaggedPacket) -> std::result::Result<(), Self::Error> {
             Ok(())
         }
         fn poll_write(&mut self) -> Option<Self::Wout> {

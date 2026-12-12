@@ -53,9 +53,9 @@
 
 use crate::Interceptor;
 use crate::TaggedPacket;
+use crate::error::Error;
 use crate::stream_info::StreamInfo;
 use sansio::Protocol;
-use shared::error::Error;
 use std::collections::VecDeque;
 use std::time::Instant;
 

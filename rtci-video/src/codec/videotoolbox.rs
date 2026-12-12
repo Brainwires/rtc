@@ -10,6 +10,7 @@
 
 /// Video codec supported by [`VideoToolboxEncoder`] and [`VideoToolboxDecoder`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum VideoToolboxCodec {
     /// H.264 / AVC (Constrained Baseline AutoLevel, Annex-B wire format).
     H264,
@@ -19,6 +20,7 @@ pub enum VideoToolboxCodec {
 
 /// Input pixel format accepted by [`VideoToolboxEncoder`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
 pub enum VideoToolboxInputFormat {
     /// 8-bit 4:2:0 planar (`I420`, `kCVPixelFormatType_420YpCbCr8Planar`).
     #[default]

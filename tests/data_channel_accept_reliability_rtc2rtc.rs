@@ -51,7 +51,7 @@ async fn build_peer(role: RTCDtlsRole) -> Result<(RTCPeerConnection, UdpSocket, 
     let addr = socket.local_addr()?;
 
     let setting_engine = SettingEngineBuilder::new()
-        .with_answering_dtls_role(role)
+        .dtls(|s| s.with_answering_role(role))
         .build();
 
     let mut pc = RTCPeerConnectionBuilder::new()
@@ -135,11 +135,11 @@ async fn test_accepted_unreliable_channel_is_not_blocked_by_a_lost_message() -> 
     let offer_lossy = offer_pc
         .create_data_channel(
             LOSSY_LABEL,
-            Some(RTCDataChannelInit {
-                ordered: false,
-                max_retransmits: Some(0),
-                ..Default::default()
-            }),
+            Some(
+                RTCDataChannelInit::new()
+                    .with_ordered(false)
+                    .with_max_retransmits(0),
+            ),
         )?
         .id();
     let offer_control = offer_pc.create_data_channel(CONTROL_LABEL, None)?.id();

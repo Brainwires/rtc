@@ -94,8 +94,8 @@ impl Harness {
             )
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_tcp_candidate_gathering(false)
-                    .with_turn_tcp_relay(false)
+                    .ice(|s| s.with_tcp_candidate_gathering(false))
+                    .turn(|s| s.with_tcp_relay(false))
                     .build(),
             )
             .build(now)?;
@@ -336,7 +336,7 @@ impl Harness {
 struct AlternateServer(MappedAddress);
 
 impl Setter for AlternateServer {
-    fn add_to(&self, m: &mut Message) -> rtci::shared::error::Result<()> {
+    fn add_to(&self, m: &mut Message) -> rtci::stun::Result<()> {
         self.0.add_to_as(m, ATTR_ALTERNATE_SERVER)
     }
 }

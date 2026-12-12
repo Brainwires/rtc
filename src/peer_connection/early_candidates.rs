@@ -6,7 +6,7 @@
 //! with `set_local_description`. So with a candidate pool size of zero the engine sends nothing
 //! to a STUN or TURN server before the first local description, whatever host candidates the
 //! application adds before it, unless the application asks with
-//! `SettingEngineBuilder::with_gathering_before_local_description`. A non-zero pool size is the
+//! `IceSettings::with_gathering_before_local_description`. A non-zero pool size is the
 //! application's request: the pool pre-gathers (`candidate_pool`), and holds what it gathers
 //! itself.
 //!
@@ -91,10 +91,10 @@ impl RTCPeerConnection {
     /// RFC 9429 sections 4.1.1 and 3.5.4: whether the engine may send its gathering requests to
     /// STUN and TURN servers now: from the first local description on, before it only for the
     /// candidate pool the application asked for (`candidate_pool`), or under
-    /// `SettingEngineBuilder::with_gathering_before_local_description`.
+    /// `IceSettings::with_gathering_before_local_description`.
     pub(crate) fn engine_gathering_allowed(&self) -> bool {
         self.local_description_was_set
             || self.pre_gathering()
-            || self.setting_engine.gathering_before_local_description
+            || self.setting_engine.ice.gathering_before_local_description
     }
 }

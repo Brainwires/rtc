@@ -14,6 +14,7 @@ use hyper::service::service_fn;
 use hyper::{Method, Response, StatusCode};
 use ice::candidate::candidate_server_reflexive::CandidateServerReflexiveConfig;
 use log::{error, info, trace};
+use rtci::Error;
 use rtci::data_channel::RTCDataChannelId;
 use rtci::peer_connection::configuration::RTCConfigurationBuilder;
 use rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder;
@@ -32,7 +33,6 @@ use rtci::sansio::Protocol;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use rtci::stun::agent::StunEvent;
 use rtci::stun::{client::*, message::*, xoraddr::*};
-use shared::error::Error;
 use signal::http::Body;
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
@@ -353,7 +353,7 @@ async fn run_main_loop() -> Result<()> {
                                         println!("Received offer, creating peer connection");
 
                                         let setting_engine = SettingEngineBuilder::new()
-                                            .with_answering_dtls_role(RTCDtlsRole::Server)
+                                            .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
                                             .build();
 
                                         let config = RTCConfigurationBuilder::new()

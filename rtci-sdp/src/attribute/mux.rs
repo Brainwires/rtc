@@ -43,6 +43,7 @@ use super::RtcpFb;
 /// How the values of an attribute in the m= sections of one BUNDLE group relate (RFC 8859
 /// section 4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum MuxCategory {
     /// Section 4.1: independent in each m= section.
     Normal,

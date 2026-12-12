@@ -3,7 +3,7 @@
 //! By default an answer follows RFC 9429 section 5.3.1: the line, with the "trickle" option and
 //! the "ice2" option, "is only included if such an option was present in the offer" (the
 //! condition on `trickle` was chosen on purpose, `rtcweb-wg/jsep#23`).
-//! `SettingEngineBuilder::with_answer_ice_options(AnswerIceOptions::Always)` (the `StrictRfc`
+//! `SdpSettings::with_answer_ice_options(AnswerIceOptions::Always)` (the `StrictRfc`
 //! profile: the `conflict` rows' RFC form) gives RFC 8840 section 4.1.3 ("In any case, the
 //! Answerer MUST include the "ice-options:trickle" attribute"), RFC 8445 section 10 and RFC 8839
 //! section 4.3.2: every answer says `trickle ice2`. `AnswerIceOptions::TrickleAlways` (the
@@ -37,7 +37,7 @@ fn default_peer() -> Result<RTCPeerConnection, Box<dyn std::error::Error>> {
 }
 
 fn peer(options: AnswerIceOptions) -> Result<RTCPeerConnection, Box<dyn std::error::Error>> {
-    build(SettingEngineBuilder::new().with_answer_ice_options(options))
+    build(SettingEngineBuilder::new().sdp(|s| s.with_answer_ice_options(options)))
 }
 
 /// An audio offer whose session-level `a=ice-options` line is `options` (none for `None`).
@@ -170,9 +170,9 @@ fn a_lite_agent_answers_the_offers_options() -> TestResult {
             vec!["trickle ice2"],
         ),
     ] {
-        let mut builder = SettingEngineBuilder::new().with_lite(true);
+        let mut builder = SettingEngineBuilder::new().ice(|s| s.with_lite(true));
         if let Some(setting) = setting {
-            builder = builder.with_answer_ice_options(setting);
+            builder = builder.sdp(|s| s.with_answer_ice_options(setting));
         }
         let answer = answer_to(&mut build(builder)?, offer(offered))?;
         assert!(answer.contains("a=ice-lite\r\n"), "{answer}");

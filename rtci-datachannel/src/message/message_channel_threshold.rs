@@ -1,5 +1,5 @@
 use super::*;
-use shared::error::Result;
+use crate::error::Result;
 
 /// The data-part of an data-channel CLOSE message without the message type.
 ///
@@ -31,6 +31,8 @@ impl MarshalSize for DataChannelThreshold {
 }
 
 impl Marshal for DataChannelThreshold {
+    type Error = crate::Error;
+
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         match *self {
             DataChannelThreshold::Low(threshold) => {
@@ -48,6 +50,8 @@ impl Marshal for DataChannelThreshold {
 }
 
 impl Unmarshal for DataChannelThreshold {
+    type Error = crate::Error;
+
     fn unmarshal<B>(buf: &mut B) -> Result<Self>
     where
         Self: Sized,

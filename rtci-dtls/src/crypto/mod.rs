@@ -40,12 +40,12 @@ use crypto::{
 use rcgen::KeyPair;
 
 use crate::curve::named_curve::*;
+use crate::error::*;
 use crate::record_layer::record_layer_header::*;
 use crate::signature_hash_algorithm::{EcdsaCurve, SignatureAlgorithm, SignatureHashAlgorithm};
-use shared::error::*;
 
 pub(crate) fn crypto_error(error: crypto::CryptoError) -> Error {
-    Error::Crypto(error.to_string())
+    Error::Crypto(error)
 }
 
 pub(crate) fn authentication_error(_: crypto::CryptoError) -> Error {
@@ -93,13 +93,9 @@ impl Certificate {
         alg: &'static rcgen::SignatureAlgorithm,
         crypto: &dyn RTCCrypto,
     ) -> Result<Self> {
-        let params = rcgen::CertificateParams::new(subject_alt_names)
-            .map_err(|error| Error::Other(error.to_string()))?;
-        let key_pair =
-            rcgen::KeyPair::generate_for(alg).map_err(|error| Error::Other(error.to_string()))?;
-        let cert = params
-            .self_signed(&key_pair)
-            .map_err(|error| Error::Other(error.to_string()))?;
+        let params = rcgen::CertificateParams::new(subject_alt_names)?;
+        let key_pair = rcgen::KeyPair::generate_for(alg)?;
+        let cert = params.self_signed(&key_pair)?;
 
         Ok(Certificate {
             certificate: vec![cert.der().to_owned()],
@@ -161,7 +157,7 @@ impl Certificate {
             .signing_key
             .to_pkcs8_der()
             .map_err(crypto_error)?
-            .ok_or_else(|| Error::Other("the certificate signing key is not exportable".into()))?;
+            .ok_or(Error::PrivateKeyNotExportable)?;
         let mut data = vec![pem::Pem::new(
             "PRIVATE_KEY".to_string(),
             private_key.as_ref(),
@@ -253,7 +249,7 @@ impl CryptoPrivateKey {
         } else if key_pair.is_compatible(&rcgen::PKCS_RSA_SHA256) {
             CryptoSignatureScheme::RsaPkcs1Sha256
         } else {
-            return Err(Error::Other("Unsupported key_pair".to_owned()));
+            return Err(Error::UnsupportedKeyPair);
         };
         let signing_key = crypto
             .import_signing_key(scheme, serialized_der.as_ref())
@@ -370,7 +366,7 @@ fn verify_signature(
     }
 
     let (_, certificate) = x509_parser::parse_x509_certificate(&raw_certificates[0])
-        .map_err(|e| Error::Other(e.to_string()))?;
+        .map_err(|e| Error::X509Parse(e.to_string()))?;
 
     let encoding = match hash_algorithm.signature {
         SignatureAlgorithm::Ed25519 => PublicKeyEncoding::Ed25519Raw,
@@ -396,10 +392,11 @@ fn verify_signature(
     {
         let bits = rsa.key_size();
         if bits > MAX_RSA_KEY_BITS || (bits < MIN_RSA_KEY_BITS && !insecure_verification) {
-            return Err(Error::Other(format!(
-                "an RSA key of {bits} bits, outside {MIN_RSA_KEY_BITS} to {MAX_RSA_KEY_BITS} \
-                 (RFC 8446 appendix C.2)"
-            )));
+            return Err(Error::RsaKeySizeOutOfRange {
+                bits,
+                min: MIN_RSA_KEY_BITS,
+                max: MAX_RSA_KEY_BITS,
+            });
         }
     }
     // TLS 1.2: an ECDSA pair names the hash, and the curve is the certificate's (RFC 5246
@@ -539,9 +536,7 @@ fn refuse_weak_hashes(raw_certificates: &[Vec<u8>]) -> Result<()> {
         crate::dtls13::certificate_checks::signed_with_md5(der)
             || crate::dtls13::certificate_checks::signed_with_sha1(der)
     }) {
-        return Err(Error::Other(
-            "a certificate signed with MD5 or SHA-1 in a chain to validate".to_owned(),
-        ));
+        return Err(Error::WeakCertificateSignature("MD5 or SHA-1"));
     }
     Ok(())
 }
@@ -563,7 +558,7 @@ pub(crate) fn verify_client_cert(
         rustls::pki_types::UnixTime::now(),
     ) {
         Ok(_) => {}
-        Err(err) => return Err(Error::Other(err.to_string())),
+        Err(err) => return Err(Error::CertificateVerification(err.to_string())),
     };
 
     Ok(chains)
@@ -578,7 +573,7 @@ pub(crate) fn verify_server_cert(
     let chains = load_certs(raw_certificates)?;
     let server_name = match ServerName::try_from(server_name) {
         Ok(server_name) => server_name,
-        Err(err) => return Err(Error::Other(err.to_string())),
+        Err(err) => return Err(Error::InvalidServerName(err.to_string())),
     };
 
     let (end_entity, intermediates) = chains
@@ -592,7 +587,7 @@ pub(crate) fn verify_server_cert(
         rustls::pki_types::UnixTime::now(),
     ) {
         Ok(_) => {}
-        Err(err) => return Err(Error::Other(err.to_string())),
+        Err(err) => return Err(Error::CertificateVerification(err.to_string())),
     };
 
     Ok(chains)

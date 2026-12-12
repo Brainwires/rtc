@@ -94,7 +94,7 @@ mod policy;
 pub use framing::stream_frame_len;
 pub use policy::{DEFAULT_DENIED_IPV4, DEFAULT_DENIED_IPV6, IpRange, PeerPolicy, embedded_ipv4};
 pub use shared::TransportProtocol;
-pub use stun::server::StreamError;
+pub use stun::Error as StreamError;
 
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
@@ -102,8 +102,8 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
+use crate::error::{Error, Result};
 use crypto::{HmacAlgorithm, RTCCryptoProvider, SecretVec, constant_time_eq};
-use shared::error::{Error, Result};
 use stun::attributes::*;
 use stun::error_code::*;
 use stun::fingerprint::FINGERPRINT;
@@ -389,6 +389,7 @@ impl AddressFamily {
 
 /// Transport protocol relayed by an allocation (RFC 8656 UDP or RFC 6062 TCP).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum RelayTransport {
     /// UDP datagram relaying (RFC 8656).
     Udp,
@@ -870,7 +871,7 @@ impl Server {
         unix_time: SystemTime,
     ) -> Result<Self> {
         if !config.relay_ipv4 && !config.relay_ipv6 {
-            return Err(Error::Other("no relay address family is enabled".into()));
+            return Err(Error::NoRelayAddressFamilyEnabled);
         }
         let mut probe = Message::new();
         probe.write_header();
@@ -886,8 +887,7 @@ impl Server {
                     sha256: None,
                 },
                 UserSecret::Password(password) => {
-                    let password = std::str::from_utf8(password.as_ref())
-                        .map_err(|_| Error::Other("a password is not UTF-8".into()))?;
+                    let password = std::str::from_utf8(password.as_ref())?;
                     let md5 = SecretVec::new(long_term_key(
                         PASSWORD_ALGORITHM_MD5,
                         name,
@@ -915,10 +915,7 @@ impl Server {
         }
 
         let mut nonce_key = SecretVec::new(vec![0u8; 32]);
-        provider
-            .random()
-            .fill_secret(nonce_key.as_mut())
-            .map_err(|e| Error::Crypto(e.to_string()))?;
+        provider.random().fill_secret(nonce_key.as_mut())?;
 
         let known = [
             &STUN_ATTRIBUTES[..],
@@ -2597,6 +2594,7 @@ fn integrity_setter<'a>(
         IntegrityAlgorithm::Sha256 => {
             Box::new(MessageIntegritySha256::new_raw(key.to_vec(), crypto))
         }
+        other => unreachable!("unsupported STUN integrity algorithm: {other:?}"),
     }
 }
 

@@ -12,8 +12,8 @@ use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 use crate::cipher_suite::CipherSuiteHash;
 use crate::content::ContentType;
 use crate::curve::named_curve::*;
+use crate::error::*;
 use crate::record_layer::record_layer_header::ProtocolVersion;
-use shared::error::*;
 
 pub(crate) const PRF_MASTER_SECRET_LABEL: &str = "master secret";
 pub(crate) const PRF_EXTENDED_MASTER_SECRET_LABEL: &str = "extended master secret";
@@ -126,13 +126,9 @@ fn p_hash(
 ) -> Result<SecretVec> {
     let algorithm = h.hmac_algorithm();
     let digest_len = algorithm.output_len();
-    let mut mac = crypto
-        .new_hmac(algorithm, secret)
-        .map_err(|error| Error::Crypto(error.to_string()))?;
-    let mut sign = |input: &[&[u8]], output: &mut [u8]| {
-        mac.sign(input, output)
-            .map_err(|error| Error::Crypto(error.to_string()))
-    };
+    let mut mac = crypto.new_hmac(algorithm, secret).map_err(Error::Crypto)?;
+    let mut sign =
+        |input: &[&[u8]], output: &mut [u8]| mac.sign(input, output).map_err(Error::Crypto);
 
     let iterations = requested_length.div_ceil(digest_len);
     let mut out = Zeroizing::new(vec![0u8; iterations * digest_len]);
@@ -242,7 +238,7 @@ pub(crate) fn prf_verify_data(
 ) -> Result<Vec<u8>> {
     let result = crypto
         .hash(h.hash_algorithm(), handshake_bodies)
-        .map_err(|error| Error::Crypto(error.to_string()))?;
+        .map_err(Error::Crypto)?;
     let mut seed = label.as_bytes().to_vec();
     seed.extend_from_slice(&result);
 
@@ -310,6 +306,6 @@ pub(crate) fn prf_mac(
 
     let mut output = vec![0; mac.output_len()];
     mac.sign(&[&msg, payload], &mut output)
-        .map_err(|error| Error::Crypto(error.to_string()))?;
+        .map_err(Error::Crypto)?;
     Ok(output)
 }

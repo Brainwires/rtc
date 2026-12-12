@@ -12,9 +12,9 @@ use crate::cipher_suite::CipherSuiteId;
 use crate::config::ConfigBuilder;
 use crate::crypto::{Certificate, CryptoPrivateKey};
 use crate::endpoint::Endpoint;
+use crate::error::Result;
 use bytes::BytesMut;
 use shared::TransportProtocol;
-use shared::error::Result;
 
 // ----------------------------------------------------------------------------------------
 // Messages taken apart and put together again.
@@ -1959,7 +1959,7 @@ fn the_exporter_secret_can_be_erased_once_no_more_exports_are_needed() -> Result
     assert!(pair.client.forget_exporter_secret(server_addr()));
     assert!(matches!(
         export(&pair),
-        Err(shared::error::Error::ExporterSecretForgotten)
+        Err(crate::error::Error::ExporterSecretForgotten)
     ));
     assert!(pair.client_conn().exporter_secret.is_none());
     assert!(
@@ -2258,13 +2258,16 @@ fn rsa_keys_above_8192_bits_are_refused() -> Result<()> {
     };
     let large = verify(9216);
     assert!(
-        format!("{large:?}").contains("RFC 8446 appendix C.2"),
+        matches!(
+            large,
+            Err(crate::Error::RsaKeySizeOutOfRange { bits: 9216, .. })
+        ),
         "{large:?}"
     );
     let largest = verify(8192);
     assert!(largest.is_err(), "a forged signature");
     assert!(
-        !format!("{largest:?}").contains("appendix C.2"),
+        !matches!(largest, Err(crate::Error::RsaKeySizeOutOfRange { .. })),
         "{largest:?}"
     );
     Ok(())

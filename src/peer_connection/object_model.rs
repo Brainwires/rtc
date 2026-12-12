@@ -3,6 +3,7 @@
 //! sender, receiver and transceiver objects (webrtc-pc sections 5.1 to 5.4).
 
 use super::RTCPeerConnection;
+use crate::error::{Error, Result};
 use crate::media_stream::track::MediaStreamTrack;
 use crate::peer_connection::event::{RTCPeerConnectionEvent, RTCTrackEvent};
 use crate::peer_connection::state::peer_connection_state::RTCPeerConnectionState;
@@ -10,7 +11,6 @@ use crate::rtp_transceiver::direction::RTCRtpTransceiverDirection;
 use crate::rtp_transceiver::rtp_sender::rtp_encoding_parameters::RTCRtpEncodingParameters;
 use crate::rtp_transceiver::rtp_sender::{RTCRtpCodecParameters, RtpCodecKind};
 use crate::rtp_transceiver::{RTCRtpSenderId, RTCRtpTransceiverId};
-use shared::error::{Error, Result};
 
 impl RTCPeerConnection {
     /// W3C `[[IsClosed]]`.
@@ -89,7 +89,10 @@ impl RTCPeerConnection {
         let (track, send_encodings, codec_preferences) =
             self.normalize_sender_track(track, send_encodings)?;
 
-        let resets_offer_created = self.setting_engine.rollback_resets_offer_created_senders;
+        let resets_offer_created = self
+            .setting_engine
+            .sdp
+            .rollback_resets_offer_created_senders;
         let transceiver = &mut self.rtp_transceivers[id];
         if transceiver.get_codec_preferences().is_empty() && !codec_preferences.is_empty() {
             transceiver.set_codec_preferences(codec_preferences, &self.media_engine)?;

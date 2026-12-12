@@ -36,6 +36,7 @@ pub(crate) const PROBE_OVERHEAD: u32 = 12 + 28 + 4;
 
 /// The phase of the discovery (RFC 8899 section 5.2).
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PathMtuState {
     /// Not started: the association is not established, or discovery is off.
     Disabled,

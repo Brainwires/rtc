@@ -97,40 +97,7 @@ impl SfuConfig {
     }
 }
 
-/// Why an offer or request is refused.
-#[derive(Debug)]
-pub enum SfuError {
-    /// The offer does not parse, or carries no ICE credentials.
-    BadOffer(String),
-    /// WHEP: nothing to play yet (no publisher, or none of its media has arrived).
-    NotLive,
-    /// WHIP: a publisher is live already.
-    PublisherLive,
-    /// No such session.
-    NoSuchSession,
-    /// The engine refused the offer.
-    Engine(rtci::shared::error::Error),
-}
-
-impl std::fmt::Display for SfuError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::BadOffer(why) => write!(f, "the offer is not usable: {why}"),
-            Self::NotLive => f.write_str("no stream is live"),
-            Self::PublisherLive => f.write_str("a publisher is live already"),
-            Self::NoSuchSession => f.write_str("no such session"),
-            Self::Engine(e) => write!(f, "the engine refused the offer: {e}"),
-        }
-    }
-}
-
-impl std::error::Error for SfuError {}
-
-impl From<rtci::shared::error::Error> for SfuError {
-    fn from(e: rtci::shared::error::Error) -> Self {
-        Self::Engine(e)
-    }
-}
+pub use crate::error::SfuError;
 
 /// A session the SFU created: its id, its answer, the entity-tag of its ICE session.
 #[derive(Debug, Clone)]
@@ -483,10 +450,12 @@ impl Sfu {
             .with_setting_engine(
                 SettingEngineBuilder::new()
                     // The server is the DTLS server, as WHIP's example answer has it.
-                    .with_answering_dtls_role(RTCDtlsRole::Server)
+                    .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
                     // Browsers do not signal the end of their candidates.
-                    .with_ice_failed_without_end_of_candidates(true)
-                    .with_tcp_candidate_gathering(false)
+                    .ice(|s| {
+                        s.with_failed_without_end_of_candidates(true)
+                            .with_tcp_candidate_gathering(false)
+                    })
                     .build(),
             )
             .with_media_engine(media_engine)
@@ -525,7 +494,8 @@ impl Sfu {
             },
             ..Default::default()
         }
-        .new_candidate_host()?;
+        .new_candidate_host()
+        .map_err(rtci::Error::from)?;
         pc.add_local_candidate(RTCIceCandidate::from(&host).to_json()?)?;
         pc.add_local_candidate(RTCIceCandidateInit::default())?;
         let answer = pc.create_answer(None)?;

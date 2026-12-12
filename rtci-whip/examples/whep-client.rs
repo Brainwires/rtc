@@ -79,10 +79,9 @@ async fn main() -> Result<()> {
     for kind in [RtpCodecKind::Audio, RtpCodecKind::Video] {
         pc.add_transceiver_from_kind(
             kind,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Recvonly,
-                ..Default::default()
-            }),
+            Some(RTCRtpTransceiverInit::with_direction(
+                RTCRtpTransceiverDirection::Recvonly,
+            )),
         )?;
     }
     let offer = pc.create_offer(None)?;
@@ -106,6 +105,7 @@ async fn main() -> Result<()> {
                 tokio::time::sleep(wait).await;
             }
             OfferOutcome::CounterOffer(_) => bail!("a counter-offer: this player offers only"),
+            other => bail!("unexpected WHEP offer outcome: {other:?}"),
         }
     };
     println!("session {}", session.url);

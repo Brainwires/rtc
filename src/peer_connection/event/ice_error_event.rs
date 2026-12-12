@@ -52,6 +52,7 @@
 ///
 /// See [RTCPeerConnectionIceErrorEvent](https://www.w3.org/TR/webrtc/#rtcpeerconnectioniceerrorevent)
 #[derive(Default, Clone, Debug)]
+#[non_exhaustive]
 pub struct RTCPeerConnectionIceErrorEvent {
     /// Host candidate's related address.
     ///
@@ -82,4 +83,50 @@ pub struct RTCPeerConnectionIceErrorEvent {
     /// may set it when it reports the error; left `None`, the connection fills it with the
     /// transport one of whose local candidates has `address`, or else the default transport.
     pub ice_transport: Option<crate::peer_connection::transport::RTCTransportId>,
+}
+
+impl RTCPeerConnectionIceErrorEvent {
+    /// Creates an empty `RTCPeerConnectionIceErrorEvent` (all defaults).
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sets [`Self::address`].
+    pub fn with_address(mut self, address: impl Into<String>) -> Self {
+        self.address = address.into();
+        self
+    }
+
+    /// Sets [`Self::port`].
+    pub fn with_port(mut self, port: u16) -> Self {
+        self.port = port;
+        self
+    }
+
+    /// Sets [`Self::url`].
+    pub fn with_url(mut self, url: impl Into<String>) -> Self {
+        self.url = url.into();
+        self
+    }
+
+    /// Sets [`Self::error_code`].
+    pub fn with_error_code(mut self, error_code: u16) -> Self {
+        self.error_code = error_code;
+        self
+    }
+
+    /// Sets [`Self::error_text`].
+    pub fn with_error_text(mut self, error_text: impl Into<String>) -> Self {
+        self.error_text = error_text.into();
+        self
+    }
+
+    /// Sets [`Self::ice_transport`].
+    pub fn with_ice_transport(
+        mut self,
+        ice_transport: crate::peer_connection::transport::RTCTransportId,
+    ) -> Self {
+        self.ice_transport = Some(ice_transport);
+        self
+    }
 }

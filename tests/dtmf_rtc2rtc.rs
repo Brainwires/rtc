@@ -7,6 +7,7 @@
 
 use anyhow::Result;
 use bytes::Bytes;
+use rtci::Error;
 use rtci::interceptor::AudioRedundancy;
 use rtci::media_stream::MediaStreamTrack;
 use rtci::peer_connection::configuration::RTCConfigurationBuilder;
@@ -31,7 +32,6 @@ use rtci::rtp_transceiver::rtp_sender::{
 };
 use rtci::rtp_transceiver::{RTCRtpSenderId, RTCRtpTransceiverDirection, RTCRtpTransceiverId};
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::marshal::Unmarshal;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::net::SocketAddr;
@@ -82,7 +82,7 @@ impl Peer {
     ) -> Result<Self> {
         let mut media_engine = MediaEngine::default();
         media_engine.register_default_codecs()?;
-        let mut settings = SettingEngineBuilder::new().with_answering_dtls_role(role);
+        let mut settings = SettingEngineBuilder::new().dtls(|s| s.with_answering_role(role));
         if red_for_events {
             media_engine.register_codec(
                 RTCRtpCodecParameters {
@@ -99,7 +99,7 @@ impl Peer {
                 },
                 RtpCodecKind::Audio,
             )?;
-            settings = settings.with_audio_redundancy(AudioRedundancy::Always);
+            settings = settings.media(|s| s.with_audio_redundancy(AudioRedundancy::Always));
         }
         let pc = RTCPeerConnectionBuilder::new()
             .with_configuration(RTCConfigurationBuilder::new().build())
@@ -271,7 +271,7 @@ impl Call {
         tones: &str,
         duration: Option<Duration>,
         gap: Option<Duration>,
-    ) -> rtci::shared::error::Result<()> {
+    ) -> rtci::Result<()> {
         let now = self.now;
         let mut sender = self.caller.pc.rtp_sender(self.sender).expect("sender");
         sender

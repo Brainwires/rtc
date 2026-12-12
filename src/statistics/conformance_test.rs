@@ -681,10 +681,10 @@ fn a_selector_that_is_not_the_connections_is_an_invalid_access_error() {
         StatsSelector::Sender(RTCRtpSenderId(7)),
         StatsSelector::Receiver(RTCRtpReceiverId(7)),
     ] {
-        assert_eq!(
+        assert!(matches!(
             offerer.try_get_stats(now, selector).err(),
-            Some(shared::error::Error::InvalidAccessError)
-        );
+            Some(crate::Error::InvalidAccessError)
+        ));
     }
 
     // A transport that has not started says so: `dtlsState` is a required member.

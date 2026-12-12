@@ -49,7 +49,7 @@ use std::fmt;
 use std::io::{Read, Write};
 
 use super::content::*;
-use shared::error::*;
+use crate::error::*;
 
 use handshake_header::*;
 use handshake_message_certificate::*;

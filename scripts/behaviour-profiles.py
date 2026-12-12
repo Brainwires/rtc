@@ -171,8 +171,31 @@ def check_readme(departures):
     return errors
 
 
+SETTING_SUBCONFIGS = [
+    ("ice.rs", "IceSettings"),
+    ("mdns.rs", "MdnsSettings"),
+    ("turn.rs", "TurnSettings"),
+    ("dtls.rs", "DtlsSettings"),
+    ("srtp.rs", "SrtpSettings"),
+    ("sctp.rs", "SctpSettings"),
+    ("sdp.rs", "SdpSettings"),
+    ("media.rs", "MediaSettings"),
+    ("congestion.rs", "CongestionSettings"),
+]
+
+STRUCTURAL_BUILDER_SETTERS = {
+    f"SettingEngineBuilder::with_{file_name[:-3]}" for file_name, _ in SETTING_SUBCONFIGS
+}
+
+
 def check_completeness(rows, not_governed):
-    settings = declared(CONFIG / "setting_engine.rs", "SettingEngineBuilder", ["with_", "without_"])
+    se_dir = CONFIG / "setting_engine"
+    settings = (
+        declared(se_dir / "mod.rs", "SettingEngineBuilder", ["with_", "without_"])
+        - STRUCTURAL_BUILDER_SETTERS
+    )
+    for file_name, owner in SETTING_SUBCONFIGS:
+        settings |= declared(se_dir / file_name, owner, ["with_", "without_"])
     settings |= declared(CONFIG / "media_engine.rs", "MediaEngine", ["set_"])
     settings |= struct_fields(CONFIG / "interceptor_registry.rs", "DefaultInterceptorOptions")
     governed_names = {row["setting"] for row in rows}
@@ -311,7 +334,7 @@ def render(rows, not_governed, not_expressible, departures):
     w("## `StrictRfc` and the `ecdsa-rfc6979` cargo feature")
     w("")
     w("One `StrictRfc` value needs a cargo feature: `dtls.deterministic-ecdsa` (RFC 8446")
-    w("appendix C.3, `SettingEngineBuilder::with_deterministic_ecdsa`) signs with RustCrypto's")
+    w("appendix C.3, `DtlsSettings::with_deterministic_ecdsa`) signs with RustCrypto's")
     w("RFC 6979 signer, which only the `ecdsa-rfc6979` feature of `rtci` builds (off by default,")
     w("so that the default dependency graph does not grow). Without it a peer connection with")
     w("that setting on and an ECDSA certificate is refused, with an error that names the feature.")
@@ -378,6 +401,8 @@ def render(rows, not_governed, not_expressible, departures):
     w("")
     for klass in ["EngineOnly", "Same", "Input", "Deprecated"]:
         entries = [entry for entry in not_governed if entry["class"] == klass]
+        if not entries:
+            continue
         number = "2. " if klass == "EngineOnly" else ""
         w(f"## {number}{CLASS_TITLES[klass]} ({len(entries)})")
         w("")

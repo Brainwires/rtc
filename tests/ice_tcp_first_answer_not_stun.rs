@@ -28,7 +28,7 @@ fn tcp_pc(now: Instant) -> Result<RTCPeerConnection> {
     Ok(RTCPeerConnectionBuilder::new()
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_network_types(vec![ice::network_type::NetworkType::Tcp4])
+                .ice(|s| s.with_network_types(vec![ice::network_type::NetworkType::Tcp4]))
                 .build(),
         )
         .build(now)?)

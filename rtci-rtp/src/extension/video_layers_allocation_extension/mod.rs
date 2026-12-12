@@ -1,10 +1,8 @@
 #[cfg(test)]
 mod video_layers_allocation_extension_test;
 
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use crate::error::{Error, Result};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut};
 
@@ -189,11 +187,13 @@ fn read_leb128<B: Buf>(buf: &mut B) -> Option<u64> {
     None
 }
 
-fn invalid<T>(what: &str) -> Result<T> {
-    Err(Error::Other(format!("video layers allocation: {what}")))
+fn invalid<T>(what: &'static str) -> Result<T> {
+    Err(Error::InvalidVideoLayersAllocation(what))
 }
 
 impl Unmarshal for VideoLayersAllocation {
+    type Error = crate::Error;
+
     /// # Errors
     ///
     /// An empty element, one that ends early, a bitrate above [`VLA_MAX_BITRATE_KBPS`] or a
@@ -327,6 +327,8 @@ impl MarshalSize for VideoLayersAllocation {
 }
 
 impl Marshal for VideoLayersAllocation {
+    type Error = crate::Error;
+
     /// # Errors
     ///
     /// An allocation that [`is_valid`](VideoLayersAllocation::is_valid) refuses, or a buffer too

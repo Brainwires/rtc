@@ -12,7 +12,7 @@
 //!
 //! - by default, at once, each announced with `OnIceCandidatePairRemove` (an event no listener
 //!   cancels is accepted);
-//! - with `SettingEngineBuilder::with_candidate_pair_proposals(true)`, one at a time as a
+//! - with `IceSettings::with_candidate_pair_proposals(true)`, one at a time as a
 //!   cancelable `OnIceCandidatePairRemoveProposal`, answered by
 //!   [`RTCPeerConnection::resolve_candidate_pair_removal`]: accepted, the pair leaves the list
 //!   and, once none of its pairs is left, the resource is freed; cancelled, the pair and the
@@ -68,7 +68,7 @@ impl RTCPeerConnection {
         if pairs.is_empty() {
             return true;
         }
-        if !self.setting_engine.candidates.candidate_pair_proposals {
+        if !self.setting_engine.ice.candidate_pair_proposals {
             self.with_transport(transport, |pc| {
                 for (local, remote) in &pairs {
                     let _ = pc
@@ -134,7 +134,7 @@ impl RTCPeerConnection {
     }
 
     /// webrtc-extensions 7: answers the `OnIceCandidatePairRemoveProposal` (with
-    /// `SettingEngineBuilder::with_candidate_pair_proposals(true)`): `accept` removes the pair
+    /// `IceSettings::with_candidate_pair_proposals(true)`): `accept` removes the pair
     /// from the agent's list (no further `OnIceCandidatePairRemove`), and the resource it was
     /// on is freed once none of its pairs is left; `false` is a cancelled event: the pair
     /// stays and its checks go on, and the resource is kept until the next ICE restart.

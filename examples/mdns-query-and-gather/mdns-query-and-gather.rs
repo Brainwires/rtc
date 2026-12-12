@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use std::{fs, io::Write, str::FromStr};
 use tokio::{net::UdpSocket, sync::broadcast};
 
+use rtci::Error;
 use rtci::ice::mdns::MulticastDnsMode;
 use rtci::mdns::{MDNS_PORT, MulticastSocket};
 use rtci::peer_connection::RTCPeerConnectionBuilder;
@@ -22,7 +23,6 @@ use rtci::peer_connection::state::RTCIceConnectionState;
 use rtci::peer_connection::state::RTCPeerConnectionState;
 use rtci::peer_connection::transport::RTCDtlsRole;
 use rtci::peer_connection::transport::{CandidateConfig, CandidateHostConfig, RTCIceCandidate};
-use rtci::shared::error::Error;
 use rtci::{peer_connection::sdp::RTCSessionDescription, peer_connection::transport::RTCIceServer};
 
 const DEFAULT_TIMEOUT_DURATION: Duration = Duration::from_secs(86400); // 1 day duration
@@ -146,22 +146,24 @@ async fn run(
     // (Chromium writes no a=end-of-candidates): without it a lost path would stay "disconnected"
     // (W3C webrtc-pc 5.6.4). The PAC timer stands in for it (RFC 8863 section 5).
     let mut builder = SettingEngineBuilder::new()
-        .with_ice_failed_without_end_of_candidates(true)
-        .with_answering_dtls_role(if is_client {
-            RTCDtlsRole::Client
-        } else {
-            RTCDtlsRole::Server
+        .ice(|s| s.with_failed_without_end_of_candidates(true))
+        .dtls(|s| {
+            s.with_answering_role(if is_client {
+                RTCDtlsRole::Client
+            } else {
+                RTCDtlsRole::Server
+            })
         })
-        .with_multicast_dns_timeout(Some(Duration::from_secs(10)));
+        .mdns(|s| s.with_timeout(Some(Duration::from_secs(10))));
 
     builder = if query_only {
-        builder.with_multicast_dns_mode(MulticastDnsMode::QueryOnly)
+        builder.mdns(|s| s.with_mode(MulticastDnsMode::QueryOnly))
     } else {
-        builder
-            .with_multicast_dns_mode(MulticastDnsMode::QueryAndGather)
-            .with_multicast_dns_local_name("webrtc-rs-hides-local-ip-by-mdns.local".to_string())
-            // In below Add local host candidate, this pc_local_addr will be hided with "webrtc-rs-hides-local-ip-by-mdns.local"
-            .with_multicast_dns_local_ip(Some(pc_local_addr.ip()))
+        builder.mdns(|s| {
+            s.with_mode(MulticastDnsMode::QueryAndGather)
+                .with_local_name("webrtc-rs-hides-local-ip-by-mdns.local".to_string())
+                .with_local_ip(Some(pc_local_addr.ip()))
+        })
     };
 
     let setting_engine = builder.build();

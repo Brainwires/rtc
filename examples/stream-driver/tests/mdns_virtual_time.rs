@@ -30,8 +30,8 @@ const STEP: Duration = Duration::from_millis(10);
 /// the signalling state returned to stable, and a TCP pair hid it).
 fn publishing() -> SettingEngineBuilder {
     SettingEngineBuilder::new()
-        .with_multicast_dns_mode(MulticastDnsMode::QueryAndGather)
-        .with_tcp_candidate_gathering(false)
+        .mdns(|s| s.with_mode(MulticastDnsMode::QueryAndGather))
+        .ice(|s| s.with_tcp_candidate_gathering(false))
 }
 
 /// Both connections offer only `.local` names; each driver's mDNS socket carries the other's

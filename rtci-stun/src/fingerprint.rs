@@ -3,8 +3,8 @@ mod fingerprint_test;
 
 use crate::attributes::ATTR_FINGERPRINT;
 use crate::checks::*;
+use crate::error::*;
 use crate::message::*;
-use shared::error::*;
 
 use crc::{CRC_32_ISO_HDLC, Crc, Table};
 

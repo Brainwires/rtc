@@ -73,8 +73,8 @@ use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::error::Result;
 use crypto::{RTCCryptoProvider, SecretVec};
-use shared::error::Result;
 
 use crate::attributes::*;
 use crate::error_code::{CODE_BAD_REQUEST, CODE_UNAUTHORIZED, ErrorCode};
@@ -348,28 +348,6 @@ fn parse_binding_request(datagram: &[u8]) -> Option<Message> {
     (request.typ == BINDING_REQUEST).then_some(request)
 }
 
-/// Why a stream of STUN messages cannot be read on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum StreamError {
-    /// The next bytes are not a STUN header (first two bits, magic cookie, or a length that is
-    /// not a multiple of four). STUN over TCP has no resynchronisation: close the connection.
-    NotStun,
-    /// The message is longer than the reader accepts.
-    TooLong,
-}
-
-impl std::fmt::Display for StreamError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::NotStun => write!(f, "the stream does not carry STUN messages"),
-            Self::TooLong => write!(f, "the STUN message is longer than accepted"),
-        }
-    }
-}
-
-impl std::error::Error for StreamError {}
-
 /// The length of the STUN message at the start of `buffer`, for STUN over TCP or TLS on a
 /// STUN-only port, where messages follow each other with no other framing (RFC 8489 section
 /// 6.2.2): `Ok(None)` while fewer than 20 bytes have arrived, `Ok(Some(n))` once the header is
@@ -377,13 +355,10 @@ impl std::error::Error for StreamError {}
 ///
 /// # Errors
 ///
-/// [`StreamError::NotStun`] when the header is not a STUN header, [`StreamError::TooLong`]
+/// [`crate::Error::NotStun`] when the header is not a STUN header, [`crate::Error::TooLong`]
 /// when the message is longer than `max_len` (such as [`DEFAULT_MAX_STREAM_MESSAGE`]). Either
 /// way the stream cannot be read on.
-pub fn stream_message_len(
-    buffer: &[u8],
-    max_len: usize,
-) -> std::result::Result<Option<usize>, StreamError> {
+pub fn stream_message_len(buffer: &[u8], max_len: usize) -> crate::Result<Option<usize>> {
     if buffer.len() < MESSAGE_HEADER_SIZE {
         return Ok(None);
     }
@@ -392,11 +367,11 @@ pub fn stream_message_len(
         || u32::from_be_bytes([buffer[4], buffer[5], buffer[6], buffer[7]]) != MAGIC_COOKIE
         || length % 4 != 0
     {
-        return Err(StreamError::NotStun);
+        return Err(crate::Error::NotStun);
     }
     let total = MESSAGE_HEADER_SIZE + length;
     if total > max_len {
-        return Err(StreamError::TooLong);
+        return Err(crate::Error::TooLong);
     }
     Ok(Some(total))
 }

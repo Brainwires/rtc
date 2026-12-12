@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 /// name and introduces "an identically defined 'must-bundle' policy". Both select the same
 /// policy here. RFC 9429 also has implementations "ignore attempts by the application to
 /// select" `max-bundle` (a SHOULD):
-/// `SettingEngineBuilder::with_max_bundle_as_must_bundle(false)` does that, and
+/// `SdpSettings::with_max_bundle_as_must_bundle(false)` does that, and
 /// [`RTCBundlePolicy::MaxBundle`] then behaves as the default (`balanced`).
 ///
 /// # Examples
@@ -83,7 +83,7 @@ pub enum RTCBundlePolicy {
     ///
     /// **In this engine:** the W3C webrtc-pc name of [`RTCBundlePolicy::MustBundle`]. RFC
     /// 9429 section 4.1.1 deprecates the name;
-    /// `SettingEngineBuilder::with_max_bundle_as_must_bundle(false)` has it ignored (the
+    /// `SdpSettings::with_max_bundle_as_must_bundle(false)` has it ignored (the
     /// default policy then applies).
     #[serde(rename = "max-bundle")]
     MaxBundle = 3,

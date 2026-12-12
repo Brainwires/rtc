@@ -37,6 +37,7 @@ pub struct JitterBufferStats {
 /// time-based (a depth in milliseconds). So the buffer owns the state and the playout policy above
 /// it decides when to call [`JitterBuffer::begin_emitting`].
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum State {
     /// Filling; playout has not started, so nothing is handed out yet.
     #[default]
@@ -47,6 +48,7 @@ pub enum State {
 
 /// Why a packet was not stored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Rejected {
     /// The same sequence number is already buffered.
     Duplicate,

@@ -1,5 +1,5 @@
 use super::*;
-use shared::error::{Error, Result};
+use crate::error::{Error, Result};
 
 const CHANNEL_TYPE_RELIABLE: u8 = 0x00;
 const CHANNEL_TYPE_RELIABLE_UNORDERED: u8 = 0x80;
@@ -57,6 +57,8 @@ impl MarshalSize for ChannelType {
 }
 
 impl Marshal for ChannelType {
+    type Error = crate::Error;
+
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         let required_len = self.marshal_size();
         if buf.remaining_mut() < required_len {
@@ -82,6 +84,8 @@ impl Marshal for ChannelType {
 }
 
 impl Unmarshal for ChannelType {
+    type Error = crate::Error;
+
     fn unmarshal<B>(buf: &mut B) -> Result<Self>
     where
         Self: Sized,
@@ -163,6 +167,8 @@ impl MarshalSize for DataChannelOpen {
 }
 
 impl Marshal for DataChannelOpen {
+    type Error = crate::Error;
+
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         let required_len = self.marshal_size();
         if buf.remaining_mut() < required_len {
@@ -191,6 +197,8 @@ impl Marshal for DataChannelOpen {
 }
 
 impl Unmarshal for DataChannelOpen {
+    type Error = crate::Error;
+
     fn unmarshal<B>(buf: &mut B) -> Result<Self>
     where
         B: Buf,

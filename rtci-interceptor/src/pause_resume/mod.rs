@@ -30,6 +30,7 @@
 #[cfg(test)]
 mod pause_resume_test;
 
+use crate::error::Error;
 use crate::rtcp_session::{RepeatInRegularReports, RtcpSessionControl, RtcpSessionEvent};
 use crate::stream_info::StreamInfo;
 use crate::{Attribute, AttributedPacket, Interceptor, Packet, TaggedPacket};
@@ -40,7 +41,6 @@ use rtcp::sender_report::SenderReport;
 use rtcp::transport_feedbacks::pause_resume::{PauseResume, PauseResumeEntry, PauseResumeType};
 use sansio::Protocol;
 use shared::TransportContext;
-use shared::error::Error;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -121,7 +121,7 @@ fn supports(config: u8, sending: bool, typ: PauseResumeType) -> bool {
         Resume => row[1],
         Paused => row[2],
         Refused => row[3],
-        Reserved(_) => false,
+        Reserved(_) | _ => false,
     }
 }
 
@@ -233,6 +233,7 @@ fn negotiated_pause(info: &StreamInfo) -> Option<PauseCapability> {
 
 /// Where a local RTP stream is in the state machine of RFC 7728 section 6 (Figure 4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PauseState {
     /// Sending (section 6.1).
     Playing,
@@ -246,6 +247,7 @@ pub enum PauseState {
 
 /// What a receiver knows of a remote RTP stream it can pause.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RemotePauseState {
     /// The stream is played as far as the receiver knows.
     Playing,

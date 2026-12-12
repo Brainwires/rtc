@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use shared::error::Result;
+use crate::error::Result;
 
 use super::TypedAttribute;
 use crate::grammar::{self, invalid, syntax};
@@ -49,6 +49,8 @@ impl RtpMap {
         self.encoding_name.eq_ignore_ascii_case(name)
     }
 }
+
+impl crate::attribute::sealed::Sealed for RtpMap {}
 
 impl TypedAttribute for RtpMap {
     const NAME: &'static str = "rtpmap";
@@ -143,6 +145,8 @@ impl Fmtp {
     }
 }
 
+impl crate::attribute::sealed::Sealed for Fmtp {}
+
 impl TypedAttribute for Fmtp {
     const NAME: &'static str = "fmtp";
 
@@ -186,6 +190,8 @@ macro_rules! real_attribute {
                 self.0.parse().unwrap_or(f64::NAN)
             }
         }
+
+        impl crate::attribute::sealed::Sealed for $name {}
 
         impl TypedAttribute for $name {
             const NAME: &'static str = $key;
@@ -236,6 +242,8 @@ pub struct Content {
     pub tags: Vec<String>,
 }
 
+impl crate::attribute::sealed::Sealed for Content {}
+
 impl TypedAttribute for Content {
     const NAME: &'static str = "content";
 
@@ -256,6 +264,7 @@ impl fmt::Display for Content {
 
 /// A range of an `a=imageattr` set: `xyrange` for `x=` and `y=`, `srange` for `sar=`.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum ImageAttrRange<T> {
     /// One value.
     Value(T),
@@ -289,6 +298,7 @@ pub struct ImageAttrSet {
 
 /// The attribute list of one direction of an `a=imageattr` line.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum ImageAttrList {
     /// `*`: no restriction is stated.
     Any,
@@ -475,6 +485,8 @@ fn image_set(value: &str, set: &str) -> Result<ImageAttrSet> {
     }
     Ok(out)
 }
+
+impl crate::attribute::sealed::Sealed for ImageAttr {}
 
 impl TypedAttribute for ImageAttr {
     const NAME: &'static str = "imageattr";

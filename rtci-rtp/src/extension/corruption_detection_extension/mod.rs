@@ -1,10 +1,8 @@
 #[cfg(test)]
 mod corruption_detection_extension_test;
 
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use crate::error::{Error, Result};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut};
 
@@ -81,6 +79,8 @@ impl CorruptionDetectionExtension {
 }
 
 impl Unmarshal for CorruptionDetectionExtension {
+    type Error = crate::Error;
+
     /// # Errors
     ///
     /// Fails for an element of 2 bytes or of more than 16 (a fixed part and at most 13
@@ -127,6 +127,8 @@ impl MarshalSize for CorruptionDetectionExtension {
 }
 
 impl Marshal for CorruptionDetectionExtension {
+    type Error = crate::Error;
+
     /// # Errors
     ///
     /// Fails for more than [`CORRUPTION_DETECTION_MAX_SAMPLES`] samples, a synchronization

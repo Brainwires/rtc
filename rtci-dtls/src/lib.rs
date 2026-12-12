@@ -114,6 +114,8 @@ pub mod curve;
 pub(crate) mod dtls13;
 /// The Sans-I/O entry point: feed it datagrams, poll it for output and events.
 pub mod endpoint;
+/// Typed errors for DTLS protocol operations.
+pub mod error;
 /// ClientHello and ServerHello extensions, including `use_srtp` and SNI.
 pub mod extension;
 /// The flight state machine, which drives the handshake and its retransmissions.
@@ -153,13 +155,15 @@ pub mod signature_hash_algorithm;
 /// The negotiated connection state: keys, sequence numbers and peer identity.
 pub mod state;
 
+pub use error::{Error, Result};
+
 use cipher_suite::*;
 use extension::extension_use_srtp::SrtpProtectionProfile;
 
 pub(crate) fn find_matching_srtp_profile(
     a: &[SrtpProtectionProfile],
     b: &[SrtpProtectionProfile],
-) -> Result<SrtpProtectionProfile, ()> {
+) -> std::result::Result<SrtpProtectionProfile, ()> {
     for a_profile in a {
         for b_profile in b {
             if a_profile == b_profile {
@@ -178,7 +182,7 @@ pub(crate) fn select_srtp_profile(
     client: &[SrtpProtectionProfile],
     server: &[SrtpProtectionProfile],
     server_preference: bool,
-) -> Result<SrtpProtectionProfile, ()> {
+) -> std::result::Result<SrtpProtectionProfile, ()> {
     if server_preference {
         find_matching_srtp_profile(server, client)
     } else {
@@ -189,7 +193,7 @@ pub(crate) fn select_srtp_profile(
 pub(crate) fn find_matching_cipher_suite(
     a: &[CipherSuiteId],
     b: &[CipherSuiteId],
-) -> Result<CipherSuiteId, ()> {
+) -> std::result::Result<CipherSuiteId, ()> {
     for a_suite in a {
         for b_suite in b {
             if a_suite == b_suite {

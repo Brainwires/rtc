@@ -358,12 +358,12 @@ fn renewal(renewer: usize, answering_role: RTCDtlsRole) -> Result<()> {
     let setting = |i: usize| {
         let s = SettingEngineBuilder::new();
         let s = if i == renewer {
-            s.with_srtp_key_lifetime(lifetime())
+            s.srtp(|s| s.with_key_lifetime(lifetime()))
         } else {
             s
         };
         if i == 1 {
-            s.with_answering_dtls_role(answering_role)
+            s.dtls(|s| s.with_answering_role(answering_role))
         } else {
             s
         }
@@ -464,9 +464,10 @@ fn the_receiver_renews_the_association_before_its_inbound_key_runs_out() -> Resu
 #[test]
 fn without_automatic_rekeying_the_transport_fails_at_the_limit() -> Result<()> {
     let outcome = run([
-        SettingEngineBuilder::new()
-            .with_srtp_key_lifetime(lifetime())
-            .with_srtp_automatic_rekeying(false),
+        SettingEngineBuilder::new().srtp(|s| {
+            s.with_key_lifetime(lifetime())
+                .with_automatic_rekeying(false)
+        }),
         SettingEngineBuilder::new(),
     ])?;
     let events = &outcome.peers[0].events;

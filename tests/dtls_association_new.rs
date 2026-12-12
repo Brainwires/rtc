@@ -27,7 +27,7 @@ mod dtls_sdp_common;
 
 use anyhow::Result;
 use dtls_sdp_common::{Peer, World, attribute_values, keep, replace_lines};
-use rtci::peer_connection::certificate::{CertificateParams, RTCCertificate};
+use rtci::peer_connection::certificate::{RTCCertificate, RTCCertificateParams};
 use rtci::peer_connection::configuration::RTCConfigurationBuilder;
 use rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder;
 use rtci::peer_connection::transport::{RTCDtlsRole, RTCDtlsTransportState, RTCIceRole};
@@ -40,7 +40,7 @@ fn certificate() -> Result<RTCCertificate> {
     Ok(RTCCertificate::generate(
         provider.crypto(),
         rtci::crypto::SignatureScheme::EcdsaP256Sha256,
-        CertificateParams::new(vec!["dtls-association".to_owned()])?,
+        RTCCertificateParams::new(vec!["dtls-association".to_owned()]),
     )?)
 }
 
@@ -55,7 +55,7 @@ fn peer_b(certificate: &RTCCertificate) -> Result<Peer> {
             .with_certificates(vec![certificate.clone()])
             .build(),
         SettingEngineBuilder::new()
-            .with_ice_credentials(B_UFRAG.to_owned(), B_PWD.to_owned())
+            .ice(|s| s.with_credentials(B_UFRAG.to_owned(), B_PWD.to_owned()))
             .build(),
     )
 }
@@ -72,9 +72,9 @@ fn connected(
     legacy: bool,
 ) -> Result<(World, RTCCertificate, String)> {
     let mut setting_engine =
-        SettingEngineBuilder::new().with_dtls_new_association_without_ice_restart(true);
+        SettingEngineBuilder::new().dtls(|s| s.with_new_association_without_ice_restart(true));
     if let Some(role) = a_answering_role {
-        setting_engine = setting_engine.with_answering_dtls_role(role);
+        setting_engine = setting_engine.dtls(|s| s.with_answering_role(role));
     }
     let b_certificate = certificate()?;
     let mut world = World::new(
@@ -310,8 +310,8 @@ fn a_successor_is_connected_whichever_agent_wins_the_ice_role_conflict() -> Resu
             Peer::new(
                 A,
                 SettingEngineBuilder::new()
-                    .with_ice_tie_breaker(a_tie_breaker)
-                    .with_dtls_new_association_without_ice_restart(true)
+                    .ice(|s| s.with_tie_breaker(a_tie_breaker))
+                    .dtls(|s| s.with_new_association_without_ice_restart(true))
                     .build(),
             )?,
             peer_b(&b_certificate)?,
@@ -327,8 +327,10 @@ fn a_successor_is_connected_whichever_agent_wins_the_ice_role_conflict() -> Resu
                 .with_certificates(vec![new_certificate.clone()])
                 .build(),
             SettingEngineBuilder::new()
-                .with_ice_credentials(B_UFRAG.to_owned(), B_PWD.to_owned())
-                .with_ice_tie_breaker(successor_tie_breaker)
+                .ice(|s| {
+                    s.with_credentials(B_UFRAG.to_owned(), B_PWD.to_owned())
+                        .with_tie_breaker(successor_tie_breaker)
+                })
                 .build(),
         )?;
         successor_offers(&mut world, successor, keep)?;

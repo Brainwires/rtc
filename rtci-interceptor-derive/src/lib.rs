@@ -10,8 +10,7 @@
 //! The design follows Rust's derive pattern (similar to `#[derive(Default)]` with `#[default]`):
 //!
 //! ```ignore
-//! use rtci_interceptor::{Interceptor, StreamInfo, TaggedPacket, interceptor};
-//! use shared::error::Error; // the `rtci-shared` crate (`rtci::shared::error::Error`)
+//! use rtci_interceptor::{Error, Interceptor, StreamInfo, TaggedPacket, interceptor};
 //! use std::collections::VecDeque;
 //! // and the `sansio` crate as a dependency (or `use rtci::sansio;`)
 //!
@@ -54,14 +53,12 @@
 //! `sansio` crate unqualified, so all five must be in scope where the macros are used:
 //!
 //! ```ignore
-//! use rtci_interceptor::{Interceptor, StreamInfo, TaggedPacket, interceptor};
-//! use shared::error::Error; // `rtci-shared`, a dependency of its own
+//! use rtci_interceptor::{Error, Interceptor, StreamInfo, TaggedPacket, interceptor};
 //! // `sansio` a dependency of its own
 //!
 //! // Or through the rtci crate:
-//! use rtci::interceptor::{Interceptor, StreamInfo, TaggedPacket, interceptor};
+//! use rtci::interceptor::{Error, Interceptor, StreamInfo, TaggedPacket, interceptor};
 //! use rtci::sansio;
-//! use rtci::shared::error::Error;
 //! ```
 //!
 //! (These examples are not compiled here: a procedural macro crate cannot use the crate

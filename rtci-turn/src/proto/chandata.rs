@@ -2,7 +2,7 @@
 mod chandata_test;
 
 use super::channum::*;
-use shared::error::{Error, Result};
+use crate::error::{Error, Result};
 
 const PADDING: usize = 4;
 

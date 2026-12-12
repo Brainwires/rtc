@@ -11,8 +11,8 @@
 //! - Bytes 9..=10: `network_timestamp_delta_ms` (`u16`)
 //! - Bytes 11..=12: `network2_timestamp_delta_ms` (`u16`)
 
+use crate::error::{Error, Result};
 use bytes::BufMut;
-use shared::error::{Error, Result};
 use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 /// Encoded size of [`VideoTimingExtension`] in bytes.
@@ -47,6 +47,8 @@ impl MarshalSize for VideoTimingExtension {
 }
 
 impl Marshal for VideoTimingExtension {
+    type Error = crate::Error;
+
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         if buf.remaining_mut() < VIDEO_TIMING_EXTENSION_SIZE {
             return Err(Error::ErrBufferTooSmall);
@@ -63,6 +65,8 @@ impl Marshal for VideoTimingExtension {
 }
 
 impl Unmarshal for VideoTimingExtension {
+    type Error = crate::Error;
+
     fn unmarshal<B: bytes::Buf>(buf: &mut B) -> Result<Self> {
         if buf.remaining() < VIDEO_TIMING_EXTENSION_SIZE {
             return Err(Error::ErrBufferTooSmall);

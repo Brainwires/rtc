@@ -4,7 +4,7 @@
 use super::certificate_checks::{OidFilter, parse_oid_filters};
 use super::codec::*;
 use super::{DTLS1_2_WIRE_VERSION, DTLS1_3_WIRE_VERSION};
-use shared::error::{Error, Result};
+use crate::error::{Error, Result};
 
 pub(crate) const CLIENT_HELLO: u8 = 1;
 pub(crate) const SERVER_HELLO: u8 = 2;
@@ -514,9 +514,9 @@ pub(crate) fn parse_key_update(body: &[u8]) -> std::result::Result<bool, Refusal
     match body {
         [0] => Ok(false),
         [1] => Ok(true),
-        [_] => Err(refuse(
+        [other] => Err(refuse(
             alert::ILLEGAL_PARAMETER,
-            Error::Other("KeyUpdate.request_update is neither 0 nor 1".to_owned()),
+            Error::InvalidKeyUpdateRequest(*other),
         )),
         _ => Err(decode_error(Error::ErrLengthMismatch)),
     }
@@ -557,7 +557,7 @@ pub(crate) fn parse_new_connection_id(
     if usage != CID_IMMEDIATE && usage != CID_SPARE {
         return Err(refuse(
             alert::ILLEGAL_PARAMETER,
-            Error::Other("NewConnectionId.usage is neither value".to_owned()),
+            Error::InvalidConnectionIdUsage(usage),
         ));
     }
     Ok((connection_ids, usage))

@@ -11,7 +11,7 @@
 //! and that "Answerers SHOULD reject any FEC-only "m=" lines, unless they specifically know
 //! how to handle such a thing". So nothing here happens by itself: an application offers a FEC
 //! session with [`RTCPeerConnection::add_fec_session`], and one is accepted only with
-//! `SettingEngineBuilder::with_separate_fec_sessions(true)`.
+//! `SdpSettings::with_separate_fec_sessions(true)`.
 //!
 //! # How it is carried
 //!

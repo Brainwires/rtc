@@ -6,6 +6,7 @@
 
 use anyhow::Result;
 use bytes::Bytes;
+use rtci::Error;
 use rtci::media_stream::MediaStreamTrack;
 use rtci::peer_connection::configuration::RTCConfigurationBuilder;
 use rtci::peer_connection::configuration::media_engine::{MIME_TYPE_OPUS, MediaEngine};
@@ -22,7 +23,6 @@ use rtci::rtp_transceiver::rtp_sender::{
     RTCRtpCodec, RTCRtpCodingParameters, RTCRtpEncodingParameters, RtpCodecKind,
 };
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use rtci::srtp::keying::KeyLifetime;
 use std::net::SocketAddr;
@@ -57,7 +57,7 @@ impl Peer {
     fn new(addr: SocketAddr, role: RTCDtlsRole, now: Instant) -> Result<Self> {
         Self::with(
             addr,
-            SettingEngineBuilder::new().with_answering_dtls_role(role),
+            SettingEngineBuilder::new().dtls(|s| s.with_answering_role(role)),
             now,
         )
     }
@@ -126,25 +126,28 @@ fn a_replay_window_below_64_is_refused() -> Result<()> {
     };
     for window in [1, 32, 63] {
         assert!(matches!(
-            build(SettingEngineBuilder::new().with_srtp_replay_protection_window(window)),
+            build(SettingEngineBuilder::new().srtp(|s| s.with_replay_protection_window(window))),
             Some(Error::ErrSrtpReplayWindowTooSmall("SRTP", _))
         ));
         assert!(matches!(
-            build(SettingEngineBuilder::new().with_srtcp_replay_protection_window(window)),
+            build(
+                SettingEngineBuilder::new().srtp(|s| s.with_srtcp_replay_protection_window(window))
+            ),
             Some(Error::ErrSrtpReplayWindowTooSmall("SRTCP", _))
         ));
     }
     for window in [0, 64, 1024] {
         assert!(
-            build(SettingEngineBuilder::new().with_srtp_replay_protection_window(window)).is_none()
+            build(SettingEngineBuilder::new().srtp(|s| s.with_replay_protection_window(window)))
+                .is_none()
         );
     }
     assert!(
         build(
-            SettingEngineBuilder::new().with_srtp_key_lifetime(Some(KeyLifetime {
+            SettingEngineBuilder::new().srtp(|s| s.with_key_lifetime(Some(KeyLifetime {
                 srtp_packets: 0,
                 srtcp_packets: 1,
-            }))
+            })))
         )
         .is_some(),
         "a lifetime of zero packets"
@@ -166,8 +169,8 @@ fn an_exhausted_srtp_key_fails_the_transport_with_its_reason() -> Result<()> {
     let mut caller = Peer::with(
         "127.0.0.1:55010".parse()?,
         SettingEngineBuilder::new()
-            .with_answering_dtls_role(RTCDtlsRole::Client)
-            .with_srtp_key_lifetime(Some(lifetime)),
+            .dtls(|s| s.with_answering_role(RTCDtlsRole::Client))
+            .srtp(|s| s.with_key_lifetime(Some(lifetime))),
         now,
     )?;
     let mut callee = Peer::new("127.0.0.1:55011".parse()?, RTCDtlsRole::Server, now)?;
@@ -361,8 +364,8 @@ fn a_new_dtls_association_re_keys_srtp_and_starts_the_key_lifetime_over() -> Res
     let mut caller = Peer::with(
         "127.0.0.1:55020".parse()?,
         SettingEngineBuilder::new()
-            .with_answering_dtls_role(RTCDtlsRole::Client)
-            .with_srtp_key_lifetime(Some(lifetime)),
+            .dtls(|s| s.with_answering_role(RTCDtlsRole::Client))
+            .srtp(|s| s.with_key_lifetime(Some(lifetime))),
         start,
     )?;
     let mut callee = Peer::new("127.0.0.1:55021".parse()?, RTCDtlsRole::Server, start)?;

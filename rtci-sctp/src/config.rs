@@ -222,7 +222,7 @@ impl TransportConfig {
 
     /// The size of the association's send buffer: the bytes of user data written and not yet
     /// acknowledged (queued, or sent and outstanding), over every stream. A write that would
-    /// take the buffer past it fails with [`Error::ErrBufferFull`](shared::error::Error::ErrBufferFull) and
+    /// take the buffer past it fails with [`Error::ErrBufferFull`](crate::error::Error::ErrBufferFull) and
     /// queues nothing, unless the priority policy makes room for it (below). `None`, the
     /// default, sets no limit.
     ///
@@ -374,7 +374,7 @@ impl TransportConfig {
     /// DTLS "MUST implement and use" a discovery method that works without ICMP). `None`, the
     /// crate's default, keeps the packet size where the transport sets it: the transport
     /// knows the largest packet worth probing for, so it turns discovery on. The `rtci` peer
-    /// connection does, by default (`SettingEngineBuilder::with_sctp_path_mtu_discovery`).
+    /// connection does, by default (`SctpSettings::with_path_mtu_discovery`).
     pub fn with_path_mtu_discovery(mut self, value: Option<PathMtuDiscoveryConfig>) -> Self {
         self.path_mtu_discovery = value;
         self

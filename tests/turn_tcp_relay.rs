@@ -110,7 +110,11 @@ impl Harness {
                     }])
                     .build(),
             )
-            .with_setting_engine(settings.with_tcp_candidate_gathering(false).build())
+            .with_setting_engine(
+                settings
+                    .ice(|s| s.with_tcp_candidate_gathering(false))
+                    .build(),
+            )
             .build(now)?;
         pc.create_data_channel("tcp-relay", None)?;
         let offer = pc.create_offer(None)?;
@@ -551,7 +555,7 @@ fn connection_attempt(connection_id: u32, peer: SocketAddr) -> Result<Vec<u8>> {
     Ok(indication.raw)
 }
 
-/// The embedder's address policy (`SettingEngineBuilder::with_ice_address_policy`) and the
+/// The embedder's address policy (`IceSettings::with_address_policy`) and the
 /// permissions of a TCP allocation (RFC 6062 section 5.3: a peer reaches the relayed address
 /// only with one): the engine asks no permission for a remote TCP candidate on an address the
 /// policy refuses as a remote candidate, whether it reads the candidate where it was trickled
@@ -560,11 +564,11 @@ fn connection_attempt(connection_id: u32, peer: SocketAddr) -> Result<Vec<u8>> {
 fn a_remote_tcp_candidate_the_address_policy_refuses_gets_no_permission() -> Result<()> {
     let refused: std::net::IpAddr = "198.51.100.66".parse()?;
     let allowed: std::net::IpAddr = "198.51.100.7".parse()?;
-    let mut h = Harness::with(SettingEngineBuilder::new().with_ice_address_policy(
-        IceAddressPolicy::new(move |addr, _, purpose| {
+    let mut h = Harness::with(SettingEngineBuilder::new().ice(|s| {
+        s.with_address_policy(IceAddressPolicy::new(move |addr, _, purpose| {
             !(purpose == AddressPurpose::RemoteCandidate && addr.ip() == refused)
-        }),
-    ))?;
+        }))
+    }))?;
     h.pc.add_remote_candidate(remote_active_tcp_candidate("198.51.100.66"))?;
     h.pc.add_remote_candidate(remote_active_tcp_candidate("198.51.100.7"))?;
     h.pump()?;
@@ -594,11 +598,11 @@ fn a_remote_tcp_candidate_the_address_policy_refuses_gets_no_permission() -> Res
 #[test]
 fn a_connection_attempt_from_a_peer_the_address_policy_refuses_is_not_bound() -> Result<()> {
     let refused: std::net::IpAddr = "198.51.100.66".parse()?;
-    let mut h = Harness::with(SettingEngineBuilder::new().with_ice_address_policy(
-        IceAddressPolicy::new(move |addr, _, purpose| {
+    let mut h = Harness::with(SettingEngineBuilder::new().ice(|s| {
+        s.with_address_policy(IceAddressPolicy::new(move |addr, _, purpose| {
             !(purpose == AddressPurpose::InboundDatagramSource && addr.ip() == refused)
-        }),
-    ))?;
+        }))
+    }))?;
     // Both peers have a permission (the policy refuses neither as a remote candidate), so
     // the server announces the connections of both.
     h.pc.add_remote_candidate(remote_active_tcp_candidate("198.51.100.66"))?;
@@ -656,7 +660,7 @@ fn the_engine_tcp_turn_client_sends_the_software_with_ice_software_names() -> Re
     ] {
         let mut settings = SettingEngineBuilder::new();
         if let Some(software) = setting.clone() {
-            settings = settings.with_ice_software(software);
+            settings = settings.ice(|s| s.with_software(software));
         }
         let mut h = Harness::with(settings)?;
         let peer = a("198.51.100.7:45000");

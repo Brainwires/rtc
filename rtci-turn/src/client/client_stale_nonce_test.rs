@@ -104,7 +104,7 @@ fn test_create_permission_stale_nonce_is_retried_once() -> Result<()> {
                 id, tid,
                 "the failure names the id create_permission() returned"
             );
-            assert_eq!(err, RequestError::Failed(Error::ErrTryAgain));
+            assert!(matches!(err, RequestError::Failed(Error::ErrTryAgain)));
         }
         other => panic!("expected CreatePermissionError, got {other:?}"),
     }

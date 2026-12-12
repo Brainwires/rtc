@@ -1,8 +1,8 @@
 use std::fmt;
 
+use crate::error::{Error, Result};
 use crate::peer_connection::configuration::UNSPECIFIED_STR;
 use crate::peer_connection::sdp::sdp_type::RTCSdpType;
-use shared::error::{Error, Result};
 
 #[derive(Default, Debug, Copy, Clone, PartialEq)]
 pub(crate) enum StateChangeOp {

@@ -36,7 +36,6 @@ use rtci::rtp_transceiver::rtp_sender::{
     RTCRtpCodec, RTCRtpCodecParameters, RTCRtpCodingParameters, RTCRtpEncodingParameters,
     RtpCodecKind,
 };
-use rtci::shared::error::Error;
 
 use webrtc::api::APIBuilder;
 // webrtc links its own `rtcp`, so the type it is handed is not the one this crate parses with.
@@ -123,7 +122,7 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for DeliverAllRtcp {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
     fn handle_read(&mut self, mut msg: TaggedPacket) -> Result<(), Self::Error> {
@@ -174,7 +173,7 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for RtcpForwarderInterceptor {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
     fn handle_read(&mut self, mut msg: TaggedPacket) -> Result<(), Self::Error> {
@@ -252,7 +251,7 @@ fn create_rtc_peer_config_with_rtcp_forwarder(
 ) -> Result<RTCPeerConnection> {
     let mut builder = SettingEngineBuilder::new();
     if is_answerer {
-        builder = builder.with_answering_dtls_role(RTCDtlsRole::Client);
+        builder = builder.dtls(|s| s.with_answering_role(RTCDtlsRole::Client));
     }
     let setting_engine = builder.build();
 
@@ -604,10 +603,9 @@ async fn test_rtcp_processing_rtc_offerer_webrtc_answerer() -> Result<()> {
     // Add recv-only transceiver to receive video
     rtc_pc.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            direction: rtci::rtp_transceiver::RTCRtpTransceiverDirection::Recvonly,
-            ..Default::default()
-        }),
+        Some(RTCRtpTransceiverInit::with_direction(
+            rtci::rtp_transceiver::RTCRtpTransceiverDirection::Recvonly,
+        )),
     )?;
 
     // Create offer

@@ -836,7 +836,7 @@ fn test_a_request_on_an_unspecified_local_address_is_discarded_and_the_log_says_
             transport,
             message: BytesMut::from(&request.raw[..]),
         });
-        assert_eq!(result.unwrap_err(), Error::ErrUnhandledStunpacket);
+        assert!(matches!(result.unwrap_err(), Error::ErrUnhandledStunpacket));
         assert!(a.candidate_pairs.is_empty(), "{wildcard}: no pair");
         assert!(a.remote_candidates.is_empty(), "{wildcard}: no prflx");
         assert!(a.poll_write().is_none(), "{wildcard}: no response");

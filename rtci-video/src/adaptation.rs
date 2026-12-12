@@ -9,6 +9,7 @@ use crate::picture::I420Buffer;
 /// Resolution/framerate adaptation recommendation emitted by [`QualityScaler`] or
 /// [`OveruseFrameDetector`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ScaleAction {
     /// Keep current resolution and frame rate.
     Hold,

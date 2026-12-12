@@ -8,12 +8,12 @@ use crate::cc::fec_rate::FecRate;
 use crate::cc::probe::{
     FEC_PROBE_FILLER_ANNOUNCE_INTERVAL, FEC_PROBE_MAX_REPAIR_PACKETS, FEC_PROBE_SOURCE_PACKETS,
 };
+use crate::error::Error;
 use crate::stream_info::StreamInfo;
 use crate::wire_image::{WireImageTap, WireImages, wire_image_tap};
 use crate::{Attribute, AttributedPacket, FecSent, Packet, TaggedPacket};
 use bytes::Bytes;
 use sansio::Protocol;
-use shared::error::Error;
 use shared::marshal::MarshalSize;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
@@ -35,6 +35,7 @@ pub const ULPFEC_MAX_HELD_FEC_PACKETS: usize = 128;
 
 /// Where FEC data goes in a RED stream.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum RedPlacement {
     /// A RED packet of its own, whose only block has the FEC payload type. It takes the next
     /// sequence number of the media stream. What libwebrtc sends and the only form it reads

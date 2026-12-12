@@ -34,7 +34,7 @@ use rtci::rtp_transceiver::rtp_sender::RTCRtpCodecParameters;
 use rtci::rtp_transceiver::rtp_sender::{RTCRtpCodec, RtpCodecKind};
 use rtci::rtp_transceiver::{RTCRtpReceiverId, RTCRtpTransceiverInit};
 
-use shared::error::Error;
+use rtci::Error;
 use webrtc::api::APIBuilder;
 use webrtc::api::interceptor_registry::register_default_interceptors;
 use webrtc::api::media_engine::MediaEngine as WebrtcMediaEngine;
@@ -142,7 +142,7 @@ async fn test_save_to_disk_vpx_webrtc_to_rtc() -> Result<()> {
     log::info!("RTC peer bound to {}", local_addr);
 
     let setting_engine = SettingEngineBuilder::new()
-        .with_answering_dtls_role(RTCDtlsRole::Client)
+        .dtls(|s| s.with_answering_role(RTCDtlsRole::Client))
         .build();
 
     // Create a MediaEngine object to configure the supported codec
@@ -200,19 +200,17 @@ async fn test_save_to_disk_vpx_webrtc_to_rtc() -> Result<()> {
     // Add transceivers to receive video and audio
     rtc_pc.add_transceiver_from_kind(
         RtpCodecKind::Audio,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Recvonly,
-            ..Default::default()
-        }),
+        Some(RTCRtpTransceiverInit::with_direction(
+            RTCRtpTransceiverDirection::Recvonly,
+        )),
     )?;
     log::info!("Added audio transceiver");
 
     rtc_pc.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Recvonly,
-            ..Default::default()
-        }),
+        Some(RTCRtpTransceiverInit::with_direction(
+            RTCRtpTransceiverDirection::Recvonly,
+        )),
     )?;
     log::info!("Added video transceiver");
 
@@ -396,7 +394,7 @@ async fn test_save_to_disk_vpx_webrtc_to_rtc() -> Result<()> {
                                     track
                                         .ssrcs()
                                         .next()
-                                        .ok_or(Error::ErrRTPReceiverForSSRCTrackStreamNotFound)?,
+                                        .ok_or(anyhow::anyhow!("no track stream found for SSRC"))?,
                                 )
                                 .ok_or(Error::ErrCodecNotFound)?;
                             let mime_type = codec.mime_type.to_lowercase();

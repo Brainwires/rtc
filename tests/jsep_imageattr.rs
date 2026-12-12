@@ -67,8 +67,10 @@ fn the_receiver_states_its_limits_and_the_sender_keeps_within_them() -> TestResu
 
     let mut sender = peer(SettingEngineBuilder::new())?;
     let id = sender.add_track(video_track("camera", 0x0303_0303))?;
-    let mut receiver =
-        peer(SettingEngineBuilder::new().with_video_receive_limits(range((48, 48), (640, 480))))?;
+    let mut receiver = peer(
+        SettingEngineBuilder::new()
+            .sdp(|s| s.with_video_receive_limits(range((48, 48), (640, 480)))),
+    )?;
     receiver
         .add_transceiver_from_kind(RtpCodecKind::Video, Some(RTCRtpTransceiverInit::recvonly()))?;
     let offer = receiver.create_offer(None)?;
@@ -96,11 +98,10 @@ fn the_receiver_states_its_limits_and_the_sender_keeps_within_them() -> TestResu
 /// permit no size leave the attribute out and the section does not receive.
 #[test]
 fn per_codec_limits_and_limits_that_permit_nothing() -> TestResult {
-    let mut receiver = peer(
-        SettingEngineBuilder::new()
-            .with_video_receive_limits(range((48, 48), (1920, 1080)))
-            .with_codec_video_receive_limits("video/VP9", range((48, 48), (640, 360))),
-    )?;
+    let mut receiver = peer(SettingEngineBuilder::new().sdp(|s| {
+        s.with_video_receive_limits(range((48, 48), (1920, 1080)))
+            .with_codec_video_receive_limits("video/VP9", range((48, 48), (640, 360)))
+    }))?;
     receiver.add_transceiver_from_kind(RtpCodecKind::Video, None)?;
     let offer = receiver.create_offer(None)?;
     let (lines, _) = video_section(&offer.sdp);
@@ -119,15 +120,17 @@ fn per_codec_limits_and_limits_that_permit_nothing() -> TestResult {
         "{lines:?}"
     );
 
-    let mut nothing =
-        peer(SettingEngineBuilder::new().with_video_receive_limits(range((640, 480), (320, 240))))?;
+    let mut nothing = peer(
+        SettingEngineBuilder::new()
+            .sdp(|s| s.with_video_receive_limits(range((640, 480), (320, 240)))),
+    )?;
     nothing.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendrecv,
-            streams: vec![],
-            send_encodings: vec![],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendrecv)
+                .with_streams(vec![])
+                .with_send_encodings(vec![]),
+        ),
     )?;
     let offer = nothing.create_offer(None)?;
     assert_eq!(
@@ -168,11 +171,10 @@ fn a_malformed_imageattr_line_refuses_the_description() -> TestResult {
 /// and its peer applies it.
 #[test]
 fn two_bundled_video_sections_give_a_payload_type_the_same_image_attributes() -> TestResult {
-    let mut offerer = peer(
-        SettingEngineBuilder::new()
-            .with_video_receive_limits(range((48, 48), (1920, 1080)))
-            .with_codec_video_receive_limits("video/VP9", range((48, 48), (640, 360))),
-    )?;
+    let mut offerer = peer(SettingEngineBuilder::new().sdp(|s| {
+        s.with_video_receive_limits(range((48, 48), (1920, 1080)))
+            .with_codec_video_receive_limits("video/VP9", range((48, 48), (640, 360)))
+    }))?;
     offerer.add_transceiver_from_kind(RtpCodecKind::Video, None)?;
     offerer.add_transceiver_from_kind(RtpCodecKind::Video, None)?;
     let offer = offerer.create_offer(None)?;

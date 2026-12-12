@@ -863,8 +863,7 @@ fn configs(
             server = server.with_certificates(vec![certificate.clone()]);
         }
         Auth::Psk => {
-            type PskCallback =
-                Arc<dyn Fn(&[u8]) -> rtci::shared::error::Result<Vec<u8>> + Send + Sync>;
+            type PskCallback = Arc<dyn Fn(&[u8]) -> rtci::dtls::Result<Vec<u8>> + Send + Sync>;
             let callback: PskCallback = Arc::new(|_hint: &[u8]| Ok(plain_psk()));
             client = client
                 .with_psk(Some(callback.clone()))

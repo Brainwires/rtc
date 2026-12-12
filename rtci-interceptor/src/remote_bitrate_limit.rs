@@ -1,10 +1,10 @@
 //! The bitrate limit of the remote description (`b=TIAS` / `b=AS`, RFC 9429 section 5.10) as
 //! the upper bound of the congestion controller's estimate.
 
+use crate::error::Error;
 use crate::{Attribute, AttributedPacket, Interceptor, Packet, StreamInfo, TaggedPacket};
 use sansio::Protocol;
 use shared::TransportContext;
-use shared::error::Error;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::Instant;

@@ -6,6 +6,7 @@ use std::time::Duration;
 /// Cumulative NetEQ audio playout, concealment, time-stretch, jitter-buffer, and in-band FEC
 /// statistics matching W3C `webrtc-stats` (`RTCInboundRtpStreamStats`).
 #[derive(Debug, Clone, Default, PartialEq)]
+#[non_exhaustive]
 pub struct NetEqStats {
     /// Total audio samples per channel emitted from NetEQ (`totalSamplesReceived`).
     pub total_samples_received: u64,

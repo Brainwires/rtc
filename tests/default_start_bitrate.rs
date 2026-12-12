@@ -5,6 +5,7 @@
 //! "history-based startup"; draft-ietf-rmcat-gcc-02 has none), so the default stays 300
 //! kbit/s.
 
+use rtci::Error;
 use rtci::interceptor::{
     AttributedPacket, GCC_INITIAL_BITRATE, Interceptor, Packet, ProbePacket, RTCPFeedback,
     RTPHeaderExtension, Registry, StreamInfo, TaggedPacket,
@@ -16,7 +17,6 @@ use rtci::peer_connection::configuration::interceptor_registry::{
 use rtci::peer_connection::configuration::media_engine::MediaEngine;
 use rtci::sansio::Protocol;
 use rtci::shared::TransportContext;
-use rtci::shared::error::Error;
 use rtci::shared::marshal::MarshalSize;
 use std::time::{Duration, Instant};
 

@@ -119,7 +119,11 @@ fn test_channel_data_decode() -> Result<()> {
             ..Default::default()
         };
         if let Err(err) = m.decode() {
-            assert_eq!(want_err, err, "unexpected: ({name}) {want_err} != {err}");
+            assert_eq!(
+                std::mem::discriminant(&want_err),
+                std::mem::discriminant(&err),
+                "unexpected: ({name}) {want_err} != {err}"
+            );
         } else {
             panic!("expected error, but got ok");
         }
@@ -172,10 +176,7 @@ fn test_chrome_channel_data() -> Result<()> {
 
     // Decoding hex data into binary.
     for h in &CHANDATA_TEST_HEX {
-        let b = match hex::decode(h) {
-            Ok(b) => b,
-            Err(_) => return Err(Error::Other("hex decode error".to_owned())),
-        };
+        let b = hex::decode(h).expect("valid hex test vector");
         data.push(b);
     }
 

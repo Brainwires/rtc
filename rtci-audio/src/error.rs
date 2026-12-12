@@ -2,6 +2,7 @@
 
 /// What can go wrong with codecs, devices, frames, and audio processing.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum MediaError {
     /// An encoder or decoder refused its input or failed.
     #[error("codec: {0}")]

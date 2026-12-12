@@ -39,7 +39,7 @@ fn remote_candidate_count(pc: &mut RTCPeerConnection, now: Instant) -> usize {
         .count()
 }
 
-fn trickle(pc: &mut RTCPeerConnection, line: &str) -> rtci::shared::error::Result<()> {
+fn trickle(pc: &mut RTCPeerConnection, line: &str) -> rtci::Result<()> {
     pc.add_remote_candidate(RTCIceCandidateInit {
         sdp_mline_index: Some(0),
         candidate: format!("candidate:{line}"),

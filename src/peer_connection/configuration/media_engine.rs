@@ -436,6 +436,7 @@ mod media_engine_test;
 #[cfg(test)]
 mod multi_codec_test;
 
+use crate::error::{Error, Result};
 use crate::peer_connection::configuration::behaviour_profile::BehaviourProfile;
 use crate::peer_connection::sdp::{
     ATTR_KEY_SFRAME, ENCRYPT_URI, MediaDescriptionExt, SectionExtension,
@@ -462,7 +463,6 @@ use crate::rtp_transceiver::{
 };
 use sdp::MediaDescription;
 use sdp::description::session::SessionDescription;
-use shared::error::{Error, Result};
 use unicase::UniCase;
 
 /// H.264 video codec MIME type.
@@ -697,7 +697,7 @@ pub struct MediaEngine {
     pub(crate) negotiated_audio: bool,
     pub(crate) negotiated_application: bool,
     pub(crate) negotiate_multi_codecs: bool,
-    /// `SettingEngineBuilder::with_own_payload_types_in_answers`: an answer numbers the
+    /// `SdpSettings::with_own_payload_types_in_answers`: an answer numbers the
     /// formats as this endpoint registered them, not as the offer does.
     pub(crate) own_payload_types_in_answers: bool,
 
@@ -2324,7 +2324,7 @@ impl MediaEngine {
     /// Adds the formats of one remote media section to the negotiated list of its kind.
     ///
     /// With several media sections of one kind negotiated (the default, see
-    /// `SettingEngineBuilder::with_disable_media_engine_multiple_codecs`), every remote
+    /// `MediaSettings::with_disable_media_engine_multiple_codecs`), every remote
     /// description adds each section's formats here, so the list must keep one entry per
     /// format and one format per payload type. A peer that renumbers a format it already
     /// negotiated (which RFC 3264 section 8.3.2 forbids) or numbers it differently in another
@@ -2433,7 +2433,7 @@ impl MediaEngine {
     /// ([`number_as_described`]). The formats of a remote offer keep the offer's numbers, the
     /// ones the answer then uses (RFC 3264 section 6.1: "that same payload type number SHOULD
     /// be used for that codec in the answer"), unless
-    /// `SettingEngineBuilder::with_own_payload_types_in_answers` has the answer use this
+    /// `SdpSettings::with_own_payload_types_in_answers` has the answer use this
     /// endpoint's.
     pub(crate) fn update_from_remote_description_merging(
         &mut self,

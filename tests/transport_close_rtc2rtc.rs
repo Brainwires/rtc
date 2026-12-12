@@ -14,6 +14,7 @@
 
 use anyhow::Result;
 use bytes::Bytes;
+use rtci::Error;
 use rtci::peer_connection::configuration::RTCConfigurationBuilder;
 use rtci::peer_connection::configuration::media_engine::MediaEngine;
 use rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder;
@@ -35,7 +36,6 @@ use rtci::rtp_transceiver::{
     RTCRtpTransceiverDirection, RTCRtpTransceiverId, RTCRtpTransceiverInit,
 };
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
@@ -83,7 +83,7 @@ impl Peer {
         let pc = RTCPeerConnectionBuilder::new()
             .with_configuration(RTCConfigurationBuilder::new().build())
             .with_media_engine(media_engine)
-            .with_setting_engine(settings.with_answering_dtls_role(role).build())
+            .with_setting_engine(settings.dtls(|s| s.with_answering_role(role)).build())
             .build(now)?;
         Ok(Self {
             pc,
@@ -290,14 +290,14 @@ fn run_for(
 }
 
 fn sendrecv() -> Option<RTCRtpTransceiverInit> {
-    Some(RTCRtpTransceiverInit {
-        direction: RTCRtpTransceiverDirection::Sendrecv,
-        streams: vec![],
-        send_encodings: vec![RTCRtpEncodingParameters {
-            active: true,
-            ..Default::default()
-        }],
-    })
+    Some(
+        RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendrecv)
+            .with_streams(vec![])
+            .with_send_encodings(vec![RTCRtpEncodingParameters {
+                active: true,
+                ..Default::default()
+            }]),
+    )
 }
 
 /// Writes one Opus packet on the transceiver's sender.
@@ -834,7 +834,7 @@ fn the_new_transport_asks_for_candidates_on_new_addresses_and_the_event_drives_t
 #[test]
 fn with_the_opt_out_the_new_transport_carries_media_on_the_previous_addresses() -> Result<()> {
     let (mut offerer, mut answerer, audio, now) = connected_with(|| {
-        SettingEngineBuilder::new().with_dtls_new_association_on_previous_addresses(true)
+        SettingEngineBuilder::new().dtls(|s| s.with_new_association_on_previous_addresses(true))
     })?;
     let addrs = (offerer.addr, answerer.addr);
     reject_everything(&mut offerer, &mut answerer, audio, now)?;

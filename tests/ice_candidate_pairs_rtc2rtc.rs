@@ -7,6 +7,7 @@
 //! The peers exchange datagrams in memory, on a virtual clock.
 
 use anyhow::Result;
+use rtci::Error;
 use rtci::peer_connection::RTCPeerConnection;
 use rtci::peer_connection::RTCPeerConnectionBuilder;
 use rtci::peer_connection::event::RTCPeerConnectionEvent;
@@ -16,7 +17,6 @@ use rtci::peer_connection::transport::{
     CandidateConfig, CandidateHostConfig, RTCIceCandidate, RTCIceCandidateInit, RTCIceCandidatePair,
 };
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
@@ -64,7 +64,7 @@ impl World {
                 pc: RTCPeerConnectionBuilder::new()
                     .with_setting_engine(
                         rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder::new()
-                            .with_candidate_pair_proposals(proposals)
+                            .ice(|s| s.with_candidate_pair_proposals(proposals))
                             .build(),
                     )
                     .build(now)?,
@@ -353,14 +353,14 @@ fn an_accepted_nomination_proposal_nominates_the_pair() -> Result<()> {
         "nothing nominated yet"
     );
     let now = world.now;
-    assert_eq!(
+    assert!(matches!(
         world.peers[0].pc.select_candidate_pair(now, &proposed),
         Err(Error::InvalidStateError)
-    );
-    assert_eq!(
+    ));
+    assert!(matches!(
         world.peers[0].pc.remove_candidate_pair(now, &proposed),
         Err(Error::InvalidStateError)
-    );
+    ));
 
     world.peers[0]
         .pc

@@ -18,10 +18,10 @@ use std::{fmt, io};
 
 use url::Url;
 
+use crate::error::{Error, Result};
 use crate::grammar::{self, invalid, syntax};
 use crate::lexer::*;
 use crate::util::*;
-use shared::error::{Error, Result};
 
 use super::common::*;
 use super::media::*;
@@ -970,6 +970,7 @@ pub const ATTR_KEY_CHARSET: &str = "charset";
 /// The character set of a description's charset-dependent fields (`s=`, `i=`), from its
 /// `a=charset` (RFC 8866 section 6.10).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Charset {
     /// ISO-10646 in UTF-8, the default.
     Utf8,
@@ -1054,7 +1055,7 @@ fn decode(bytes: &[u8]) -> Result<std::borrow::Cow<'_, str>> {
     match declared_charset(bytes) {
         None | Some(Charset::Utf8) => core::str::from_utf8(bytes)
             .map(std::borrow::Cow::Borrowed)
-            .map_err(|_| Error::SdpInvalidSyntax("the description is not UTF-8".to_owned())),
+            .map_err(Error::Utf8),
         Some(Charset::Ascii) => {
             if bytes.is_ascii() {
                 Ok(std::borrow::Cow::Owned(
@@ -1095,7 +1096,7 @@ fn encode(text: &str, charset: &Charset) -> Result<Vec<u8>> {
 
 /// A description that does not parse, and where: what
 /// [`SessionDescription::parse_located`] returns.
-#[derive(Debug, PartialEq)]
+#[derive(Debug)]
 pub struct SdpParseError {
     /// The line the error is about, from 1 (blank lines counted); `None` when it is about the
     /// description as a whole.

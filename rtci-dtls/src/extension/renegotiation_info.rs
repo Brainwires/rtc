@@ -2,7 +2,7 @@
 mod renegotiation_info_test;
 
 use super::*;
-use shared::error::Error;
+use crate::error::Error;
 
 /// RenegotiationInfo allows a Client/Server to
 /// communicate their renegotiation support

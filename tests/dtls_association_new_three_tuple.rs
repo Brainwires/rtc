@@ -25,6 +25,7 @@ mod dtls_sdp_common;
 
 use anyhow::Result;
 use dtls_sdp_common::{Peer, World};
+use rtci::Error;
 use rtci::peer_connection::RTCPeerConnection;
 use rtci::peer_connection::configuration::setting_engine::{SettingEngine, SettingEngineBuilder};
 use rtci::peer_connection::configuration::{RTCConfigurationBuilder, RTCIceServer};
@@ -34,7 +35,6 @@ use rtci::peer_connection::event::{
 use rtci::peer_connection::state::RTCIceGatheringState;
 use rtci::peer_connection::transport::RTCIceCandidateInit;
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use rtci::stun::message::{BINDING_REQUEST, BINDING_SUCCESS, Message, Setter};
 use rtci::stun::xoraddr::XorMappedAddress;
@@ -156,7 +156,7 @@ fn an_ice_restart_without_a_new_association_keeps_the_local_candidates() -> Resu
 fn with_dtls_new_association_on_previous_addresses_the_candidates_are_kept() -> Result<()> {
     let mut world = renewed(|| {
         SettingEngineBuilder::new()
-            .with_dtls_new_association_on_previous_addresses(true)
+            .dtls(|s| s.with_new_association_on_previous_addresses(true))
             .build()
     })?;
     for p in &mut world.peers {
@@ -273,7 +273,7 @@ fn a_new_association_tells_the_application_to_gather_on_new_addresses() -> Resul
 fn a_restart_that_discards_the_candidates_asks_for_candidates_on_any_address() -> Result<()> {
     let settings = || {
         SettingEngineBuilder::new()
-            .with_discard_local_candidates_during_ice_restart(true)
+            .ice(|s| s.with_discard_local_candidates_during_ice_restart(true))
             .build()
     };
     let mut world = World::new(Peer::new(A, settings())?, Peer::new(B, settings())?);

@@ -28,7 +28,6 @@ use rtci::rtp_transceiver::{
     RTCRtpSenderId, RTCRtpTransceiverDirection, RTCRtpTransceiverId, RTCRtpTransceiverInit,
 };
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::marshal::Unmarshal;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::cell::Cell;
@@ -62,10 +61,10 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for TapInterceptor {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
-    fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), Error> {
+    fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), rtci::interceptor::Error> {
         self.read_queue.push_back(msg);
         Ok(())
     }
@@ -74,7 +73,7 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for TapInterceptor {
         self.read_queue.pop_front()
     }
 
-    fn handle_write(&mut self, msg: TaggedPacket) -> Result<(), Error> {
+    fn handle_write(&mut self, msg: TaggedPacket) -> Result<(), rtci::interceptor::Error> {
         if let Packet::Rtcp(packets) = &msg.message.packet
             && !packets.is_empty()
         {
@@ -150,15 +149,16 @@ impl Peer {
             .with_configuration(RTCConfigurationBuilder::new().build())
             .with_media_engine(media_engine)
             .with_setting_engine({
-                let settings = SettingEngineBuilder::new()
-                    .with_ssrc_per_clock_rate(ssrc_per_clock_rate)
-                    .with_audio_redundancy(audio_redundancy)
-                    .with_audio_redundancy_depth(RED_SETTINGS.with(Cell::get).0);
+                let settings = SettingEngineBuilder::new().media(|s| {
+                    s.with_ssrc_per_clock_rate(ssrc_per_clock_rate)
+                        .with_audio_redundancy(audio_redundancy)
+                        .with_audio_redundancy_depth(RED_SETTINGS.with(Cell::get).0)
+                });
                 if RED_ON_LOSS_DEFAULT.with(Cell::get) {
                     settings.build()
                 } else {
                     settings
-                        .with_audio_redundancy_on_loss(RED_SETTINGS.with(Cell::get).1)
+                        .media(|s| s.with_audio_redundancy_on_loss(RED_SETTINGS.with(Cell::get).1))
                         .build()
                 }
             })
@@ -347,14 +347,14 @@ impl World {
         };
         let transceiver = world.peers[0].pc.add_transceiver_from_kind(
             kind,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Sendonly,
-                streams: vec![],
-                send_encodings: vec![RTCRtpEncodingParameters {
-                    active: true,
-                    ..Default::default()
-                }],
-            }),
+            Some(
+                RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                    .with_streams(vec![])
+                    .with_send_encodings(vec![RTCRtpEncodingParameters {
+                        active: true,
+                        ..Default::default()
+                    }]),
+            ),
         )?;
         let sender = world.peers[0]
             .pc
@@ -905,7 +905,7 @@ fn audio_redundancy_always_sends_red_in_any_order_and_never_sends_none() -> Resu
 }
 
 /// RFC 8854 section 4.1: "if multi-packet protection is needed, the aforementioned redundant
-/// encoding ... SHOULD be used instead". `SettingEngineBuilder::with_audio_redundancy_depth(2)`
+/// encoding ... SHOULD be used instead". `MediaSettings::with_audio_redundancy_depth(2)`
 /// puts two earlier packets in each RED packet, so two packets lost in a row both come back;
 /// with the default depth, one, only the second of them.
 #[test]
@@ -923,7 +923,7 @@ fn with_depth_two_red_rebuilds_two_packets_lost_in_a_row() -> Result<()> {
 
 /// RFC 8854 section 5 ("FEC should only be activated if network conditions warrant it") and
 /// section 7 ("Use of these formats when sending ... is RECOMMENDED") between two peer
-/// connections: with `SettingEngineBuilder::with_audio_redundancy_on_loss(true)` and RED
+/// connections: with `MediaSettings::with_audio_redundancy_on_loss(true)` and RED
 /// negotiated after Opus, the sender sends Opus while nothing is lost and RED once the
 /// receiver's reports show the loss (one packet in twenty from the fourth second), and the
 /// receiving application gets Opus throughout. Without the setting the same call stays Opus.
@@ -1042,14 +1042,14 @@ fn codec_preferences_do_not_renumber_the_formats_a_sender_sends() -> Result<()> 
     let mut pc = Peer::new("10.0.0.1:5000", false)?.pc;
     let transceiver = pc.add_transceiver_from_kind(
         RtpCodecKind::Audio,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendonly,
-            streams: vec![],
-            send_encodings: vec![RTCRtpEncodingParameters {
-                active: true,
-                ..Default::default()
-            }],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                .with_streams(vec![])
+                .with_send_encodings(vec![RTCRtpEncodingParameters {
+                    active: true,
+                    ..Default::default()
+                }]),
+        ),
     )?;
     let sender = pc
         .rtp_transceiver(transceiver)

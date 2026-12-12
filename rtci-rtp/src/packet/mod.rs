@@ -3,11 +3,9 @@ mod packet_test;
 #[cfg(test)]
 mod padding_size_test;
 
+use crate::error::{Error, Result};
 use crate::header::*;
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut, Bytes};
 use std::fmt;
@@ -39,6 +37,8 @@ impl fmt::Display for Packet {
 }
 
 impl Unmarshal for Packet {
+    type Error = crate::Error;
+
     /// Unmarshal parses the passed byte slice and stores the result in the Header this method is called upon
     fn unmarshal<B>(raw_packet: &mut B) -> Result<Self>
     where
@@ -80,6 +80,8 @@ impl MarshalSize for Packet {
 }
 
 impl Marshal for Packet {
+    type Error = crate::Error;
+
     /// MarshalTo serializes the packet and writes to the buffer.
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         if buf.remaining_mut() < self.marshal_size() {

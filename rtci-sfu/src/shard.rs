@@ -4,11 +4,13 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 
+use crate::error::SfuError;
 use rtci::peer_connection::RTCPeerConnection;
-use rtci::shared::error::Result;
 use rtci_stream_driver::shard::{
     ShardHandle, ShardHandler, ShardPeerConfig, ShardPeerId, ShardPool, SharedSocketId,
 };
+
+type Result<T> = std::result::Result<T, SfuError>;
 
 /// Multi-core SFU host binding one shared UDP port per shard (optionally sharing a single port
 /// across all shards via `SO_REUSEPORT` on Unix) and multiplexing peer connections by ICE
@@ -33,10 +35,7 @@ impl ShardSfuHost {
         enable_gro: bool,
         enable_gso: bool,
     ) -> Result<Self> {
-        let pool = Arc::new(
-            ShardPool::with_gro(num_shards, enable_gro)
-                .map_err(|e| rtci::shared::error::Error::Other(e.to_string()))?,
-        );
+        let pool = Arc::new(ShardPool::with_gro(num_shards, enable_gro)?);
         let mut sockets = Vec::with_capacity(pool.len());
         let mut bind_addr = local;
         for i in 0..pool.len() {

@@ -1711,34 +1711,43 @@ fn test_supplied_credentials_are_held_to_the_rfc_8839_grammar() {
         .map(|_| ())
     };
     let pwd = "p".repeat(22);
-    assert_eq!(made("abc", &pwd), Err(Error::ErrLocalUfragInsufficientBits));
-    assert_eq!(
+    assert!(matches!(
+        made("abc", &pwd),
+        Err(Error::ErrLocalUfragInsufficientBits)
+    ));
+    assert!(matches!(
         made("abcd", &"p".repeat(21)),
         Err(Error::ErrLocalPwdInsufficientBits)
-    );
-    assert_eq!(
+    ));
+    assert!(matches!(
         made(&"u".repeat(33), &pwd),
         Err(Error::ErrLocalUfragInvalid)
-    );
-    assert_eq!(made("ab-d", &pwd), Err(Error::ErrLocalUfragInvalid));
-    assert_eq!(made("ab d", &pwd), Err(Error::ErrLocalUfragInvalid));
-    assert_eq!(
+    ));
+    assert!(matches!(
+        made("ab-d", &pwd),
+        Err(Error::ErrLocalUfragInvalid)
+    ));
+    assert!(matches!(
+        made("ab d", &pwd),
+        Err(Error::ErrLocalUfragInvalid)
+    ));
+    assert!(matches!(
         made("abcd", &"p".repeat(257)),
         Err(Error::ErrLocalPwdInvalid)
-    );
-    assert_eq!(
+    ));
+    assert!(matches!(
         made("abcd", &format!("{}:", "p".repeat(22))),
         Err(Error::ErrLocalPwdInvalid)
-    );
-    assert_eq!(made("abcd", &pwd), Ok(()));
-    assert_eq!(made(&"u".repeat(32), &"p".repeat(256)), Ok(()));
-    assert_eq!(made("a+/9", &format!("{}+/", "p".repeat(20))), Ok(()));
+    ));
+    assert!(made("abcd", &pwd).is_ok());
+    assert!(made(&"u".repeat(32), &"p".repeat(256)).is_ok());
+    assert!(made("a+/9", &format!("{}+/", "p".repeat(20))).is_ok());
 
     let mut a = Agent::new(now, Arc::new(AgentConfig::default()), provider()).unwrap();
-    assert_eq!(
+    assert!(matches!(
         a.restart(now, "ab-d".to_owned(), pwd.clone(), false),
         Err(Error::ErrLocalUfragInvalid)
-    );
+    ));
     a.restart(now, "abcd".to_owned(), pwd, false).unwrap();
     assert_eq!(a.get_local_credentials().ufrag, "abcd");
 }
@@ -1780,14 +1789,20 @@ fn test_a_local_reflexive_candidate_needs_its_related_address() {
         .new_candidate_relay()
         .unwrap()
     };
-    assert_eq!(
+    assert!(matches!(
         a.add_local_candidate(srflx("", 6000)),
         Err(Error::ErrLocalCandidateWithoutRelatedAddress)
-    );
-    assert_eq!(
+    ));
+    assert!(matches!(
         a.add_local_candidate(relay("", 6001)),
         Err(Error::ErrLocalCandidateWithoutRelatedAddress)
-    );
-    assert_eq!(a.add_local_candidate(srflx("192.0.2.1", 6002)), Ok(true));
-    assert_eq!(a.add_local_candidate(relay("0.0.0.0", 6003)), Ok(true));
+    ));
+    assert!(matches!(
+        a.add_local_candidate(srflx("192.0.2.1", 6002)),
+        Ok(true)
+    ));
+    assert!(matches!(
+        a.add_local_candidate(relay("0.0.0.0", 6003)),
+        Ok(true)
+    ));
 }

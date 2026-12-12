@@ -50,8 +50,8 @@ impl Peer {
             .with_configuration(RTCConfigurationBuilder::new().build())
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_answering_dtls_role(role)
-                    .with_sctp_max_message_size(SctpMaxMessageSize::Unbounded)
+                    .dtls(|s| s.with_answering_role(role))
+                    .sctp(|s| s.with_max_message_size(SctpMaxMessageSize::Unbounded))
                     .build(),
             )
             .build(Instant::now())?;
@@ -142,11 +142,9 @@ async fn a_message_within_the_advertised_limit_is_received() -> Result<()> {
     let mut offer = Peer::new(RTCDtlsRole::Server).await?;
     let mut answer = Peer::new(RTCDtlsRole::Client).await?;
 
-    let init = RTCDataChannelInit {
-        ordered: true,
-        negotiated: Some(NEGOTIATED_ID),
-        ..Default::default()
-    };
+    let init = RTCDataChannelInit::new()
+        .with_ordered(true)
+        .with_negotiated(NEGOTIATED_ID);
     let offer_dc = offer
         .pc
         .create_data_channel("limit", Some(init.clone()))?

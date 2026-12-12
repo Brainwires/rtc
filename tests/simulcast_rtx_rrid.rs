@@ -93,7 +93,7 @@ async fn test_simulcast_rtx_rrid_association() -> Result<()> {
     let offerer_addr = offerer_socket.local_addr()?;
 
     let answerer_se = SettingEngineBuilder::new()
-        .with_answering_dtls_role(RTCDtlsRole::Server)
+        .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
         .build();
     let mut answerer_me = make_media_engine()?;
     let answerer_registry = rtci::interceptor::Registry::new();
@@ -130,7 +130,7 @@ async fn test_simulcast_rtx_rrid_association() -> Result<()> {
     answerer_pc.add_local_candidate(RTCIceCandidate::from(&ac).to_json()?)?;
 
     let offerer_se = SettingEngineBuilder::new()
-        .with_answering_dtls_role(RTCDtlsRole::Server)
+        .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
         .build();
     let mut offerer_me = make_media_engine()?;
     let offerer_registry = rtci::interceptor::Registry::new();

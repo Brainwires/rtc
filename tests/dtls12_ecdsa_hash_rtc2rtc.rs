@@ -16,7 +16,7 @@ use anyhow::Result;
 use dtls::cipher_suite::CipherSuiteId;
 use dtls_sdp_common::{Peer, World};
 use rtci::crypto::{RTCCryptoProvider, SignatureScheme, SigningKey};
-use rtci::peer_connection::certificate::{CertificateParams, RTCCertificate};
+use rtci::peer_connection::certificate::{RTCCertificate, RTCCertificateParams};
 use rtci::peer_connection::configuration::RTCConfigurationBuilder;
 use rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder;
 use rtci::peer_connection::transport::RTCDtlsTransportState;
@@ -39,7 +39,7 @@ fn p256_signing_sha384() -> Result<RTCCertificate> {
     let key_pair = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
     let pkcs8 = key_pair.serialize_der();
     let issued = RTCCertificate::generate_from_signing_key(
-        CertificateParams::new(vec!["p256-sha384.rtc.test".to_owned()])?,
+        RTCCertificateParams::new(vec!["p256-sha384.rtc.test".to_owned()]),
         SignatureScheme::EcdsaP256Sha256,
         signer(&pkcs8, vec![SignatureScheme::EcdsaP256Sha256]),
     )?;
@@ -78,7 +78,9 @@ fn peer(
             .build(),
         SettingEngineBuilder::new()
             .with_crypto_provider(provider.clone())
-            .with_dtls_cipher_suites(vec![CipherSuiteId::Tls_Ecdhe_Ecdsa_With_Aes_128_Gcm_Sha256])
+            .dtls(|s| {
+                s.with_cipher_suites(vec![CipherSuiteId::Tls_Ecdhe_Ecdsa_With_Aes_128_Gcm_Sha256])
+            })
             .build(),
     )
 }

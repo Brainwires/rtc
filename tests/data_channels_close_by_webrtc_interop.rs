@@ -68,7 +68,7 @@ async fn test_data_channel_close_by_webrtc_interop() -> Result<()> {
     log::info!("RTC peer bound to {}", local_addr);
 
     let setting_engine = SettingEngineBuilder::new()
-        .with_answering_dtls_role(RTCDtlsRole::Server)
+        .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
         .build();
 
     let config = RTCConfigurationBuilder::new()

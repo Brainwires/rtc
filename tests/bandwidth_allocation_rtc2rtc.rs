@@ -33,7 +33,7 @@ use std::time::{Duration, Instant};
 thread_local! {
     /// Whether the receiving peer of the next `World` has a jitter buffer.
     static JITTER_BUFFER: Cell<bool> = const { Cell::new(false) };
-    /// `SettingEngineBuilder::with_data_channel_congestion_coupling` of the next peers.
+    /// `CongestionSettings::with_data_channel_congestion_coupling` of the next peers.
     static COUPLED: Cell<bool> = const { Cell::new(true) };
 }
 
@@ -81,7 +81,9 @@ impl Peer {
             .with_configuration(RTCConfigurationBuilder::new().build())
             .with_setting_engine(
                 rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder::new()
-                    .with_data_channel_congestion_coupling(COUPLED.with(|c| c.get()))
+                    .congestion(|s| {
+                        s.with_data_channel_congestion_coupling(COUPLED.with(|c| c.get()))
+                    })
                     .build(),
             )
             .with_media_engine(media_engine)
@@ -343,14 +345,14 @@ impl World {
         }
         let transceiver = world.peers[0].pc.add_transceiver_from_kind(
             kind,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Sendonly,
-                streams: vec![],
-                send_encodings: vec![RTCRtpEncodingParameters {
-                    active: true,
-                    ..Default::default()
-                }],
-            }),
+            Some(
+                RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                    .with_streams(vec![])
+                    .with_send_encodings(vec![RTCRtpEncodingParameters {
+                        active: true,
+                        ..Default::default()
+                    }]),
+            ),
         )?;
         let sender = world.peers[0]
             .pc
@@ -439,11 +441,11 @@ impl World {
                     .pc
                     .create_data_channel(
                         "bulk",
-                        Some(rtci::data_channel::RTCDataChannelInit {
-                            negotiated: Some(1),
-                            priority: priority.dcep_priority(),
-                            ..Default::default()
-                        }),
+                        Some(
+                            rtci::data_channel::RTCDataChannelInit::new()
+                                .with_negotiated(1)
+                                .with_priority(priority.dcep_priority()),
+                        ),
                     )?
                     .id();
                 if i == 0 {
@@ -455,15 +457,15 @@ impl World {
         for priority in priorities {
             let transceiver = world.peers[0].pc.add_transceiver_from_kind(
                 RtpCodecKind::Video,
-                Some(RTCRtpTransceiverInit {
-                    direction: RTCRtpTransceiverDirection::Sendonly,
-                    streams: vec![],
-                    send_encodings: vec![RTCRtpEncodingParameters {
-                        active: true,
-                        priority: *priority,
-                        ..Default::default()
-                    }],
-                }),
+                Some(
+                    RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                        .with_streams(vec![])
+                        .with_send_encodings(vec![RTCRtpEncodingParameters {
+                            active: true,
+                            priority: *priority,
+                            ..Default::default()
+                        }]),
+                ),
             )?;
             senders.push(
                 world.peers[0]

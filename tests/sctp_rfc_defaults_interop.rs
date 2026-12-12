@@ -171,11 +171,11 @@ async fn an_ordered_lifetime_channel_goes_on_after_messages_expire_unsent() -> R
         .build(Instant::now())?;
     rtc_pc.create_data_channel(
         "lifetime",
-        Some(RTCDataChannelInit {
-            ordered: true,
-            max_packet_life_time: Some(20),
-            ..Default::default()
-        }),
+        Some(
+            RTCDataChannelInit::new()
+                .with_ordered(true)
+                .with_max_packet_life_time(20),
+        ),
     )?;
     let candidate = CandidateHostConfig {
         base_config: CandidateConfig {

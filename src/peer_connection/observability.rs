@@ -2,6 +2,7 @@
 //! switches, and the points of the pipeline that feed them.
 
 use super::RTCPeerConnection;
+use crate::error::Result;
 use crate::observability::capture::CaptureQueue;
 use crate::observability::event_log::EventLogQueue;
 use crate::observability::{
@@ -15,7 +16,6 @@ use crate::peer_connection::message::internal::{
 use crate::peer_connection::sdp::RTCSdpType;
 use ::interceptor::Packet;
 use bytes::Bytes;
-use shared::error::Result;
 use shared::marshal::Marshal;
 use shared::{TransportContext, TransportProtocol};
 use std::collections::VecDeque;

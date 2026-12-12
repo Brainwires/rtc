@@ -9,6 +9,7 @@
 
 /// Video codec supported by [`MediaFoundationEncoder`] and [`MediaFoundationDecoder`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum MediaFoundationCodec {
     /// H.264 / AVC (Annex-B wire format).
     H264,

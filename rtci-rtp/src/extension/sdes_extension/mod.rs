@@ -11,10 +11,8 @@
 #[cfg(test)]
 mod sdes_extension_test;
 
-use shared::{
-    error::{Error, Result},
-    marshal::{Marshal, MarshalSize, Unmarshal},
-};
+use crate::error::{Error, Result};
+use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 use bytes::{Buf, BufMut};
 
@@ -23,32 +21,33 @@ use crate::header::ONE_BYTE_EXTENSION_MAX_LEN;
 /// The longest SDES item text: the RTCP SDES length field is one octet (RFC 3550 section 6.5).
 pub const SDES_ITEM_MAX_LEN: usize = 255;
 
-fn check_text(what: &str, text: &str) -> Result<()> {
+fn check_text(what: &'static str, text: &str) -> Result<()> {
     if text.is_empty() || text.len() > SDES_ITEM_MAX_LEN {
-        return Err(Error::Other(format!(
-            "{what}: {} bytes, where 1 to {SDES_ITEM_MAX_LEN} are allowed",
-            text.len()
-        )));
+        return Err(Error::SdesExtensionLength {
+            field: what,
+            len: text.len(),
+            max: SDES_ITEM_MAX_LEN,
+        });
     }
     Ok(())
 }
 
-fn check_rid(what: &str, text: &str) -> Result<()> {
+fn check_rid(what: &'static str, text: &str) -> Result<()> {
     check_text(what, text)?;
     // RFC 8852 section 3: ASCII alphanumerics only (48-57, 65-90, 97-122).
     if !text.bytes().all(|b| b.is_ascii_alphanumeric()) {
-        return Err(Error::Other(format!(
-            "{what}: only ASCII letters and digits are allowed"
-        )));
+        return Err(Error::SdesExtensionInvalidChars { field: what });
     }
     Ok(())
 }
 
-fn read_text<B: Buf>(what: &str, buf: &mut B) -> Result<String> {
+fn read_text<B: Buf>(what: &'static str, buf: &mut B) -> Result<String> {
     let bytes = buf.copy_to_bytes(buf.remaining());
     // Text that is not UTF-8 is not a value: an error, not an empty identifier.
-    let text =
-        std::str::from_utf8(&bytes).map_err(|_| Error::Other(format!("{what}: not UTF-8")))?;
+    let text = std::str::from_utf8(&bytes).map_err(|source| Error::SdesExtensionNotUtf8 {
+        field: what,
+        source,
+    })?;
     Ok(text.to_owned())
 }
 
@@ -84,6 +83,8 @@ macro_rules! sdes_item {
         }
 
         impl Unmarshal for $name {
+    type Error = crate::Error;
+
             /// Reads the whole buffer as the item's text.
             fn unmarshal<B>(buf: &mut B) -> Result<Self>
             where
@@ -101,6 +102,8 @@ macro_rules! sdes_item {
         }
 
         impl Marshal for $name {
+    type Error = crate::Error;
+
             fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
                 if buf.remaining_mut() < self.0.len() {
                     return Err(Error::ErrBufferTooSmall);

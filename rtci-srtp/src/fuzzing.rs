@@ -112,7 +112,7 @@ pub fn context_decrypt(mut data: &[u8]) {
             context.set_encrypted_header_extensions(EncryptedHeaderExtensions::new(&[1, 2, 3])?);
         }
         context.set_srtcp_encryption(!clear_srtcp);
-        shared::error::Result::Ok(context)
+        crate::Result::Ok(context)
     };
     let (Ok(mut sender), Ok(mut receiver)) = (new_context(None), new_context(window)) else {
         return;

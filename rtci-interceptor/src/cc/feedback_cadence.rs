@@ -44,6 +44,7 @@ const SEND_ESTIMATE_REPORT_OCTETS: f64 = 68.0;
 /// When a congestion control feedback generator (transport-wide feedback, RFC 8888) builds
 /// its next report, while its interval is not fixed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum CongestionFeedbackCadence {
     /// The default: the interval in which a share (5%) of the media RECEIVED holds one
     /// feedback packet, between 50 ms and the generator's ceiling (250 ms).

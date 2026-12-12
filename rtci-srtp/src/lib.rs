@@ -84,6 +84,8 @@ pub mod config;
 /// The encrypt/decrypt state for one SRTP/SRTCP session.
 pub mod context;
 pub mod cryptex;
+/// Typed errors returned by SRTP/SRTCP contexts, ciphers, and configuration checks.
+pub mod error;
 /// Entry points for stateful fuzz targets. Gated behind `cfg(fuzzing)`; not part of the
 /// supported API.
 #[cfg(fuzzing)]
@@ -95,6 +97,8 @@ pub mod keying;
 pub mod option;
 /// The DTLS-SRTP protection profiles and their key, salt and tag lengths.
 pub mod protection_profile;
+
+pub use error::{Error, Result};
 
 #[cfg(test)]
 mod cavp_srtp_kdf_test;

@@ -30,11 +30,11 @@
 //! one the packet leaves at; application-ward of the FEC wire-image tap (1_500), so FEC protects
 //! the packet as it leaves.
 
+use crate::error::Error;
 use crate::stream_info::StreamInfo;
 use crate::{Attribute, Interceptor, Packet, TaggedPacket};
 use rtp::extension::ntp_timestamp_extension::{NTP_56_URI, NTP_64_URI};
 use sansio::Protocol;
-use shared::error::Error;
 use shared::marshal::MarshalSize;
 use shared::time::{SystemInstant, near_leap_second};
 use std::collections::{BTreeMap, VecDeque};

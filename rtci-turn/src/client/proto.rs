@@ -1,7 +1,7 @@
 use crate::client::relay::Relay;
 use crate::client::{Client, Event, Failure};
+use crate::error::Error;
 use shared::TaggedBytesMut;
-use shared::error::Error;
 use std::net::SocketAddr;
 use std::time::Instant;
 

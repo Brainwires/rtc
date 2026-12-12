@@ -4,7 +4,7 @@
 //! Every function here is a predicate or a checked conversion over one field: none allocates
 //! more than its result, none reads past the string it is given.
 
-use shared::error::{Error, Result};
+use crate::error::{Error, Result};
 
 /// `SdpInvalidSyntax` for a `what` that `value` is not.
 pub(crate) fn syntax(what: &str, value: &str) -> Error {

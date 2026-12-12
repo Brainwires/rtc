@@ -5,9 +5,9 @@
 use super::codec::Reader;
 use super::key_schedule::TrafficKeys;
 use super::suite::Suite13;
+use crate::error::{Error, Result};
 use bytes::BytesMut;
 use crypto::{AeadCipher, HEADER_MASK_SAMPLE_LEN, HeaderMask, RTCCrypto};
-use shared::error::{Error, Result};
 
 pub(crate) const CONTENT_TYPE_ALERT: u8 = 21;
 pub(crate) const CONTENT_TYPE_HANDSHAKE: u8 = 22;
@@ -182,7 +182,7 @@ pub(crate) struct RecordKeys {
 
 impl RecordKeys {
     pub(crate) fn new(crypto: &dyn RTCCrypto, suite: Suite13, keys: &TrafficKeys) -> Result<Self> {
-        let crypto_error = |error: crypto::CryptoError| Error::Crypto(error.to_string());
+        let crypto_error = |error: crypto::CryptoError| Error::Crypto(error);
         crypto::scrub_stack();
         let aead = crypto
             .new_aead(suite.aead(), keys.key.as_ref())
@@ -232,10 +232,7 @@ impl RecordKeys {
             .get(header_len..header_len + HEADER_MASK_SAMPLE_LEN)
             .and_then(|sample| sample.try_into().ok())
             .ok_or(Error::ErrInvalidPacketLength)?;
-        let mask = self
-            .mask
-            .mask(&sample)
-            .map_err(|error| Error::Crypto(error.to_string()))?;
+        let mask = self.mask.mask(&sample).map_err(Error::Crypto)?;
         for (byte, mask_byte) in record[sequence].iter_mut().zip(mask) {
             *byte ^= mask_byte;
         }
@@ -417,7 +414,7 @@ impl RecordKeys {
             let (additional_data, plaintext) = out[start..].split_at_mut(header_len);
             self.aead
                 .seal_in_place(&nonce, additional_data, plaintext, &mut tag[..self.tag_len])
-                .map_err(|error| Error::Crypto(error.to_string()))?;
+                .map_err(Error::Crypto)?;
         }
         out.extend_from_slice(&tag[..self.tag_len]);
 

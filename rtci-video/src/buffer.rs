@@ -20,6 +20,7 @@ pub const DECODED_HISTORY: usize = 1 << 13;
 
 /// What became of an inserted frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Inserted {
     /// Held.
     Held,

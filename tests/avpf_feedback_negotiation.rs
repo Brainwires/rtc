@@ -240,7 +240,7 @@ fn application_feedback_the_section_did_not_negotiate_is_refused() -> TestResult
     let mut receiver = pc.rtp_receiver(receiver).expect("receiver");
     receiver.write_rtcp(Instant::now(), pli())?;
     match receiver.write_rtcp(Instant::now(), fir()) {
-        Err(shared::error::Error::ErrRTCPFeedbackNotNegotiated(typ, parameter)) => {
+        Err(rtci::Error::ErrRTCPFeedbackNotNegotiated(typ, parameter)) => {
             assert_eq!(("ccm", "fir"), (typ.as_str(), parameter.as_str()));
         }
         other => panic!("a FIR that was not negotiated: {other:?}"),
@@ -264,7 +264,7 @@ fn application_feedback_the_section_did_not_negotiate_is_refused() -> TestResult
         .with_media_engine(media_engine)
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_unnegotiated_rtcp_feedback(true)
+                .media(|s| s.with_unnegotiated_rtcp_feedback(true))
                 .build(),
         )
         .build(Instant::now())?;

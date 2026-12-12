@@ -11,6 +11,7 @@ pub(crate) mod sdes_send_policy;
 pub(crate) mod srtp;
 pub(crate) mod transport_set;
 
+use crate::error::{Error, flatten_errs};
 use crate::peer_connection::RTCPeerConnection;
 use crate::peer_connection::event::{RTCEventInternal, TaggedRTCEvent};
 use crate::peer_connection::event::{
@@ -42,7 +43,6 @@ use crate::statistics::accumulator::RTCStatsAccumulator;
 use ::interceptor::Packet;
 use log::{debug, warn};
 use shared::TaggedBytesMut;
-use shared::error::{Error, flatten_errs};
 use std::collections::VecDeque;
 use std::time::Instant;
 
@@ -343,7 +343,7 @@ impl PipelineContext {
 }
 
 /// The longest a DTLS server waits for the client's SRTP re-keying offer before asking itself
-/// (`SettingEngineBuilder::with_srtp_rekeying_dtls_client_first`): long enough for an offer
+/// (`SrtpSettings::with_rekeying_dtls_client_first`): long enough for an offer
 /// made at the same packet count to reach it over a usual signalling path, short against the
 /// time a re-keying takes on a slow one.
 pub(crate) const SRTP_REKEYING_SERVER_WAIT: std::time::Duration =
@@ -598,11 +598,11 @@ impl RTCPeerConnection {
             &mut self.pipeline_context.datachannel_handler_context,
             &mut self.data_channels,
             &mut self.pipeline_context.stats,
-            self.setting_engine.data_channel.dcep_handshake_timeout,
+            self.setting_engine.sctp.dcep_handshake_timeout,
             dtls_role,
             max_channels,
         )
-        .with_open_on_open_sent(self.setting_engine.data_channel_send_before_ack)
+        .with_open_on_open_sent(self.setting_engine.sctp.data_channel_send_before_ack)
     }
 
     pub(crate) fn get_srtp_handler(&mut self) -> SrtpHandler<'_> {
@@ -2363,7 +2363,7 @@ impl RTCPeerConnection {
     /// `tls-id`, ICE restart, negotiation-needed).
     ///
     /// At the sixteenth the DTLS server of the association waits a little
-    /// (`SettingEngineBuilder::with_srtp_rekeying_dtls_client_first`): for at most
+    /// (`SrtpSettings::with_rekeying_dtls_client_first`): for at most
     /// [`SRTP_REKEYING_SERVER_WAIT`] and an eighth of the time the keys have left at the rate
     /// they are used, for the client's offer, so that two peers with the same lifetime do not
     /// both offer. Lifetimes are local, so the server cannot know the client re-keys at all:
@@ -2381,7 +2381,7 @@ impl RTCPeerConnection {
     /// transport's wish is also dropped when the new keys come (`DtlsHandler`, handshake
     /// complete).
     fn renew_before_the_key_lifetime_ends(&mut self, due: bool, raised: Instant) {
-        if self.setting_engine.srtp_automatic_rekeying_off || self.is_closed() {
+        if self.setting_engine.srtp.automatic_rekeying_off || self.is_closed() {
             return;
         }
         if self
@@ -2395,7 +2395,7 @@ impl RTCPeerConnection {
             log::debug!("a key lifetime warning about keys replaced since: nothing to renew");
             return;
         }
-        let client_first = !self.setting_engine.srtp_rekeying_both_at_warning;
+        let client_first = !self.setting_engine.srtp.rekeying_both_at_warning;
         let now = self.pipeline_context.now;
         let time_left = self
             .pipeline_context
@@ -2406,7 +2406,7 @@ impl RTCPeerConnection {
         if let Some(left) = time_left.filter(|left| *left < SRTP_REKEYING_TIGHT_MARGIN) {
             log::warn!(
                 "an SRTP key has {left:?} left at its packet rate: a re-keying may not complete \
-                 in time (see SettingEngineBuilder::with_srtp_key_lifetime)"
+                 in time (see SrtpSettings::with_key_lifetime)"
             );
         }
         let dtls = self.dtls_transport_mut();
@@ -2496,7 +2496,7 @@ impl RTCPeerConnection {
     /// under way (`commit_description`); a new association that comes meanwhile (the peer's
     /// renewal) brings new keys and nothing is asked for.
     pub(crate) fn request_wanted_srtp_rekeying(&mut self) {
-        if self.setting_engine.srtp_automatic_rekeying_off || self.is_closed() {
+        if self.setting_engine.srtp.automatic_rekeying_off || self.is_closed() {
             return;
         }
         let wanted = self
@@ -2782,7 +2782,7 @@ impl RTCPeerConnection {
 
 impl RTCPeerConnection {
     /// Whether the embedder's address policy lets `addr` be used for `purpose`
-    /// (`SettingEngineBuilder::with_ice_address_policy`; the default allows everything).
+    /// (`IceSettings::with_address_policy`; the default allows everything).
     pub(crate) fn address_allowed(
         &self,
         addr: std::net::SocketAddr,
@@ -2796,10 +2796,7 @@ impl RTCPeerConnection {
         {
             return false;
         }
-        self.setting_engine
-            .candidates
-            .address_policy
-            .allows(addr, purpose)
+        self.setting_engine.ice.address_policy.allows(addr, purpose)
     }
 
     /// Reads a datagram on the transport `id`, which the caller has already chosen (a stream
@@ -2808,7 +2805,7 @@ impl RTCPeerConnection {
         // Every datagram of the peer (direct, relayed by one of the engine's TURN allocations,
         // or read on an ICE-TCP connection) comes through here: one from a source the
         // embedder's address policy refuses reaches neither the ICE agent nor DTLS nor the
-        // media (`SettingEngineBuilder::with_ice_address_policy`).
+        // media (`IceSettings::with_address_policy`).
         if !self.address_allowed(
             msg.transport.peer_addr,
             ::ice::AddressPurpose::InboundDatagramSource,
@@ -3068,7 +3065,7 @@ impl sansio::Protocol<TaggedBytesMut, TaggedRTCMessage, TaggedRTCEvent> for RTCP
         // RTCDataChannel as open"): its open goes up the pipeline as a read.
         let now = self.pipeline_context.now;
         if self.data_channels.may_have_connecting
-            && self.setting_engine.data_channel_send_before_ack
+            && self.setting_engine.sctp.data_channel_send_before_ack
         {
             let mut any_connecting = false;
             let mut open_sent = false;
@@ -3729,7 +3726,7 @@ mod write_pass_tests {
     /// find nothing, not once per datagram (issue #121): twenty data channel messages written
     /// at once leave as several datagrams after two passes.
     #[test]
-    fn draining_writes_runs_the_write_pipeline_once_per_drain() -> shared::error::Result<()> {
+    fn draining_writes_runs_the_write_pipeline_once_per_drain() -> crate::Result<()> {
         let (mut offerer, mut answerer) = new_pair()?;
         let id = offerer.create_data_channel("passes", None)?.id();
         signal_pair(&mut offerer, &mut answerer)?;
@@ -3824,7 +3821,7 @@ mod write_pass_tests {
     /// anyway, hands nothing out; a message written is always due to be written; every
     /// message arrives.
     #[test]
-    fn passes_left_out_would_have_done_nothing() -> shared::error::Result<()> {
+    fn passes_left_out_would_have_done_nothing() -> crate::Result<()> {
         let (mut offerer, mut answerer) = new_pair()?;
         let id = offerer.create_data_channel("quiet", None)?.id();
         signal_pair(&mut offerer, &mut answerer)?;

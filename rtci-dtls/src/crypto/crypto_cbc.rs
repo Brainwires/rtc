@@ -12,9 +12,9 @@ use std::sync::Arc;
 
 use crate::crypto::padding;
 use crate::crypto::{authentication_error, crypto_error};
+use crate::error::*;
 use crate::prf::*;
 use crate::record_layer::record_layer_header::*;
-use shared::error::*;
 
 /// AES-CBC encryption with a separate HMAC for DTLS records, holding the per-direction keys.
 pub struct CryptoCbc {
@@ -210,7 +210,7 @@ impl CryptoCbc {
         let mut discard = vec![0; self.read_mac.output_len()];
         self.read_mac
             .sign(&[&zeros[..equalizer]], &mut discard)
-            .map_err(|error| Error::Crypto(error.to_string()))?;
+            .map_err(Error::Crypto)?;
 
         if !(padding_valid & constant_time_eq(&recv_mac, &mac)) {
             return Err(Error::ErrInvalidMac);
@@ -275,18 +275,24 @@ mod tests {
 
         let mut wrong_mac = encrypted.clone();
         wrong_mac[RECORD_LAYER_HEADER_SIZE] ^= 1;
-        assert_eq!(receiver.decrypt(&wrong_mac), Err(Error::ErrInvalidMac));
+        assert!(matches!(
+            receiver.decrypt(&wrong_mac),
+            Err(Error::ErrInvalidMac)
+        ));
 
         let mut bad_padding = encrypted.clone();
         *bad_padding.last_mut().unwrap() ^= 1;
-        assert_eq!(receiver.decrypt(&bad_padding), Err(Error::ErrInvalidMac));
+        assert!(matches!(
+            receiver.decrypt(&bad_padding),
+            Err(Error::ErrInvalidMac)
+        ));
 
         let mut truncated = encrypted;
         truncated.pop();
-        assert_eq!(
+        assert!(matches!(
             receiver.decrypt(&truncated),
             Err(Error::ErrInvalidPacketLength)
-        );
+        ));
     }
 
     /// RFC 5246 6.2.3.2: the IV of each record is random, so two records of the same content

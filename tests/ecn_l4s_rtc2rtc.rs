@@ -3,7 +3,7 @@
 //! The engine is sans-I/O, so the application's socket layer carries the IP header's ECN
 //! codepoint in `TransportContext::ecn`: it names the codepoint each received datagram arrived
 //! with, and the engine names the codepoint each datagram to send is to carry. With ECN on
-//! (`SettingEngineBuilder::with_ecn`), `ack ccfb` and `a=ecn-capable-rtp` negotiated (RFC 6679
+//! (`CongestionSettings::with_ecn`), `ack ccfb` and `a=ecn-capable-rtp` negotiated (RFC 6679
 //! section 6.1), RTP media goes out ECT(1)
 //! once ECN is initiated (RFC 8888 section 7, RFC 6679 section 7.2.1: a few probes first,
 //! every packet once the feedback shows they arrive marked; marking stops when the path
@@ -66,15 +66,15 @@ fn codec(mime_type: &str, sdp_fmtp_line: &str) -> RTCRtpCodec {
 /// How a peer is configured.
 #[derive(Clone, Copy)]
 struct Setup {
-    /// `SettingEngineBuilder::with_ecn`.
+    /// `CongestionSettings::with_ecn`.
     ecn: bool,
     /// `configure_congestion_control_feedback` (`ack ccfb` and the RFC 8888 recorder).
     ccfb: bool,
     /// `configure_nack` (NACK + RTX repair).
     nack: bool,
-    /// `SettingEngineBuilder::with_ecn_initiation(EcnInitiation::LeapOfFaith)`.
+    /// `CongestionSettings::with_ecn_initiation(EcnInitiation::LeapOfFaith)`.
     leap_of_faith: bool,
-    /// `SettingEngineBuilder::with_ecn_without_signalling(true)`.
+    /// `CongestionSettings::with_ecn_without_signalling(true)`.
     unsignalled: bool,
 }
 
@@ -115,12 +115,14 @@ impl Peer {
             .with_configuration(RTCConfigurationBuilder::new().build())
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_ecn(setup.ecn)
-                    .with_ecn_without_signalling(setup.unsignalled)
-                    .with_ecn_initiation(if setup.leap_of_faith {
-                        EcnInitiation::LeapOfFaith
-                    } else {
-                        EcnInitiation::RtpAndRtcp
+                    .congestion(|s| {
+                        s.with_ecn(setup.ecn)
+                            .with_ecn_without_signalling(setup.unsignalled)
+                            .with_ecn_initiation(if setup.leap_of_faith {
+                                EcnInitiation::LeapOfFaith
+                            } else {
+                                EcnInitiation::RtpAndRtcp
+                            })
                     })
                     .build(),
             )
@@ -357,14 +359,14 @@ impl World {
         };
         let transceiver = world.peers[0].pc.add_transceiver_from_kind(
             RtpCodecKind::Video,
-            Some(RTCRtpTransceiverInit {
-                direction: RTCRtpTransceiverDirection::Sendonly,
-                streams: vec![],
-                send_encodings: vec![RTCRtpEncodingParameters {
-                    active: true,
-                    ..Default::default()
-                }],
-            }),
+            Some(
+                RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                    .with_streams(vec![])
+                    .with_send_encodings(vec![RTCRtpEncodingParameters {
+                        active: true,
+                        ..Default::default()
+                    }]),
+            ),
         )?;
         let sender_id = world.peers[0]
             .pc

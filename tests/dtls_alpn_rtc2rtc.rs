@@ -13,9 +13,9 @@ use rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder;
 use rtci::peer_connection::transport::{RTCDtlsRole, RTCDtlsTransportState};
 
 fn peer(addr: &str, alpn: bool, answering_role: Option<RTCDtlsRole>) -> Result<Peer> {
-    let mut setting_engine = SettingEngineBuilder::new().with_dtls_alpn(alpn);
+    let mut setting_engine = SettingEngineBuilder::new().dtls(|s| s.with_alpn(alpn));
     if let Some(role) = answering_role {
-        setting_engine = setting_engine.with_answering_dtls_role(role);
+        setting_engine = setting_engine.dtls(|s| s.with_answering_role(role));
     }
     Peer::new(addr, setting_engine.build())
 }

@@ -22,9 +22,9 @@
 #[cfg(test)]
 mod comfort_noise_test;
 
+use crate::error::{Error, Result};
 use crate::packetizer::{Depacketizer, MarkerRule, Payloader};
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use shared::error::{Error, Result};
 use shared::marshal::{Marshal, MarshalSize, Unmarshal};
 
 /// The static RTP payload type of CN at 8000 Hz (RFC 3389 section 4, RFC 3551).
@@ -100,6 +100,8 @@ impl MarshalSize for ComfortNoise {
 }
 
 impl Marshal for ComfortNoise {
+    type Error = crate::Error;
+
     /// Writes the level byte (MSB zero) and the coefficients. Fails on a level above 127.
     fn marshal_to(&self, mut buf: &mut [u8]) -> Result<usize> {
         let size = self.marshal_size();
@@ -107,10 +109,10 @@ impl Marshal for ComfortNoise {
             return Err(Error::ErrBufferTooSmall);
         }
         if self.level > CN_MAX_LEVEL {
-            return Err(Error::Other(format!(
-                "comfort-noise level {} exceeds {CN_MAX_LEVEL}",
-                self.level
-            )));
+            return Err(Error::ComfortNoiseLevelOutOfRange {
+                level: self.level,
+                max: CN_MAX_LEVEL,
+            });
         }
         buf.put_u8(self.level);
         buf.put_slice(&self.coefficients);
@@ -119,6 +121,8 @@ impl Marshal for ComfortNoise {
 }
 
 impl Unmarshal for ComfortNoise {
+    type Error = crate::Error;
+
     /// Reads a whole CN payload: everything remaining in `buf`.
     ///
     /// Receiver-lenient on the level byte: section 3.1 says its MSB is "unused and always set
@@ -154,9 +158,7 @@ impl Unmarshal for ComfortNoise {
 /// Fails with zero channels, an empty payload, or a length that does not divide evenly.
 pub fn unmarshal_channels(payload: &Bytes, channels: usize) -> Result<Vec<ComfortNoise>> {
     if channels == 0 {
-        return Err(Error::Other(
-            "comfort noise needs at least one channel".into(),
-        ));
+        return Err(Error::ComfortNoiseNoChannels);
     }
     if payload.is_empty() || !payload.len().is_multiple_of(channels) {
         return Err(Error::ErrShortPacket);
@@ -177,15 +179,11 @@ pub fn unmarshal_channels(payload: &Bytes, channels: usize) -> Result<Vec<Comfor
 /// Fails on an empty list, channels whose model orders differ, or a level above 127.
 pub fn marshal_channels(channels: &[ComfortNoise]) -> Result<Bytes> {
     let Some(first) = channels.first() else {
-        return Err(Error::Other(
-            "comfort noise needs at least one channel".into(),
-        ));
+        return Err(Error::ComfortNoiseNoChannels);
     };
     let order = first.model_order();
     if channels.iter().any(|c| c.model_order() != order) {
-        return Err(Error::Other(
-            "every comfort-noise channel must use the same model order".into(),
-        ));
+        return Err(Error::ComfortNoiseModelOrderMismatch);
     }
     let mut out = BytesMut::zeroed(channels.len() * (order + 1));
     for (i, channel) in channels.iter().enumerate() {

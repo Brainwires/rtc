@@ -100,6 +100,7 @@ const LIBWEBRTC_PROBE_UNCERTAINTY: f64 = 0.05;
 /// What is probed for after a large drop of the target
 /// ([`ProbeController::with_after_drop_probe`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum AfterDropProbe {
     /// The engine's form, and the default. A drop of the target below two thirds of its high
     /// of the last two seconds is followed, from a second on and once a second for five

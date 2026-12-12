@@ -26,7 +26,7 @@
 //!     let offer = d.pc_mut().create_offer(None)?;
 //!     let now = d.runtime().now();
 //!     d.pc_mut().set_local_description(now, offer.clone())?;
-//!     Ok::<_, rtci::shared::error::Error>(offer)
+//!     Ok::<_, rtci::Error>(offer)
 //! }).await??;
 //! while let Some(event) = events.recv().await { /* PeerTaskEvent::Connection(...), ... */ }
 //! ```
@@ -157,7 +157,7 @@ pub fn task(driver: PeerDriver) -> (PeerTask, PeerHandle, PeerEvents) {
 
 /// What ended one wait of the loop.
 enum Woke {
-    Stepped(rtci::shared::error::Result<()>),
+    Stepped(rtci::Result<()>),
     Command(Option<Command>),
 }
 

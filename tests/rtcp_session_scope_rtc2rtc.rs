@@ -28,7 +28,7 @@ fn world(use_srtp_on_every_association: bool) -> Result<World> {
         Peer::new(
             addr,
             SettingEngineBuilder::new()
-                .with_dtls_use_srtp_on_every_association(use_srtp_on_every_association)
+                .dtls(|s| s.with_use_srtp_on_every_association(use_srtp_on_every_association))
                 .build(),
         )
     };

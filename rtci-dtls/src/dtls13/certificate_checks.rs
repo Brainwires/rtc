@@ -5,9 +5,9 @@
 //! certificate signed with MD5 (4.4.2.4).
 
 use super::codec::Reader;
+use crate::error::Result;
 use crate::signature_hash_algorithm::SignatureHashAlgorithm;
 use rustls::pki_types::CertificateDer;
-use shared::error::Result;
 
 /// The DER content of the KeyUsage extension's OID, 2.5.29.15.
 const OID_KEY_USAGE: [u8; 3] = [0x55, 0x1d, 0x0f];
@@ -37,7 +37,7 @@ pub(crate) fn parse_oid_filters(data: &[u8]) -> Result<Vec<OidFilter>> {
     while !list.is_empty() {
         let oid = list.vec8()?;
         if oid.is_empty() {
-            return Err(shared::error::Error::ErrLengthMismatch);
+            return Err(crate::error::Error::ErrLengthMismatch);
         }
         let values = list.vec16()?;
         filters.push(OidFilter {

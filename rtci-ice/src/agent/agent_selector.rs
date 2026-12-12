@@ -707,7 +707,7 @@ impl Agent {
         // Section 7.2.2: USERNAME is the peer's fragment, a colon, ours; the key is the peer's
         // password. Build directly onto `msg` without allocating `Vec<Box<dyn Setter>>`.
         let mut msg = Message::new();
-        let built = (|| -> shared::error::Result<()> {
+        let built = (|| -> crate::Result<()> {
             msg.reset();
             msg.write_header();
             super::apply_setter(&mut msg, &BINDING_REQUEST)?;
@@ -2290,7 +2290,7 @@ impl Agent {
             return;
         }
         let mut msg = Message::new();
-        let built = (|| -> shared::error::Result<()> {
+        let built = (|| -> crate::Result<()> {
             msg.reset();
             msg.write_header();
             super::apply_setter(

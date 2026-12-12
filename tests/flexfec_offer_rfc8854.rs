@@ -91,10 +91,9 @@ fn flexfec_options() -> DefaultInterceptorOptions {
 fn offer_video(pc: &mut RTCPeerConnection) -> Result<String> {
     pc.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendrecv,
-            ..Default::default()
-        }),
+        Some(RTCRtpTransceiverInit::with_direction(
+            RTCRtpTransceiverDirection::Sendrecv,
+        )),
     )?;
     Ok(pc.create_offer(None)?.sdp)
 }
@@ -409,14 +408,14 @@ fn with_the_setting_at_both_ends_flexfec_is_negotiated_and_rebuilds_lost_media()
     };
     let transceiver = world.peers[0].pc.add_transceiver_from_kind(
         RtpCodecKind::Video,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendonly,
-            streams: vec![],
-            send_encodings: vec![RTCRtpEncodingParameters {
-                active: true,
-                ..Default::default()
-            }],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
+                .with_streams(vec![])
+                .with_send_encodings(vec![RTCRtpEncodingParameters {
+                    active: true,
+                    ..Default::default()
+                }]),
+        ),
     )?;
     let sender: RTCRtpSenderId = world.peers[0]
         .pc

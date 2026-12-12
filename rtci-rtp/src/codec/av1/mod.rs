@@ -8,8 +8,8 @@ use crate::codec::av1::packetizer::{
     AGGREGATION_HEADER_SIZE, MAX_NUM_OBUS_TO_OMIT_SIZE, get_aggregation_header, packet_layer,
     packetize,
 };
+use crate::error::Result;
 use crate::packetizer::Payloader;
-use shared::error::Result;
 
 #[cfg(test)]
 mod av1_layers_test;

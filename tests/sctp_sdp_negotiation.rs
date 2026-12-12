@@ -5,6 +5,7 @@
 mod jsep_common;
 
 use jsep_common::{SESSION, TRANSPORT, TestResult, crlf, default_peer, media_sections, port_of};
+use rtci::Error;
 use rtci::data_channel::{RTCDataChannelId, RTCDataChannelState};
 use rtci::peer_connection::configuration::setting_engine::{
     SctpMaxMessageSize, SettingEngineBuilder,
@@ -13,7 +14,6 @@ use rtci::peer_connection::event::{RTCDataChannelEvent, RTCPeerConnectionEvent};
 use rtci::peer_connection::sdp::RTCSessionDescription;
 use rtci::peer_connection::{RTCPeerConnection, RTCPeerConnectionBuilder};
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use std::time::Instant;
 
 /// A remote offer with one data channel section: `m_line`, the transport lines, then
@@ -139,10 +139,12 @@ fn a_data_section_without_a_valid_sctp_port_is_refused() -> TestResult {
         "a=sctpmap:5000 webrtc-datachannel 1024\n",
     ] {
         let mut pc = default_peer()?;
-        assert_eq!(
-            pc.set_remote_description(Instant::now(), data_offer(UDP_DATA, attributes))
-                .err(),
-            Some(Error::ErrSDPSctpPortInvalid),
+        assert!(
+            matches!(
+                pc.set_remote_description(Instant::now(), data_offer(UDP_DATA, attributes))
+                    .err(),
+                Some(Error::ErrSDPSctpPortInvalid)
+            ),
             "{attributes:?}"
         );
         assert!(pc.remote_description().is_none());
@@ -158,12 +160,12 @@ fn a_data_section_without_a_valid_sctp_port_is_refused() -> TestResult {
             .collect::<Vec<_>>()
             .join("\n"),
     ) + "\r\n";
-    assert_eq!(
+    assert!(matches!(
         offerer
             .set_remote_description(Instant::now(), RTCSessionDescription::answer(without)?)
             .err(),
         Some(Error::ErrSDPSctpPortInvalid)
-    );
+    ));
     // Nothing of the refused answer applied: the transport the offer created (W3C 4.4.1.6)
     // is still connecting.
     assert_eq!(
@@ -344,7 +346,7 @@ fn the_peers_max_message_size_is_the_send_limit() -> TestResult {
         let pc = RTCPeerConnectionBuilder::new()
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_sctp_max_message_size(SctpMaxMessageSize::Unbounded)
+                    .sctp(|s| s.with_max_message_size(SctpMaxMessageSize::Unbounded))
                     .build(),
             )
             .build(Instant::now())?;
@@ -656,7 +658,7 @@ fn the_offers_proto_matches_the_default_candidate() -> TestResult {
     let mut pc = RTCPeerConnectionBuilder::new()
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_network_types(vec![NetworkType::Udp4, NetworkType::Tcp4])
+                .ice(|s| s.with_network_types(vec![NetworkType::Udp4, NetworkType::Tcp4]))
                 .build(),
         )
         .build(Instant::now())?;
@@ -671,7 +673,7 @@ fn the_offers_proto_matches_the_default_candidate() -> TestResult {
     let mut offerer = RTCPeerConnectionBuilder::new()
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_network_types(vec![NetworkType::Tcp4])
+                .ice(|s| s.with_network_types(vec![NetworkType::Tcp4]))
                 .build(),
         )
         .build(Instant::now())?;
@@ -708,7 +710,7 @@ fn a_tcp_dtls_sctp_offer_says_connection_new_and_never_holdconn() -> TestResult 
         let mut pc = RTCPeerConnectionBuilder::new()
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_network_types(vec![NetworkType::Udp4, NetworkType::Tcp4])
+                    .ice(|s| s.with_network_types(vec![NetworkType::Udp4, NetworkType::Tcp4]))
                     .build(),
             )
             .build(Instant::now())?;

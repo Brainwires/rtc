@@ -100,7 +100,7 @@ fn test_nat_1to1_explicit_mapping_leaves_other_addresses() -> Result<()> {
 #[test]
 fn test_nat_1to1_configuration_errors() {
     let err = |r: Result<Agent>| r.err().expect("expected an error");
-    assert_eq!(
+    assert!(matches!(
         err(Agent::new(
             Instant::now(),
             Arc::new(AgentConfig {
@@ -111,8 +111,8 @@ fn test_nat_1to1_configuration_errors() {
             provider(),
         )),
         Error::ErrMulticastDnsWithNat1to1IpMapping
-    );
-    assert_eq!(
+    ));
+    assert!(matches!(
         err(Agent::new(
             Instant::now(),
             Arc::new(AgentConfig {
@@ -124,13 +124,13 @@ fn test_nat_1to1_configuration_errors() {
             provider(),
         )),
         Error::ErrIneffectiveNat1to1IpMappingSrflx
-    );
-    assert_eq!(
+    ));
+    assert!(matches!(
         err(nat_agent(&["54.1.2.3"], CandidateType::Relay)),
         Error::ErrUnsupportedNat1to1IpCandidateType
-    );
-    assert_eq!(
+    ));
+    assert!(matches!(
         err(nat_agent(&["not-an-ip"], CandidateType::Host)),
         Error::ErrInvalidNat1to1IpMapping
-    );
+    ));
 }

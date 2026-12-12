@@ -60,6 +60,7 @@ impl std::fmt::Display for EntityTag {
 
 /// What a request's `If-Match` says.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum IfMatch {
     /// No `If-Match` field.
     Missing,

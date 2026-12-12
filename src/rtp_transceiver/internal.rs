@@ -1,3 +1,4 @@
+use crate::error::{Error, Result};
 use crate::media_stream::MediaStreamTrack;
 use crate::peer_connection::configuration::media_engine::{
     MIME_TYPE_RTX, MediaEngine, RTCPacketTime, has_symmetric_configuration,
@@ -19,7 +20,6 @@ use crate::rtp_transceiver::{
 use interceptor::Interceptor;
 use log::trace;
 use sdp::MediaDescription;
-use shared::error::{Error, Result};
 use std::fmt;
 use unicase::UniCase;
 

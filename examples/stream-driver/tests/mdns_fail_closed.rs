@@ -35,8 +35,10 @@ async fn gathered(fail_closed: bool) -> Result<(PeerDriver, Vec<String>)> {
         .with_media_engine(media_engine)
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_multicast_dns_mode(MulticastDnsMode::QueryAndGather)
-                .with_multicast_dns_fail_closed(fail_closed)
+                .mdns(|s| {
+                    s.with_mode(MulticastDnsMode::QueryAndGather)
+                        .with_fail_closed(fail_closed)
+                })
                 .build(),
         )
         .build(Instant::now())?;

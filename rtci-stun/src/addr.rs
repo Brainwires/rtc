@@ -2,8 +2,8 @@
 mod addr_test;
 
 use crate::attributes::*;
+use crate::error::*;
 use crate::message::*;
-use shared::error::*;
 
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -26,7 +26,7 @@ pub(crate) fn split_address_value(v: &[u8]) -> Result<(u16, u16, &[u8])> {
     let expected = match family {
         FAMILY_IPV4 => IPV4LEN,
         FAMILY_IPV6 => IPV6LEN,
-        _ => return Err(Error::Other(format!("bad value {family}"))),
+        _ => return Err(Error::InvalidAddressFamily(family)),
     };
     let address = &v[4..];
     if address.len() < expected {

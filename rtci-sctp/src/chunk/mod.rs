@@ -21,9 +21,9 @@ pub(crate) mod chunk_shutdown_complete;
 pub(crate) mod chunk_type;
 pub(crate) mod chunk_unknown;
 
+use crate::error::{Error, Result};
 use crate::util::get_padding_size;
 use chunk_header::*;
-use shared::error::{Error, Result};
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use std::marker::Sized;

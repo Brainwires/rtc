@@ -1,8 +1,8 @@
 #[cfg(test)]
 mod g7xx_test;
 
+use crate::error::Result;
 use crate::packetizer::{MarkerRule, Payloader};
-use shared::error::Result;
 
 use bytes::Bytes;
 

@@ -7,7 +7,7 @@
 //!
 //! [RFC 3550]: https://datatracker.ietf.org/doc/html/rfc3550#appendix-A.1
 
-use shared::error::{Error, Result};
+use crate::error::{Error, Result};
 
 use super::{
     CC_MASK, CSRC_LENGTH, CSRC_OFFSET, EXTENSION_MASK, EXTENSION_SHIFT, HEADER_LENGTH,

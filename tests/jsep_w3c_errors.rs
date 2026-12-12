@@ -240,7 +240,7 @@ fn refused_for_its_state(
         Err(error) => {
             let state_check = matches!(
                 error,
-                rtci::shared::error::Error::ErrSignalingStateProposedTransitionInvalid(_)
+                rtci::Error::ErrSignalingStateProposedTransitionInvalid(_)
             ) && error.dom_exception_name() == Some("InvalidStateError");
             if !state_check {
                 Some(format!(
@@ -412,7 +412,7 @@ fn every_refusal_of_the_configuration_and_the_candidates_has_its_w3c_name() -> T
         )
     };
     let mut named: Vec<(String, Option<&'static str>, &'static str)> = vec![];
-    let mut expect = |what: &str, refused: rtci::shared::error::Error, name: &'static str| {
+    let mut expect = |what: &str, refused: rtci::Error, name: &'static str| {
         named.push((
             format!("{what}: {refused:?}"),
             refused.dom_exception_name(),

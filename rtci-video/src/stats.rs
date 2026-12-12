@@ -7,6 +7,7 @@ use crate::keyframe::KeyFrameReason;
 
 /// Receive statistics. Members named after W3C webrtc-stats; times in seconds.
 #[derive(Debug, Clone, Default, PartialEq)]
+#[non_exhaustive]
 pub struct ReceiveStats {
     /// `framesReceived`: complete frames assembled.
     pub frames_received: u32,

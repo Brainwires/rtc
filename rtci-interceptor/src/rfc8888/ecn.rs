@@ -81,6 +81,7 @@ const HISTORY: usize = 2048;
 
 /// Where a stream is in RFC 6679's procedure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum EcnState {
     /// Section 7.2.1: a fraction of the packets are probes sent ECT.
     Initiating,
@@ -101,6 +102,7 @@ pub enum EcnState {
 /// Which ECT codepoint a receiver asks the sender to use: the `ect=` parameter of its
 /// `a=ecn-capable-rtp` (RFC 6679 section 6.1). Left out, the sender uses ECT(0).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum EctPreference {
     /// `ect=0`.
     Ect0,
@@ -125,6 +127,7 @@ impl EctPreference {
 
 /// Which ECT codepoint a stream that marks sends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum EcnMarking {
     /// RFC 6679 section 7.3.1: ECT(0), unless the receiver asked for ECT(1) or a random
     /// choice ([`EctPreference`]).
@@ -151,6 +154,7 @@ impl EcnMarking {
 
 /// How a stream starts using ECN.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum EcnInitiation {
     /// RFC 6679 section 7.2.1: probes, then every packet once feedback confirmed them (the
     /// method every implementation MUST have).

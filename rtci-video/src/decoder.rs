@@ -18,6 +18,7 @@ pub struct DecodedPicture {
 
 /// Why a frame did not decode.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum DecodeError {
     /// The decoder needs a key frame first.
     #[error("a key frame is needed")]

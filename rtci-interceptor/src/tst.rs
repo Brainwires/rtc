@@ -2,6 +2,7 @@
 //! 4.3.4): command sequence numbers for the requests an application sends, and the
 //! notification a media sender owes each request it receives.
 
+use crate::error::Error;
 use crate::stream_info::StreamInfo;
 use crate::{AttributedPacket, Interceptor, Packet, TaggedPacket};
 use bytes::Bytes;
@@ -11,7 +12,6 @@ use rtcp::payload_feedbacks::temporal_spatial_tradeoff::{
 use rtcp::payload_feedbacks::video_back_channel_message::{VbcmEntry, VideoBackChannelMessage};
 use sansio::Protocol;
 use shared::TransportContext;
-use shared::error::Error;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::Instant;
 

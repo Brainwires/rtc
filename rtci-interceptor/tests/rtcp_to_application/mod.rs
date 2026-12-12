@@ -11,9 +11,9 @@
 
 #![allow(dead_code)]
 
+use rtci_interceptor::error::Error;
 use rtci_interceptor::{Attribute, Interceptor, Packet, StreamInfo, TaggedPacket};
 use sansio::Protocol;
-use shared::error::Error;
 use std::collections::VecDeque;
 use std::time::Instant;
 

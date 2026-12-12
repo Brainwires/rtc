@@ -86,7 +86,7 @@ impl Pipe {
 
     /// Moves bytes both ways, cut into random pieces, until nothing moves. Returns the
     /// messages the client got and the plaintext the server got.
-    fn pump(&mut self) -> shared::error::Result<(Vec<Vec<u8>>, Vec<u8>)> {
+    fn pump(&mut self) -> crate::Result<(Vec<Vec<u8>>, Vec<u8>)> {
         let mut client_got = vec![];
         let mut server_got = vec![];
         for _ in 0..200 {
@@ -100,7 +100,9 @@ impl Pipe {
                     while !chunk.is_empty() {
                         self.server.read_tls(&mut chunk).unwrap();
                     }
-                    self.server.process_new_packets().map_err(tls_error)?;
+                    self.server
+                        .process_new_packets()
+                        .map_err(tls_stream_error)?;
                     rest = &rest[n..];
                 }
                 self.table
@@ -605,7 +607,7 @@ fn supported_versions(hello: &Hello) -> Vec<u16> {
         .expect("supported_versions")
 }
 
-/// `SettingEngineBuilder::with_require_post_quantum_key_exchange` for TURN over TLS: the
+/// `DtlsSettings::with_require_post_quantum_key_exchange` for TURN over TLS: the
 /// engine's configuration (`client_config_with`, as the peer connection builds it for `turns:`
 /// and `stuns:`) offers TLS 1.3 alone, lists the two hybrids alone (X25519MLKEM768 0x11EC, then
 /// SecP384r1MLKEM1024 0x11ED; the other way round when SecP384r1MLKEM1024 is preferred) and

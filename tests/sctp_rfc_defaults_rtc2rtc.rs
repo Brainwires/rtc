@@ -14,11 +14,11 @@ use anyhow::Result;
 use dc_common::Pair;
 use dtls::cipher_suite::{CipherSuite, CipherSuiteId, cipher_suite_for_id};
 use dtls::record_layer::record_layer_header::RECORD_LAYER_HEADER_SIZE;
+use rtci::Error;
 use rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder;
 use rtci::peer_connection::event::RTCPeerConnectionEvent;
 use rtci::peer_connection::transport::RTCSctpTransportState;
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::statistics::StatsSelector;
 
 const OFFERER: &str = "127.0.0.1:50010";
@@ -67,7 +67,7 @@ fn connected_at(
 /// packet size of RFC 8831 section 5, which discovery would grow on the in-memory network
 /// (it carries datagrams of any size). The `path_mtu_discovery_*` tests have it on.
 fn default() -> SettingEngineBuilder {
-    SettingEngineBuilder::new().with_sctp_path_mtu_discovery(None)
+    SettingEngineBuilder::new().sctp(|s| s.with_path_mtu_discovery(None))
 }
 
 /// `maxMessageSize` of both peers.
@@ -98,7 +98,7 @@ fn two_engines_interleave_and_send_messages_up_to_the_negotiated_size() -> Resul
 /// both directions and a larger one is refused when it is sent.
 #[test]
 fn without_interleaving_the_association_falls_back_and_messages_are_held_to_16_kb() -> Result<()> {
-    let off = || default().with_sctp_message_interleaving(false);
+    let off = || default().sctp(|s| s.with_message_interleaving(false));
     for (offerer, answerer) in [(default(), off()), (off(), default()), (off(), off())] {
         let (mut pair, local, remote) = connected(offerer, answerer)?;
         assert_eq!(max_message_sizes(&pair), (Some(16384), Some(16384)));
@@ -112,13 +112,13 @@ fn without_interleaving_the_association_falls_back_and_messages_are_held_to_16_k
                 .data_channel(channel)
                 .expect("the channel")
                 .send(now, bytes::BytesMut::from(&vec![3u8; 16385][..]));
-            assert_eq!(
+            assert!(matches!(
                 refused,
                 Err(Error::ErrMessageTooLargeWithoutInterleaving {
                     size: 16385,
                     limit: 16384
                 })
-            );
+            ));
         }
         assert!(
             pair.deliver(false, local, b"after the refusal")?,
@@ -135,7 +135,7 @@ fn without_interleaving_the_association_falls_back_and_messages_are_held_to_16_k
 /// larger message with an error that names the limit and the setting that lifts it.
 #[test]
 fn the_16_kb_limit_applies_only_when_i_data_was_not_negotiated() -> Result<()> {
-    let off = || default().with_sctp_message_interleaving(false);
+    let off = || default().sctp(|s| s.with_message_interleaving(false));
     let cases = [
         (default(), default(), true),
         (default(), off(), false),
@@ -167,7 +167,9 @@ fn the_16_kb_limit_applies_only_when_i_data_was_not_negotiated() -> Result<()> {
             let text = refused.to_string();
             assert!(
                 text.contains("16384")
-                    && text.contains("with_sctp_message_size_limit_without_interleaving(false)"),
+                    && text.contains(
+                        "SctpSettings::with_message_size_limit_without_interleaving(false)",
+                    ),
                 "the error names the limit and the setting: {text}"
             );
         }
@@ -180,8 +182,8 @@ fn the_16_kb_limit_applies_only_when_i_data_was_not_negotiated() -> Result<()> {
 #[test]
 fn the_16_kb_limit_can_be_lifted_for_a_peer_that_does_not_interleave() -> Result<()> {
     let (mut pair, local, remote) = connected(
-        default().with_sctp_message_size_limit_without_interleaving(false),
-        default().with_sctp_message_interleaving(false),
+        default().sctp(|s| s.with_message_size_limit_without_interleaving(false)),
+        default().sctp(|s| s.with_message_interleaving(false)),
     )?;
     assert_eq!(
         max_message_sizes(&pair),
@@ -200,7 +202,7 @@ fn the_16_kb_limit_can_be_lifted_for_a_peer_that_does_not_interleave() -> Result
 /// here, so nothing would arrive if either side got it wrong.
 #[test]
 fn a_peer_that_does_not_accept_a_zero_checksum_gets_a_crc32c() -> Result<()> {
-    let off = || default().with_sctp_zero_checksum(false);
+    let off = || default().sctp(|s| s.with_zero_checksum(false));
     for (offerer, answerer) in [(default(), off()), (off(), default()), (off(), off())] {
         let (mut pair, local, remote) = connected(offerer, answerer)?;
         assert!(pair.deliver(false, local, &vec![1u8; 40_000])?);
@@ -221,7 +223,7 @@ fn channels_of_different_priority_deliver_in_order_under_either_scheduler() -> R
         // 40 messages of 2000 bytes queued at once on each channel: within the W3C
         // [[MaxBufferSize]] between two default peers (the 16 MiB send buffer).
         let (mut pair, _, _) = connected(
-            default().with_sctp_weighted_fair_queueing(weighted),
+            default().sctp(|s| s.with_weighted_fair_queueing(weighted)),
             default(),
         )?;
         let mut channels = vec![];
@@ -232,10 +234,7 @@ fn channels_of_different_priority_deliver_in_order_under_either_scheduler() -> R
                 .pc
                 .create_data_channel(
                     label,
-                    Some(RTCDataChannelInit {
-                        priority,
-                        ..Default::default()
-                    }),
+                    Some(RTCDataChannelInit::new().with_priority(priority)),
                 )?
                 .id();
             assert!(pair.run_until(
@@ -276,9 +275,9 @@ fn dtls_versions() -> [(&'static str, Settings); 2] {
     [
         ("DTLS 1.3", default),
         ("DTLS 1.2", || {
-            default().with_dtls_cipher_suites(vec![
-                CipherSuiteId::Tls_Ecdhe_Ecdsa_With_Aes_128_Gcm_Sha256,
-            ])
+            default().dtls(|s| {
+                s.with_cipher_suites(vec![CipherSuiteId::Tls_Ecdhe_Ecdsa_With_Aes_128_Gcm_Sha256])
+            })
         }),
     ]
 }
@@ -393,7 +392,7 @@ fn families_written_to(peer: &dc_common::Peer) -> (bool, bool) {
 /// and stays open.
 #[test]
 fn a_move_to_another_candidate_pair_reaches_sctp() -> Result<()> {
-    let settings = || default().with_discard_local_candidates_during_ice_restart(true);
+    let settings = || default().ice(|s| s.with_discard_local_candidates_during_ice_restart(true));
     let (mut pair, local, remote) =
         connected_at("127.0.0.1:50010", settings(), "127.0.0.1:50011", settings())?;
     pair.offerer.written_to.clear();
@@ -477,7 +476,7 @@ fn a_move_to_another_candidate_pair_reaches_sctp() -> Result<()> {
 #[test]
 fn a_configured_sctp_mtu_takes_the_place_of_the_paths() -> Result<()> {
     for (dtls, settings) in dtls_versions() {
-        let (mut pair, local, _) = connected(settings().with_sctp_mtu(900), settings())?;
+        let (mut pair, local, _) = connected(settings().sctp(|s| s.with_mtu(900)), settings())?;
         let overhead = negotiated_record_overhead(&mut pair);
         pair.offerer.written_sizes.clear();
         assert!(pair.deliver(false, local, &vec![1u8; 65536])?);
@@ -495,9 +494,9 @@ fn with_discovery() -> [(&'static str, Settings); 2] {
     [
         ("DTLS 1.3", SettingEngineBuilder::new),
         ("DTLS 1.2", || {
-            SettingEngineBuilder::new().with_dtls_cipher_suites(vec![
-                CipherSuiteId::Tls_Ecdhe_Ecdsa_With_Aes_128_Gcm_Sha256,
-            ])
+            SettingEngineBuilder::new().dtls(|s| {
+                s.with_cipher_suites(vec![CipherSuiteId::Tls_Ecdhe_Ecdsa_With_Aes_128_Gcm_Sha256])
+            })
         }),
     ]
 }

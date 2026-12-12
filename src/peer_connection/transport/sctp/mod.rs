@@ -1,10 +1,10 @@
+use crate::error::{Error, Result};
 use crate::peer_connection::configuration::setting_engine::SctpMaxMessageSize;
 use crate::peer_connection::sdp::SctpNegotiation;
 use crate::peer_connection::transport::RTCTransportId;
 use crate::peer_connection::transport::sctp::capabilities::SCTPTransportCapabilities;
 use crate::peer_connection::transport::sctp::state::RTCSctpTransportState;
 use sctp::{Association, AssociationHandle};
-use shared::error::{Error, Result};
 use shared::{TransportContext, TransportProtocol};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -35,7 +35,7 @@ pub(crate) const MAX_MESSAGE_SIZE_WITHOUT_INTERLEAVING: u32 = 16 * 1024;
 pub(crate) const DEFAULT_SEND_BUFFER_SIZE: u32 = 16 * 1024 * 1024;
 
 /// The SCTP receive buffer of a peer connection's associations unless the application sets one
-/// (`SettingEngineBuilder::with_sctp_max_receive_buffer_size`): the window advertised as
+/// (`SctpSettings::with_max_receive_buffer_size`): the window advertised as
 /// `a_rwnd` (RFC 9260 section 6.2). 5 MiB, libwebrtc's (dcSCTP `DcSctpOptions::
 /// max_receiver_window_buffer_size`). A sender can have at most this much unacknowledged, so
 /// a data channel carries at most this much a round trip: 1 MiB, the rtci-sctp default,
@@ -44,7 +44,7 @@ pub(crate) const DEFAULT_SEND_BUFFER_SIZE: u32 = 16 * 1024 * 1024;
 pub(crate) const DEFAULT_RECEIVE_BUFFER_SIZE: u32 = 5 * 1024 * 1024;
 
 /// The default ceiling on the bytes of incomplete inbound messages held above an association
-/// (`SettingEngineBuilder::with_sctp_inbound_reassembly_limit`): 64 MiB.
+/// (`SctpSettings::with_inbound_reassembly_limit`): 64 MiB.
 pub(crate) const DEFAULT_INBOUND_REASSEMBLY_LIMIT: usize = 64 * 1024 * 1024;
 
 /// The SCTP port this side advertises (`a=sctp-port`) for its first association: the value
@@ -192,7 +192,7 @@ pub(crate) struct SctpTransport {
     /// send buffer (`DEFAULT_SEND_BUFFER_SIZE`), once negotiated (webrtc-pc 6.1.1.2).
     pub(crate) negotiated_max_buffer_size: Option<u32>,
     /// A fixed send buffer limit that replaces `[[MaxBufferSize]]`, when the application set
-    /// one (`SettingEngineBuilder::with_data_channel_max_buffer_size`).
+    /// one (`SctpSettings::with_data_channel_max_buffer_size`).
     pub(crate) max_buffer_size_override: Option<u32>,
 
     // Optional override for the SCTP receive-buffer size (a_rwnd flow-control window),
@@ -218,24 +218,24 @@ pub(crate) struct SctpTransport {
     pub(crate) zero_checksum: bool,
 
     // The stream count asked for and accepted in each direction
-    // (`SettingEngineBuilder::with_sctp_max_streams`); `None` keeps the association's 65535.
+    // (`SctpSettings::with_max_streams`); `None` keeps the association's 65535.
     pub(crate) max_streams: Option<u16>,
 
-    // RTO.Initial / RTO.Min / RTO.Max (`SettingEngineBuilder::with_sctp_rto`); `None` keeps
+    // RTO.Initial / RTO.Min / RTO.Max (`SctpSettings::with_rto`); `None` keeps
     // RFC 9260's.
     pub(crate) rto: Option<::sctp::RtoConfig>,
 
-    // Association.Max.Retrans (`SettingEngineBuilder::with_sctp_max_retransmissions`); `None`
+    // Association.Max.Retrans (`SctpSettings::with_max_retransmissions`); `None`
     // keeps RFC 9260's 10.
     pub(crate) max_retransmissions: Option<usize>,
 
     // T1-init / T1-cookie expiries back off the RTO (RFC 9260 5.1, 6.3.3 E2;
-    // `SettingEngineBuilder::with_sctp_handshake_timers_back_off_rto`). On by default.
+    // `SctpSettings::with_handshake_timers_back_off_rto`). On by default.
     pub(crate) handshake_timers_back_off_rto: bool,
 
     // RFC 9260 6.2: a DATA chunk filling a gap through a closed receive window takes the
     // place of the largest TSN held for reordering
-    // (`SettingEngineBuilder::with_sctp_zero_window_renege`). Off by default.
+    // (`SctpSettings::with_zero_window_renege`). Off by default.
     pub(crate) zero_window_renege: bool,
 
     // RFC 8831 section 6.6: "As long as message interleaving is not supported, the sender
@@ -274,7 +274,7 @@ pub(crate) struct SctpTransport {
     /// before `start()`.
     pub(crate) partial_message_limit: usize,
 
-    /// `SettingEngineBuilder::with_sctp_inbound_reassembly_limit`; `None` for the default.
+    /// `SctpSettings::with_inbound_reassembly_limit`; `None` for the default.
     pub(crate) inbound_reassembly_limit: Option<usize>,
 
     /// The SCTP port this side advertises in `a=sctp-port` and uses as source port: the one
@@ -745,7 +745,7 @@ impl SctpTransport {
     /// interleaving, a large message would hold up every other channel until it is sent, and
     /// "the sender SHOULD limit the maximum message size to 16 KB". The value reported, and
     /// enforced, is then at most that, unless the application lifted the limit
-    /// (`SettingEngineBuilder::with_sctp_message_size_limit_without_interleaving`).
+    /// (`SctpSettings::with_message_size_limit_without_interleaving`).
     pub(crate) fn max_message_size(&self) -> Option<u32> {
         let negotiated = self.negotiated_max_message_size?;
         Some(if self.limits_message_size_without_interleaving() {
@@ -1026,7 +1026,7 @@ mod tests {
         transport
     }
 
-    /// `SettingEngineBuilder::with_sctp_inbound_reassembly_limit` reaches the transport: unset
+    /// `SctpSettings::with_inbound_reassembly_limit` reaches the transport: unset
     /// it is 64 MiB; set, it is the value given, but never below the `max-message-size` this
     /// side advertised, so one message that size always fits.
     #[test]
@@ -1059,12 +1059,12 @@ mod tests {
         );
         let engine =
             crate::peer_connection::configuration::setting_engine::SettingEngineBuilder::new()
-                .with_sctp_inbound_reassembly_limit(3 << 20)
+                .sctp(|s| s.with_inbound_reassembly_limit(3 << 20))
                 .build();
-        assert_eq!(engine.sctp_inbound_reassembly_limit, Some(3 << 20));
+        assert_eq!(engine.sctp.inbound_reassembly_limit, Some(3 << 20));
     }
 
-    /// `SettingEngineBuilder::with_sctp_zero_window_renege` reaches the association's
+    /// `SctpSettings::with_zero_window_renege` reaches the association's
     /// configuration (RFC 9260 6.2): off unless set, and the `StrictRfc` profile sets it.
     #[test]
     fn the_zero_window_renege_setting_reaches_the_association_configuration() {
@@ -1097,24 +1097,27 @@ mod tests {
         };
         assert!(!renege(false));
         assert!(renege(true));
-        assert!(!SettingEngineBuilder::new().build().sctp_zero_window_renege);
+        assert!(!SettingEngineBuilder::new().build().sctp.zero_window_renege);
         assert!(
             SettingEngineBuilder::new()
-                .with_sctp_zero_window_renege(true)
+                .sctp(|s| s.with_zero_window_renege(true))
                 .build()
-                .sctp_zero_window_renege
+                .sctp
+                .zero_window_renege
         );
         assert!(
             SettingEngineBuilder::new()
                 .with_behaviour_profile(BehaviourProfile::StrictRfc)
                 .build()
-                .sctp_zero_window_renege
+                .sctp
+                .zero_window_renege
         );
         assert!(
             !SettingEngineBuilder::new()
                 .with_behaviour_profile(BehaviourProfile::Chrome)
                 .build()
-                .sctp_zero_window_renege
+                .sctp
+                .zero_window_renege
         );
     }
 
@@ -1472,7 +1475,7 @@ mod tests {
         assert_eq!(udp_gcm(true).packet_budget(), 1195);
     }
 
-    /// A budget the application configured (`SettingEngineBuilder::with_sctp_mtu`) is used as
+    /// A budget the application configured (`SctpSettings::with_mtu`) is used as
     /// it is; without one the path's is, once a pair is selected.
     #[test]
     fn a_configured_mtu_takes_the_place_of_the_paths() {

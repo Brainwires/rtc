@@ -41,9 +41,7 @@ use rtci::rtp_transceiver::rtp_sender::{
     RTCRtpCodec, RTCRtpCodecParameters, RTCRtpCodingParameters, RTCRtpEncodingParameters,
     RtpCodecKind,
 };
-use rtci::rtp_transceiver::{
-    RTCRtpReceiverId, RTCRtpSenderId, RTCRtpTransceiverDirection, RTCRtpTransceiverInit,
-};
+use rtci::rtp_transceiver::{RTCRtpReceiverId, RTCRtpSenderId, RTCRtpTransceiverInit};
 use rtci::sansio::Protocol;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use rtci::statistics::StatsSelector;
@@ -230,10 +228,12 @@ impl Client {
         )?;
         let setting_engine = SettingEngineBuilder::new()
             .with_behaviour_profile(profile)
-            .with_sctp_max_message_size(SctpMaxMessageSize::Bounded(
-                SctpMaxMessageSize::MAX_MESSAGE_SIZE,
-            ))
-            .with_sctp_message_size_limit_without_interleaving(false)
+            .sctp(|s| {
+                s.with_max_message_size(SctpMaxMessageSize::Bounded(
+                    SctpMaxMessageSize::MAX_MESSAGE_SIZE,
+                ))
+                .with_message_size_limit_without_interleaving(false)
+            })
             .build();
         let config = RTCConfigurationBuilder::new()
             .with_bundle_policy(RTCBundlePolicy::MaxBundle)
@@ -456,16 +456,11 @@ impl Client {
         let label = spec["label"].as_str().unwrap_or("data").to_owned();
         let ordered = spec["ordered"].as_bool().unwrap_or(true);
         let init = if let Some(id) = spec["id"].as_u64() {
-            RTCDataChannelInit {
-                ordered,
-                negotiated: Some(id as u16),
-                ..Default::default()
-            }
+            RTCDataChannelInit::new()
+                .with_ordered(ordered)
+                .with_negotiated(id as u16)
         } else {
-            RTCDataChannelInit {
-                ordered,
-                ..Default::default()
-            }
+            RTCDataChannelInit::new().with_ordered(ordered)
         };
         let dc = self.pc.create_data_channel(&label, Some(init))?;
         let id = dc.id();
@@ -485,11 +480,7 @@ impl Client {
                 } else if cmd["recv_audio"].as_bool().unwrap_or(false) {
                     self.pc.add_transceiver_from_kind(
                         RtpCodecKind::Audio,
-                        Some(RTCRtpTransceiverInit {
-                            direction: RTCRtpTransceiverDirection::Recvonly,
-                            streams: vec![],
-                            send_encodings: vec![],
-                        }),
+                        Some(RTCRtpTransceiverInit::recvonly()),
                     )?;
                 }
                 if cmd["video"].as_bool().unwrap_or(false) {
@@ -498,11 +489,7 @@ impl Client {
                 } else if cmd["recv_video"].as_bool().unwrap_or(false) {
                     self.pc.add_transceiver_from_kind(
                         RtpCodecKind::Video,
-                        Some(RTCRtpTransceiverInit {
-                            direction: RTCRtpTransceiverDirection::Recvonly,
-                            streams: vec![],
-                            send_encodings: vec![],
-                        }),
+                        Some(RTCRtpTransceiverInit::recvonly()),
                     )?;
                 }
                 if cmd["datachannel"].is_object() {

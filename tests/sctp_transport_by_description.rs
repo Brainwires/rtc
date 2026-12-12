@@ -112,10 +112,7 @@ fn a_channel_that_gets_no_id_is_closed_with_a_data_channel_failure() -> TestResu
     for id in 0..u16::MAX {
         a.create_data_channel(
             "pinned",
-            Some(RTCDataChannelInit {
-                negotiated: Some(id),
-                ..Default::default()
-            }),
+            Some(RTCDataChannelInit::new().with_negotiated(id)),
         )?;
     }
     let late = a.create_data_channel("late", None)?.id();
@@ -157,10 +154,7 @@ fn create_data_channel_without_an_available_id_is_refused_and_leaves_nothing() -
     for id in 0..u16::MAX {
         a.create_data_channel(
             "pinned",
-            Some(RTCDataChannelInit {
-                negotiated: Some(id),
-                ..Default::default()
-            }),
+            Some(RTCDataChannelInit::new().with_negotiated(id)),
         )?;
     }
     let offer = a.create_offer(None)?;
@@ -173,10 +167,7 @@ fn create_data_channel_without_an_available_id_is_refused_and_leaves_nothing() -
 
     let refused = a.create_data_channel("late", None).map(|dc| dc.id());
     assert!(
-        matches!(
-            refused,
-            Err(rtci::shared::error::Error::ErrMaxDataChannelID)
-        ),
+        matches!(refused, Err(rtci::Error::ErrMaxDataChannelID)),
         "{refused:?}"
     );
     assert_eq!(a.data_channel_ids().len(), before, "nothing was added");

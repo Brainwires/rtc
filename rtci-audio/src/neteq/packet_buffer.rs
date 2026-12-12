@@ -72,6 +72,7 @@ pub struct BufferedPacket {
 
 /// Outcome of inserting a packet into [`PacketBuffer`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum InsertStatus {
     /// Packet was stored in the buffer.
     Inserted,

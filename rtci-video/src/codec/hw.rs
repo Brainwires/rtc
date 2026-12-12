@@ -11,6 +11,7 @@ use crate::encoder::{EncodeError, VideoEncoder};
 
 /// Hardware video acceleration backend supported by `rtci-video`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum HwBackend {
     /// Apple VideoToolbox (`VideoToolbox.framework` on macOS/iOS).
     VideoToolbox,
@@ -24,6 +25,7 @@ pub enum HwBackend {
 
 /// Video codec requested from [`open_hardware_encoder`] or [`open_hardware_decoder`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum HwCodec {
     /// H.264 / AVC (Annex-B).
     H264,

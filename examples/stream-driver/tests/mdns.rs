@@ -212,7 +212,7 @@ impl Side {
         let mut media_engine = MediaEngine::default();
         media_engine.register_default_codecs()?;
         let settings =
-            SettingEngineBuilder::new().with_multicast_dns_mode(MulticastDnsMode::QueryAndGather);
+            SettingEngineBuilder::new().mdns(|s| s.with_mode(MulticastDnsMode::QueryAndGather));
         let pc = RTCPeerConnectionBuilder::new()
             .with_configuration(RTCConfigurationBuilder::new().build())
             .with_media_engine(media_engine)
@@ -261,14 +261,14 @@ async fn round(a: &mut Side, b: &mut Side) -> Result<()> {
 async fn connect(a: &mut Side, b: &mut Side, limit: Duration) -> Result<bool> {
     a.driver.pc_mut().add_transceiver_from_kind(
         RtpCodecKind::Audio,
-        Some(RTCRtpTransceiverInit {
-            direction: RTCRtpTransceiverDirection::Sendrecv,
-            streams: vec![],
-            send_encodings: vec![RTCRtpEncodingParameters {
-                active: true,
-                ..Default::default()
-            }],
-        }),
+        Some(
+            RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendrecv)
+                .with_streams(vec![])
+                .with_send_encodings(vec![RTCRtpEncodingParameters {
+                    active: true,
+                    ..Default::default()
+                }]),
+        ),
     )?;
     let now = Instant::now();
     let offer = a.driver.pc_mut().create_offer(None)?;

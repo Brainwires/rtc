@@ -184,10 +184,12 @@ async fn main() -> Result<()> {
 
     // Configure for TCP only
     let setting_engine = SettingEngineBuilder::new()
-        .with_network_types(vec![
-            ice::network_type::NetworkType::Tcp4,
-            ice::network_type::NetworkType::Tcp6,
-        ])
+        .ice(|s| {
+            s.with_network_types(vec![
+                ice::network_type::NetworkType::Tcp4,
+                ice::network_type::NetworkType::Tcp6,
+            ])
+        })
         .build();
 
     let config = RTCConfigurationBuilder::new().build();

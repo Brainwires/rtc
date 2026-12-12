@@ -52,7 +52,8 @@ use crate::record_layer::*;
 use crate::state::*;
 use std::collections::VecDeque;
 
-use shared::{error::*, replay_detector::*};
+use crate::error::*;
+use shared::replay_detector::*;
 
 use crate::config::HandshakeConfig;
 use bytes::BytesMut;
@@ -890,7 +891,7 @@ impl DTLSConnInner {
             v13.provider
                 .random()
                 .fill(&mut connection_id)
-                .map_err(|err| Error::Crypto(err.to_string()))?;
+                .map_err(Error::Crypto)?;
             connection_ids.push(connection_id);
         }
         v13.send_new_connection_id(connection_ids, immediate)
@@ -2485,9 +2486,7 @@ impl DTLSConnInner {
                             alert_level: AlertLevel::Fatal,
                             alert_description: AlertDescription::UnexpectedMessage,
                         }),
-                        Some(Error::Other(
-                            "tls12_cid record without a known content type".to_owned(),
-                        )),
+                        Some(Error::Tls12CidUnknownContentType),
                     );
                 };
                 let at = RECORD_LAYER_HEADER_SIZE + content_len;
@@ -2810,7 +2809,7 @@ impl DTLSConnInner {
                             alert_level: AlertLevel::Warning,
                             alert_description: AlertDescription::CloseNotify,
                         }),
-                        Some(Error::Other(format!("Error of Alert {a}"))),
+                        Some(Error::AlertReceived(a.to_string())),
                     );
                 }
                 if a.alert_level == AlertLevel::Fatal {

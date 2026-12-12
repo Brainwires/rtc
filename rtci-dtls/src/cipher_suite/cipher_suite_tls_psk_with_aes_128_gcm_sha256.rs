@@ -14,6 +14,8 @@ impl CipherSuiteTlsPskWithAes128GcmSha256 {
     const PRF_IV_LEN: usize = 4;
 }
 
+impl crate::cipher_suite::sealed::Sealed for CipherSuiteTlsPskWithAes128GcmSha256 {}
+
 impl CipherSuite for CipherSuiteTlsPskWithAes128GcmSha256 {
     fn to_string(&self) -> String {
         "TLS_PSK_WITH_AES_128_GCM_SHA256".to_owned()
@@ -87,16 +89,12 @@ impl CipherSuite for CipherSuiteTlsPskWithAes128GcmSha256 {
     }
 
     fn encrypt(&mut self, pkt_rlh: &RecordLayerHeader, raw: &[u8]) -> Result<Vec<u8>> {
-        let cg = self.gcm.as_mut().ok_or(Error::Other(
-            "CipherSuite has not been initialized, unable to encrypt".to_owned(),
-        ))?;
+        let cg = self.gcm.as_mut().ok_or(Error::CipherSuiteNotInitialized)?;
         cg.encrypt(pkt_rlh, raw)
     }
 
     fn decrypt(&mut self, input: &[u8]) -> Result<Vec<u8>> {
-        let cg = self.gcm.as_mut().ok_or(Error::Other(
-            "CipherSuite has not been initialized, unable to decrypt".to_owned(),
-        ))?;
+        let cg = self.gcm.as_mut().ok_or(Error::CipherSuiteNotInitialized)?;
         cg.decrypt(input)
     }
 
@@ -106,9 +104,7 @@ impl CipherSuite for CipherSuiteTlsPskWithAes128GcmSha256 {
         raw: &[u8],
         connection_id: &[u8],
     ) -> Result<Vec<u8>> {
-        let cg = self.gcm.as_mut().ok_or(Error::Other(
-            "CipherSuite has not been initialized, unable to encrypt".to_owned(),
-        ))?;
+        let cg = self.gcm.as_mut().ok_or(Error::CipherSuiteNotInitialized)?;
         cg.encrypt_with(pkt_rlh, raw, Some(connection_id))
     }
 
@@ -117,9 +113,7 @@ impl CipherSuite for CipherSuiteTlsPskWithAes128GcmSha256 {
         input: &[u8],
         connection_id: &[u8],
     ) -> Result<Vec<u8>> {
-        let cg = self.gcm.as_mut().ok_or(Error::Other(
-            "CipherSuite has not been initialized, unable to decrypt".to_owned(),
-        ))?;
+        let cg = self.gcm.as_mut().ok_or(Error::CipherSuiteNotInitialized)?;
         cg.decrypt_with(input, Some(connection_id))
     }
 }

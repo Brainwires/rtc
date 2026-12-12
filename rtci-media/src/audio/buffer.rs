@@ -19,12 +19,17 @@ use byteorder::ByteOrder;
 pub use info::BufferInfo;
 pub use layout::BufferLayout;
 use layout::{Deinterleaved, Interleaved};
-use thiserror::Error;
+
+mod sealed {
+    pub trait Sealed {}
+    impl<S, L> Sealed for super::Buffer<S, L> {}
+}
 
 /// Decodes a buffer from raw little- or big-endian bytes.
 ///
 /// `L` is the [`BufferLayout`] the decoded samples are arranged in.
-pub trait FromBytes<L>: Sized {
+/// This trait is sealed and cannot be implemented outside `rtci-media`.
+pub trait FromBytes<L>: sealed::Sealed + Sized {
     /// The error type produced by a failed conversion.
     type Error;
 
@@ -37,7 +42,9 @@ pub trait FromBytes<L>: Sized {
 }
 
 /// Encodes a buffer into raw bytes in a caller-chosen endianness.
-pub trait ToByteBufferRef<L>: Sized {
+///
+/// This trait is sealed and cannot be implemented outside `rtci-media`.
+pub trait ToByteBufferRef<L>: sealed::Sealed + Sized {
     /// The error type produced by a failed conversion.
     type Error;
 
@@ -55,19 +62,8 @@ pub trait ToByteBufferRef<L>: Sized {
     ) -> Result<usize, Self::Error>;
 }
 
-#[derive(Debug, Error, PartialEq, Eq)]
-/// Errors from converting between buffers and raw bytes.
-#[non_exhaustive]
-pub enum Error {
-    #[error("Unexpected end of buffer: (expected: {expected}, actual: {actual})")]
-    /// The byte slice was too short to hold the expected number of samples.
-    UnexpectedEndOfBuffer {
-        /// Bytes required.
-        expected: usize,
-        /// Bytes available.
-        actual: usize,
-    },
-}
+/// Errors from converting between buffers and raw bytes (unified with [`crate::Error`]).
+pub use crate::error::Error;
 
 #[derive(Eq, PartialEq, Clone, Debug)]
 /// A borrowed view of multi-channel audio: samples of type `T` in layout `L`.

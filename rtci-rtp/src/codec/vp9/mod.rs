@@ -10,8 +10,8 @@ mod vp9_test;
 mod superframe;
 pub use superframe::{VP9_MAX_SUPERFRAME_FRAMES, join_superframe, split_superframe};
 
+use crate::error::{Error, Result};
 use crate::packetizer::{Depacketizer, Payloader};
-use shared::error::{Error, Result};
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use std::fmt;
@@ -67,7 +67,7 @@ impl Vp9ScalabilityStructure {
     /// or none, at most 255 pictures in the group with at most three references each, and a
     /// first picture in temporal layer 0 (RFC 9628 section 4.2.1).
     pub fn validate(&self) -> Result<()> {
-        let fail = |what: &str| Err(Error::Other(format!("VP9 scalability structure: {what}")));
+        let fail = |what: &'static str| Err(Error::InvalidVp9ScalabilityStructure(what));
         if self.spatial_layers == 0 || self.spatial_layers > VP9_MAX_SPATIAL_ID + 1 {
             return fail("1 to 8 spatial layers");
         }
@@ -399,7 +399,7 @@ impl Vp9Payloader {
         frame: &Bytes,
         info: Option<&Vp9FrameInfo>,
     ) -> Result<Vec<Bytes>> {
-        let fail = |what: String| Err(Error::Other(format!("VP9 payloader: {what}")));
+        let fail = |what: String| Err(Error::InvalidVp9PayloaderInput(what));
         if let Some(info) = info {
             if info.temporal_id > VP9_MAX_TEMPORAL_ID || info.spatial_id > VP9_MAX_SPATIAL_ID {
                 return fail(format!(

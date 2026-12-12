@@ -5,6 +5,7 @@ use env_logger::Target;
 use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
 use log::{debug, error, trace};
+use rtci::Error;
 use rtci::interceptor::Registry;
 use rtci::media::io::ivf_reader::IVFReader;
 use rtci::media_stream::MediaStreamTrack;
@@ -28,7 +29,6 @@ use rtci::rtp_transceiver::rtp_sender::{
 };
 use rtci::rtp_transceiver::{RTCRtpSenderId, SSRC};
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use signal::http::{Body, BodyExt, Incoming};
 use std::fs::File;
@@ -416,10 +416,12 @@ async fn run(
     let local_addr = socket.local_addr()?;
 
     let setting_engine = SettingEngineBuilder::new()
-        .with_answering_dtls_role(if is_client {
-            RTCDtlsRole::Client
-        } else {
-            RTCDtlsRole::Server
+        .dtls(|s| {
+            s.with_answering_role(if is_client {
+                RTCDtlsRole::Client
+            } else {
+                RTCDtlsRole::Server
+            })
         })
         .build();
 

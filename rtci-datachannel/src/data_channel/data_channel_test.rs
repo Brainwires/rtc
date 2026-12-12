@@ -1,7 +1,7 @@
 use super::*;
+use crate::error::Result;
 use crate::message::message_type::MessageType;
 use sansio::Protocol;
-use shared::error::Result;
 
 fn create_new_association_pair() -> Result<(usize, usize)> {
     Ok((0, 0))

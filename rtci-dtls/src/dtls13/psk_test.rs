@@ -14,9 +14,9 @@ use super::suite::Suite13;
 use crate::cipher_suite::{CipherSuiteHash, CipherSuiteId};
 use crate::config::{DtlsVersion, HandshakeConfig};
 use crate::endpoint::Endpoint;
+use crate::error::{Error, Result};
 use crate::session::{ExternalPsk, MAX_TICKET_LIFETIME, MemorySessionStore, SessionStore};
 use shared::TransportProtocol;
-use shared::error::{Error, Result};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -465,7 +465,9 @@ fn the_peer_certificate_check_runs_again_on_resumption() -> Result<()> {
                 calls_in.fetch_add(1, Ordering::SeqCst);
                 assert!(!chain.is_empty());
                 if refuse_in.load(Ordering::SeqCst) {
-                    Err(Error::Other("no longer trusted".to_owned()))
+                    Err(Error::PeerCertificateRejected(
+                        "no longer trusted".to_owned(),
+                    ))
                 } else {
                     Ok(())
                 }
@@ -483,7 +485,10 @@ fn the_peer_certificate_check_runs_again_on_resumption() -> Result<()> {
     let mut pair = Pair::with(client, server)?;
     pair.run();
     assert!(!pair.client_complete);
-    assert!(matches!(pair.client_error, Some(Error::Other(_))));
+    assert!(matches!(
+        pair.client_error,
+        Some(Error::PeerCertificateRejected(_))
+    ));
     assert!(pair.client.is_connection_failed(&server_addr()));
     Ok(())
 }
@@ -1011,7 +1016,9 @@ fn counting_check() -> (Check, crate::config::VerifyPeerCertificateFn) {
         calls_in.fetch_add(1, Ordering::SeqCst);
         *chain_in.lock().unwrap() = given.to_vec();
         if refuse_in.load(Ordering::SeqCst) {
-            Err(Error::Other("no longer trusted".to_owned()))
+            Err(Error::PeerCertificateRejected(
+                "no longer trusted".to_owned(),
+            ))
         } else {
             Ok(())
         }

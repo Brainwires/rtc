@@ -41,8 +41,10 @@ async fn signalled(addresses: Vec<IpAddr>, expose_temporary: bool) -> Result<Vec
         .with_media_engine(media_engine)
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_multicast_dns_mode(MulticastDnsMode::QueryAndGather)
-                .with_multicast_dns_expose_temporary_ipv6_addresses(expose_temporary)
+                .mdns(|s| {
+                    s.with_mode(MulticastDnsMode::QueryAndGather)
+                        .with_expose_temporary_ipv6_addresses(expose_temporary)
+                })
                 .build(),
         )
         .build(Instant::now())?;

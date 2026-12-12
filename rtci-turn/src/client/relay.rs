@@ -16,8 +16,8 @@ use crate::client::credential::Credential;
 use crate::client::data_connection::{DataConnection, DataConnectionConfig};
 use crate::client::error::RequestError;
 use crate::client::{Client, Event, RelayTransport, RelayedAddr, Response};
+use crate::error::{Error, Result};
 use crate::proto::connid::ConnectionId;
-use shared::error::{Error, Result};
 use std::sync::Arc;
 
 const PERM_REFRESH_INTERVAL: Duration = Duration::from_secs(120);
@@ -480,9 +480,7 @@ impl Relay<'_> {
             return Err(not_a_udp_allocation());
         }
         if !relay.dont_fragment {
-            return Err(Error::Other(
-                "DONT-FRAGMENT is not known to be supported for this allocation".to_owned(),
-            ));
+            return Err(Error::DontFragmentUnsupported);
         }
         if !relay
             .perm_map
@@ -569,24 +567,20 @@ impl Relay<'_> {
             return Err(Error::ErrConnClosed);
         }
         if relay.transport != RelayTransport::Tcp {
-            return Err(Error::Other(
-                "Connect is for a TCP allocation (RFC 6062); this one relays UDP".to_owned(),
-            ));
+            return Err(Error::NotATcpAllocation);
         }
         if !relay.relays_family_of(&peer_addr.ip()) {
             return Err(peer_family_mismatch(peer_addr));
         }
         if relay.connecting.contains(&peer_addr) {
-            return Err(Error::Other(format!(
-                "a Connect to {peer_addr} is already outstanding"
-            )));
+            return Err(Error::ConnectAlreadyOutstanding(peer_addr));
         }
         if let Some(until) = relay.connect_hold.get(&peer_addr) {
             if now < *until {
-                return Err(Error::Other(format!(
-                    "the server could not connect to {peer_addr}; not again within {}s",
-                    CONNECT_RETRY_WAIT.as_secs()
-                )));
+                return Err(Error::ConnectRetryHeld {
+                    peer: peer_addr,
+                    retry_wait_secs: CONNECT_RETRY_WAIT.as_secs(),
+                });
             }
             relay.connect_hold.remove(&peer_addr);
         }
@@ -669,7 +663,7 @@ impl Relay<'_> {
                     ));
                     return Ok(());
                 }
-                Err(err) => RequestError::Failed(err),
+                Err(err) => RequestError::Failed(err.into()),
             }
         };
 
@@ -722,17 +716,10 @@ impl Relay<'_> {
             return Err(Error::ErrConnClosed);
         }
         if relay.transport != RelayTransport::Tcp {
-            return Err(Error::Other(
-                "a data connection is for a TCP allocation (RFC 6062); this one relays UDP"
-                    .to_owned(),
-            ));
+            return Err(Error::NotATcpAllocation);
         }
         if local_addr == self.client.local_addr {
-            return Err(Error::Other(
-                "a data connection is made from another local address than the control \
-                 connection's (RFC 6062 section 4.3)"
-                    .to_owned(),
-            ));
+            return Err(Error::DataConnectionMatchesControlAddr);
         }
         DataConnection::new(
             now,
@@ -781,9 +768,7 @@ impl Relay<'_> {
         if (family != proto::reqfamily::REQUESTED_FAMILY_IPV4 && !ipv6)
             || !relay.addrs.iter().any(|addr| addr.is_ipv6() == ipv6)
         {
-            return Err(Error::Other(format!(
-                "the allocation has no {family} relayed address"
-            )));
+            return Err(Error::MissingRelayedAddressFamily(family.to_string()));
         }
         if relay.addrs.len() == 1 {
             return self.close(now);
@@ -1334,7 +1319,7 @@ impl Relay<'_> {
         let mut updated_lifetime = proto::lifetime::Lifetime::default();
         if let Err(err) = updated_lifetime.get_from(&res) {
             // A success that does not say for how long: nothing to extend the allocation by.
-            self.refresh_failed(now, lifetime, RequestError::Failed(err));
+            self.refresh_failed(now, lifetime, RequestError::Failed(err.into()));
             return Ok(());
         }
 
@@ -1630,14 +1615,10 @@ const CONNECT_RETRY_WAIT: Duration = Duration::from_secs(10);
 
 /// The error for datagram sends on a TCP allocation, whose data goes over data connections.
 fn not_a_udp_allocation() -> Error {
-    Error::Other(
-        "this is a TCP allocation (RFC 6062): data goes over a data connection per peer".to_owned(),
-    )
+    Error::NotAUdpAllocation
 }
 
 /// The error for a peer no relayed address of the allocation can reach.
 fn peer_family_mismatch(peer_addr: SocketAddr) -> Error {
-    Error::Other(format!(
-        "{peer_addr} is not of the address family of a relayed address of the allocation"
-    ))
+    Error::PeerFamilyMismatch(peer_addr)
 }

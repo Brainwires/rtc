@@ -9,6 +9,7 @@
 
 use anyhow::Result;
 use bytes::BytesMut;
+use rtci::Error;
 use rtci::data_channel::RTCDataChannelInit;
 use rtci::peer_connection::configuration::RTCConfigurationBuilder;
 use rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder;
@@ -20,7 +21,6 @@ use rtci::peer_connection::transport::{
 };
 use rtci::peer_connection::{RTCPeerConnection, RTCPeerConnectionBuilder};
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
@@ -45,7 +45,7 @@ impl Peer {
             .with_configuration(RTCConfigurationBuilder::new().build())
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_answering_dtls_role(role)
+                    .dtls(|s| s.with_answering_role(role))
                     .build(),
             )
             .build(Instant::now())?;
@@ -122,11 +122,9 @@ async fn send_larger_than_max_message_size_is_rejected() -> Result<()> {
     let mut offer = Peer::new(RTCDtlsRole::Server).await?;
     let mut answer = Peer::new(RTCDtlsRole::Client).await?;
 
-    let init = RTCDataChannelInit {
-        ordered: true,
-        negotiated: Some(NEGOTIATED_ID),
-        ..Default::default()
-    };
+    let init = RTCDataChannelInit::new()
+        .with_ordered(true)
+        .with_negotiated(NEGOTIATED_ID);
     let offer_dc = offer
         .pc
         .create_data_channel("size", Some(init.clone()))?
@@ -185,14 +183,14 @@ async fn send_larger_than_max_message_size_is_rejected() -> Result<()> {
             max_message_size = Some(max);
 
             let mut dc = offer.pc.data_channel(offer_dc).expect("channel is open");
-            assert_eq!(
+            assert!(matches!(
                 dc.send(Instant::now(), BytesMut::zeroed(max + 1)),
                 Err(Error::ErrOutboundPacketTooLarge)
-            );
-            assert_eq!(
+            ));
+            assert!(matches!(
                 dc.send_text(Instant::now(), "a".repeat(max + 1)),
                 Err(Error::ErrOutboundPacketTooLarge)
-            );
+            ));
             assert_eq!(
                 dc.outstanding_bytes(),
                 0,

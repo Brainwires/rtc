@@ -1,3 +1,4 @@
+use crate::error::Result;
 use crate::media_stream::MediaStreamId;
 use crate::media_stream::track::MediaStreamTrack;
 use crate::peer_connection::configuration::interceptor_registry::create_stream_info;
@@ -22,7 +23,6 @@ use crate::rtp_transceiver::rtp_sender::{
 };
 use crate::rtp_transceiver::{PayloadType, SSRC};
 use interceptor::{Interceptor, StreamInfo};
-use shared::error::Result;
 use shared::time::SystemInstant;
 use std::time::{Duration, Instant};
 
@@ -383,7 +383,7 @@ impl RTCRtpReceiverInternal {
 
     pub(crate) fn set_jitter_buffer_target(&mut self, target: Option<Duration>) -> Result<()> {
         if target.is_some_and(|target| target > MAX_JITTER_BUFFER_TARGET) {
-            return Err(shared::error::Error::RangeError(
+            return Err(crate::Error::RangeError(
                 "jitterBufferTarget must be at most 4000 ms".to_string(),
             ));
         }
@@ -1490,7 +1490,7 @@ mod repair_association_test {
     //! [RFC 4588]: https://datatracker.ietf.org/doc/html/rfc4588
 
     // Imported explicitly rather than with `use super::*`: the parent module has
-    // `shared::error::Result` in scope, and the interceptor macros generate `Result<_, _>`.
+    // `crate::Result` in scope, and the interceptor macros generate `Result<_, _>`.
     use super::{RTCRtpReceiverInternal, RtpCodecKind};
     use crate::media_stream::track::MediaStreamTrack;
     use crate::peer_connection::configuration::media_engine::{
@@ -1505,7 +1505,6 @@ mod repair_association_test {
     use crate::rtp_transceiver::{PayloadType, SSRC};
     use interceptor::{Interceptor, StreamInfo, TaggedPacket};
     use sansio::Protocol;
-    use shared::error::Error;
     use std::collections::VecDeque;
     use std::sync::{Arc, Mutex};
     use std::time::Instant;
@@ -1524,7 +1523,7 @@ mod repair_association_test {
         type Rout = TaggedPacket;
         type Wout = TaggedPacket;
         type Eout = ();
-        type Error = Error;
+        type Error = interceptor::Error;
         type Time = Instant;
 
         fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), Self::Error> {

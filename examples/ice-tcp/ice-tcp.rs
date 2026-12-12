@@ -404,7 +404,7 @@ async fn run_main_loop(
                             local_addr = Some(SocketAddr::new(candidate_ip, tcp_local.port()));
 
                             let setting_engine = SettingEngineBuilder::new()
-                                .with_answering_dtls_role(RTCDtlsRole::Client)
+                                .dtls(|s| s.with_answering_role(RTCDtlsRole::Client))
                                 .build();
 
                             let config = RTCConfigurationBuilder::new()

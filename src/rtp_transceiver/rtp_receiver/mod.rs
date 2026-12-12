@@ -161,6 +161,7 @@ pub mod frame_metadata;
 pub(crate) mod internal;
 pub(crate) mod rtp_contributing_source;
 
+use crate::error::Result;
 use crate::media_stream::track::MediaStreamTrack;
 use crate::peer_connection::RTCPeerConnection;
 use crate::peer_connection::message::{RTCMessage, TaggedRTCMessage};
@@ -170,7 +171,6 @@ use crate::rtp_transceiver::rtp_sender::rtp_capabilities::RTCRtpCapabilities;
 use crate::rtp_transceiver::rtp_sender::rtp_codec::RtpCodecKind;
 use crate::rtp_transceiver::rtp_sender::rtp_receiver_parameters::RTCRtpReceiveParameters;
 use sansio::Protocol;
-use shared::error::Result;
 use std::time::Instant;
 
 pub use frame_metadata::{
@@ -335,7 +335,7 @@ impl RTCRtpReceiver<'_> {
     ///
     /// # Errors
     ///
-    /// [`Error::RangeError`](shared::error::Error::RangeError) for a target above 4000
+    /// [`Error::RangeError`](crate::Error::RangeError) for a target above 4000
     /// milliseconds (a `Duration` cannot be negative, the other value W3C refuses); the
     /// stored target is then unchanged.
     pub fn set_jitter_buffer_target(&mut self, target: Option<std::time::Duration>) -> Result<()> {
@@ -510,6 +510,7 @@ impl RTCRtpReceiver<'_> {
         if !self
             .peer_connection
             .setting_engine
+            .media
             .unnegotiated_rtcp_feedback
             && !codecs.is_empty()
             && let Some((typ, parameter)) =
@@ -517,7 +518,7 @@ impl RTCRtpReceiver<'_> {
                     &packets, codecs,
                 )
         {
-            return Err(shared::error::Error::ErrRTCPFeedbackNotNegotiated(
+            return Err(crate::Error::ErrRTCPFeedbackNotNegotiated(
                 typ.to_owned(),
                 parameter.to_owned(),
             ));
@@ -551,14 +552,14 @@ impl RTCRtpReceiver<'_> {
         packets: &[rtp::Packet],
     ) -> Result<RTCEncodedFrameMetadataKind> {
         let Some(first) = packets.first() else {
-            return Err(shared::error::Error::TypeError(
+            return Err(crate::Error::TypeError(
                 "a frame has at least one packet".to_owned(),
             ));
         };
         if packets.iter().any(|p| {
             p.header.ssrc != first.header.ssrc || p.header.timestamp != first.header.timestamp
         }) {
-            return Err(shared::error::Error::TypeError(
+            return Err(crate::Error::TypeError(
                 "the packets of a frame share their SSRC and RTP timestamp".to_owned(),
             ));
         }
@@ -771,7 +772,7 @@ impl RTCRtpReceiver<'_> {
     pub fn send_key_frame_request(&mut self, now: Instant) -> Result<bool> {
         use rtcp::payload_feedbacks::full_intra_request::{FirEntry, FullIntraRequest};
         if self.receiver().kind() != RtpCodecKind::Video {
-            return Err(shared::error::Error::InvalidStateError);
+            return Err(crate::Error::InvalidStateError);
         }
         let transceiver = &self.peer_connection.rtp_transceivers[self.id.0];
         let receiving = !transceiver.stopped() && transceiver.current_direction().has_recv();
@@ -879,13 +880,13 @@ impl RTCRtpReceiver<'_> {
         if !received {
             return Ok(());
         }
-        self.peer_connection.interceptor.handle_write(
+        Ok(self.peer_connection.interceptor.handle_write(
             interceptor::NackControl::Horizon {
                 media_ssrc: ssrc,
                 oldest_useful,
             }
             .into_packet(now),
-        )
+        )?)
     }
 }
 

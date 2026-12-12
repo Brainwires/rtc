@@ -236,7 +236,7 @@ fn build_pc(
         .set_session_bitrate_limit(Some(MAX_BPS));
     let mut settings = SettingEngineBuilder::new().with_crypto_provider(provider);
     if let Some(limits) = receive_limits {
-        settings = settings.with_video_receive_limits(limits);
+        settings = settings.sdp(|s| s.with_video_receive_limits(limits));
     }
     let mut pc = RTCPeerConnectionBuilder::new()
         .with_configuration(RTCConfigurationBuilder::new().build())
@@ -357,7 +357,7 @@ impl Call {
     }
 
     /// The call with, besides, the receiver's video receive limits (its `a=imageattr recv`
-    /// lines, `SettingEngineBuilder::with_video_receive_limits`; `None`: no line).
+    /// lines, `SdpSettings::with_video_receive_limits`; `None`: no line).
     fn with_options(
         link: Link,
         seed: u64,
@@ -641,7 +641,7 @@ impl Call {
                     }
                 }
                 Ok(None) => DecodeOutcome::Failed,
-                Err(DecodeError::NeedKeyFrame) | Err(DecodeError::Corrupt(_)) => {
+                Err(DecodeError::NeedKeyFrame) | Err(DecodeError::Corrupt(_)) | Err(_) => {
                     self.decode_errors += 1;
                     DecodeOutcome::Failed
                 }
@@ -1384,7 +1384,7 @@ fn a_picture_no_imageattr_set_permits_is_not_sent() -> Result<()> {
     let refused = video.send_frame(&mut call.spc, now, now, &picture.view());
     match refused {
         Err(rtci_video::engine::Error::Engine(message)) => assert!(
-            message.contains("imageattr"),
+            message.to_string().contains("imageattr"),
             "refused for the imageattr: {message}"
         ),
         other => bail!("not refused: {other:?}"),

@@ -92,7 +92,7 @@ impl World {
                 pc: RTCPeerConnectionBuilder::new()
                     .with_setting_engine(
                         SettingEngineBuilder::new()
-                            .with_answering_dtls_role(answering_role)
+                            .dtls(|s| s.with_answering_role(answering_role))
                             .build(),
                     )
                     .build(now)?,

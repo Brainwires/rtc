@@ -11,7 +11,7 @@
 
 use std::io::Cursor;
 
-use shared::error::Result;
+use crate::error::Result;
 
 use super::session::*;
 use crate::attribute::*;

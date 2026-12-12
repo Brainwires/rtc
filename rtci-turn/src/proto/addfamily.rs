@@ -6,7 +6,7 @@ use stun::checks::*;
 use stun::message::*;
 
 use super::reqfamily::{REQUESTED_FAMILY_IPV4, REQUESTED_FAMILY_IPV6, RequestedAddressFamily};
-use shared::error::{Error, Result};
+use stun::error::{Error, Result};
 
 /// The `ADDITIONAL-ADDRESS-FAMILY` attribute type (0x8000), comprehension-optional.
 pub const ATTR_ADDITIONAL_ADDRESS_FAMILY: AttrType = AttrType(0x8000);
@@ -35,7 +35,7 @@ impl Setter for AdditionalAddressFamily {
     /// Fails for any family but IPv6: RFC 8656 §7.1 has the value be 0x02.
     fn add_to(&self, m: &mut Message) -> Result<()> {
         if self.0 != REQUESTED_FAMILY_IPV6 {
-            return Err(Error::ErrInvalidRequestedFamilyValue);
+            return Err(Error::InvalidAddressFamily(0));
         }
         let mut v = vec![0; ADDITIONAL_FAMILY_SIZE];
         v[0] = self.0.0;
@@ -55,7 +55,7 @@ impl Getter for AdditionalAddressFamily {
             ADDITIONAL_FAMILY_SIZE,
         )?;
         if v[0] != REQUESTED_FAMILY_IPV4.0 && v[0] != REQUESTED_FAMILY_IPV6.0 {
-            return Err(Error::ErrInvalidRequestedFamilyValue);
+            return Err(Error::InvalidAddressFamily(0));
         }
         self.0 = RequestedAddressFamily(v[0]);
         Ok(())

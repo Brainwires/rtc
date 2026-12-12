@@ -20,6 +20,7 @@
 pub(crate) mod burst;
 pub(crate) mod sequence;
 
+use crate::error::Error;
 use crate::jitterbuffer::discards::JitterBufferDiscards;
 use crate::rfc8888::sender::random_ssrc;
 use crate::rtcp_session::RtcpSessionEvent;
@@ -33,7 +34,6 @@ use rtcp::extended_report::{
 use sansio::Protocol;
 use sequence::SequenceExtender;
 use shared::TransportContext;
-use shared::error::Error;
 use shared::marshal::MarshalSize;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex};

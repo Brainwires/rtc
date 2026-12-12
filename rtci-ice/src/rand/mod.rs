@@ -1,5 +1,5 @@
+use crate::error::Result;
 use crypto::RTCRandom;
-use shared::error::{Error, Result};
 use shared::util::generate_crypto_random_string;
 
 #[cfg(test)]
@@ -38,9 +38,7 @@ fn generate_string_with_random(
     let mut output = String::with_capacity(length);
     let mut random_bytes = [0_u8; 64];
     while output.len() < length {
-        random
-            .fill(&mut random_bytes)
-            .map_err(|error| Error::Crypto(error.to_string()))?;
+        random.fill(&mut random_bytes)?;
         for byte in random_bytes {
             if byte as usize >= acceptance_limit {
                 continue;
@@ -70,9 +68,7 @@ pub(crate) fn generate_pwd_with_random(random: &dyn RTCRandom) -> Result<String>
 /// Generates the 64-bit ICE role-conflict tie breaker from the agent's random provider.
 pub(crate) fn generate_tie_breaker(random: &dyn RTCRandom) -> Result<u64> {
     let mut bytes = [0_u8; std::mem::size_of::<u64>()];
-    random
-        .fill(&mut bytes)
-        .map_err(|error| Error::Crypto(error.to_string()))?;
+    random.fill(&mut bytes)?;
     Ok(u64::from_be_bytes(bytes))
 }
 

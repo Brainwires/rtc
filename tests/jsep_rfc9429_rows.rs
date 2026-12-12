@@ -263,7 +263,7 @@ fn the_session_id_is_63_random_bits() -> TestResult {
 /// RFC 9429 section 5.2.1: "the 'a=crypto', 'a=key-mgmt' and 'a=ice-lite' attributes MUST NOT
 /// be included" in an offer, nor (section 5.3.1) in an answer. A default offer of audio,
 /// video and a data channel, and the answer to it, have none of the three, at either level.
-/// (`SettingEngineBuilder::with_lite(true)` is a server option outside JSEP; it writes
+/// (`IceSettings::with_lite(true)` is a server option outside JSEP; it writes
 /// `a=ice-lite`.)
 #[test]
 fn a_default_offer_and_answer_have_no_crypto_key_mgmt_or_ice_lite() -> TestResult {

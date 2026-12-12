@@ -1,7 +1,7 @@
 use super::*;
+use crate::error::Result;
 use crate::message::name::*;
 use crate::message::packer::*;
-use shared::error::Result;
 
 // An SRVResource is an SRV Resource record.
 #[derive(Default, Debug, Clone, PartialEq, Eq)]

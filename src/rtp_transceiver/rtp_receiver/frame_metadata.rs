@@ -28,6 +28,7 @@ const MAX_DESCRIBED_FRAMES: usize = 512;
 /// W3C webrtc-encoded-transform 4.3 `type` of an `RTCEncodedVideoFrame`
 /// (`EncodedVideoChunkType`, with the frame without data of `RTCEncodedVideoFrameType`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum RTCEncodedVideoFrameType {
     /// A frame without data.
     Empty,

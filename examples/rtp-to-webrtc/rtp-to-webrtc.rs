@@ -3,6 +3,7 @@ use bytes::BytesMut;
 use clap::Parser;
 use env_logger::Target;
 use log::{debug, error, trace};
+use rtci::Error;
 use rtci::interceptor::Registry;
 use rtci::media_stream::MediaStreamTrack;
 use rtci::peer_connection::RTCPeerConnectionBuilder;
@@ -21,7 +22,6 @@ use rtci::rtp_transceiver::rtp_sender::{
     RTCRtpCodec, RTCRtpCodingParameters, RTCRtpEncodingParameters, RtpCodecKind,
 };
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 use rtci::shared::marshal::Unmarshal;
 use rtci::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use std::fs::OpenOptions;
@@ -109,7 +109,7 @@ async fn run_peer_connection(offer: RTCSessionDescription, rtp_listener: UdpSock
     // the PAC timer stands in for it (RFC 8863 section 5; W3C webrtc-pc 5.6.4).
     let setting_engine: SettingEngine =
         rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder::new()
-            .with_ice_failed_without_end_of_candidates(true)
+            .ice(|s| s.with_failed_without_end_of_candidates(true))
             .build();
 
     // Create a MediaEngine with VP8 support

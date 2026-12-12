@@ -7,13 +7,13 @@ mod jsep_common;
 use std::time::Instant;
 
 use jsep_common::{TestResult, exchange, media_sections, mid_of, video_track};
+use rtci::Error;
 use rtci::peer_connection::configuration::RTCConfigurationBuilder;
 use rtci::peer_connection::configuration::media_engine::MediaEngine;
 use rtci::peer_connection::cryptex::RTCRtpHeaderEncryptionPolicy;
 use rtci::peer_connection::event::RTCPeerConnectionEvent;
 use rtci::peer_connection::{RTCPeerConnection, RTCPeerConnectionBuilder};
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 
 fn peer(
     configuration: RTCConfigurationBuilder,
@@ -101,24 +101,24 @@ fn the_policies_cannot_change_after_construction() -> TestResult {
             .with_rtp_header_encryption_policy(RTCRtpHeaderEncryptionPolicy::Require),
         RTCConfigurationBuilder::new().with_always_negotiate_data_channels(true),
     ] {
-        assert_eq!(
+        assert!(matches!(
             pc.set_configuration(changed.build()),
             Err(Error::InvalidModificationError)
-        );
+        ));
     }
     pc.set_configuration(RTCConfigurationBuilder::new().build())?;
 
     pc.add_track(video_track("v", 0x0a03_0101))?;
     let offer = pc.create_offer(None)?;
     pc.set_local_description(Instant::now(), offer)?;
-    assert_eq!(
+    assert!(matches!(
         pc.set_rtp_header_encryption_policy(RTCRtpHeaderEncryptionPolicy::Disable),
         Err(Error::InvalidModificationError)
-    );
-    assert_eq!(
+    ));
+    assert!(matches!(
         pc.set_always_negotiate_data_channels(true),
         Err(Error::InvalidModificationError)
-    );
+    ));
     assert_eq!(
         pc.rtp_header_encryption_policy(),
         RTCRtpHeaderEncryptionPolicy::Negotiate

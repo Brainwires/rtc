@@ -4,12 +4,12 @@
 
 use crate::cipher_suite::{CipherSuite, CipherSuiteHash, CipherSuiteId};
 use crate::client_certificate_type::ClientCertificateType;
+use crate::error::{Error, Result};
 use crate::record_layer::record_layer_header::RecordLayerHeader;
 use crypto::{
     AeadAlgorithm, CryptoAlgorithm, HashAlgorithm, HeaderMaskAlgorithm, HmacAlgorithm, RTCCrypto,
     RTCCryptoProvider,
 };
-use shared::error::{Error, Result};
 use std::sync::Arc;
 
 /// A TLS 1.3 cipher suite.
@@ -139,6 +139,7 @@ impl Suite13 {
 /// ([`State::cipher_suite`](crate::state::State::cipher_suite)). Its record protection is the
 /// DTLS 1.3 record layer's, with keys per epoch, so the DTLS 1.2 entry points of the trait
 /// refuse.
+impl crate::cipher_suite::sealed::Sealed for Suite13 {}
 impl CipherSuite for Suite13 {
     fn to_string(&self) -> String {
         format!("{}", self.id)

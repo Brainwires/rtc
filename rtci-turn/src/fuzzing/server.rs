@@ -119,7 +119,7 @@ fn attributes(mut program: &[u8]) -> Vec<Box<dyn Setter>> {
 struct RawAttr(AttrType, Vec<u8>);
 
 impl Setter for RawAttr {
-    fn add_to(&self, m: &mut Message) -> shared::error::Result<()> {
+    fn add_to(&self, m: &mut Message) -> stun::Result<()> {
         m.add(self.0, &self.1);
         Ok(())
     }

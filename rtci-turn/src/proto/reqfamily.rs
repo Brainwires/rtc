@@ -7,7 +7,7 @@ use stun::attributes::*;
 use stun::checks::*;
 use stun::message::*;
 
-use shared::error::{Error, Result};
+use stun::error::{Error, Result};
 
 // Values for RequestedAddressFamily as defined in RFC 8656 Section 18.6.
 /// Requests an IPv4 relayed address.
@@ -57,7 +57,9 @@ impl Getter for RequestedAddressFamily {
         )?;
 
         if v[0] != REQUESTED_FAMILY_IPV4.0 && v[0] != REQUESTED_FAMILY_IPV6.0 {
-            return Err(Error::Other("ErrInvalidRequestedFamilyValue".into()));
+            return Err(Error::InvalidAttributeValue(
+                "ErrInvalidRequestedFamilyValue".into(),
+            ));
         }
         self.0 = v[0];
         Ok(())

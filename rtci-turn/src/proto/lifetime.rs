@@ -4,9 +4,9 @@ mod lifetime_test;
 use std::fmt;
 use std::time::Duration;
 
-use shared::error::Result;
 use stun::attributes::*;
 use stun::checks::*;
+use stun::error::Result;
 use stun::message::*;
 
 /// `DEFAULT_LIFETIME` in RFC 8656 is 10 minutes.

@@ -13,8 +13,8 @@ use std::io::Read;
 use byteorder::{LittleEndian, ReadBytesExt};
 use bytes::BytesMut;
 
+use crate::error::{Error, Result};
 use crate::io::ResetFn;
-use shared::error::{Error, Result};
 
 /// The four-byte signature every IVF file starts with.
 pub const IVF_FILE_HEADER_SIGNATURE: &[u8] = b"DKIF";

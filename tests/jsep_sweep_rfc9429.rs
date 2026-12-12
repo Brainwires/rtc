@@ -60,7 +60,7 @@ fn candidates_and_end_of_candidates_are_in_the_tagged_section_only() -> TestResu
 
 /// A remote offer of one video section with `transport` (ICE and DTLS lines) at session
 /// level and `media` lines in the section.
-fn offer(session: &str, media: &str) -> Result<RTCSessionDescription, rtci::shared::error::Error> {
+fn offer(session: &str, media: &str) -> Result<RTCSessionDescription, rtci::Error> {
     RTCSessionDescription::offer(crlf(&format!(
         "{SESSION}{session}a=group:BUNDLE 0\nm=video 9 UDP/TLS/RTP/SAVPF 96\nc=IN IP4 0.0.0.0\n\
          {media}a=mid:0\na=sendrecv\na=rtcp-mux\na=rtpmap:96 VP8/90000\n"
@@ -323,7 +323,7 @@ fn trailing_white_space_in_a_value_is_refused_only_when_asked() -> TestResult {
             .with_media_engine(media_engine)
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_strict_sdp_attribute_grammar(strict)
+                    .sdp(|s| s.with_strict_attribute_grammar(strict))
                     .build(),
             )
             .build(Instant::now())?)

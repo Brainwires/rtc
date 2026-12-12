@@ -18,8 +18,8 @@ use std::io::{Cursor, Read};
 use byteorder::{LittleEndian, ReadBytesExt};
 use bytes::BytesMut;
 
+use crate::error::{Error, Result};
 use crate::io::ResetFn;
-use shared::error::{Error, Result};
 
 /// Page header flag: this page continues a packet from the previous page.
 pub const PAGE_HEADER_TYPE_CONTINUATION_OF_STREAM: u8 = 0x00;

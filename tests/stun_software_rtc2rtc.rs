@@ -1,7 +1,7 @@
 //! The SOFTWARE attribute of the STUN messages of a call (RFC 8489 section 14.14), between two
 //! `rtci` peers on an in-memory network and a virtual clock: `rtci-ice` and its version by
 //! default (sections 6.1 and 6.3.1.1: requests and success responses "SHOULD" carry one),
-//! the text `SettingEngineBuilder::with_ice_software` names, or none at all with
+//! the text `IceSettings::with_software` names, or none at all with
 //! `with_ice_software(None)` (section 16.1.2: "Implementers SHOULD make usage of the SOFTWARE
 //! attribute a configurable option"), for an application that must not put an implementation fingerprint on the wire.
 
@@ -39,7 +39,7 @@ fn stun_software(datagrams: &[Vec<u8>]) -> Vec<(MessageClass, Option<String>)> {
 fn call(software: Option<Option<String>>) -> Result<World> {
     let mut settings = SettingEngineBuilder::new();
     if let Some(software) = software {
-        settings = settings.with_ice_software(software);
+        settings = settings.ice(|s| s.with_software(software));
     }
     let mut world = World::new(
         Peer::new("10.0.0.1:5000", settings.build())?,
@@ -110,7 +110,7 @@ fn an_ice_software_of_128_characters_fails_the_peer_connection() {
         let built = RTCPeerConnectionBuilder::new()
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_ice_software(Some(software.clone()))
+                    .ice(|s| s.with_software(Some(software.clone())))
                     .build(),
             )
             .build(Instant::now());

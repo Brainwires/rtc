@@ -45,12 +45,12 @@
 //! or less: the breaker's timescale is the receiver's reporting timescale, as the RFC has it.
 
 use crate::Interceptor;
+use crate::error::Error;
 use crate::never_sent::NeverSent;
 use crate::stream_info::StreamInfo;
 use crate::twcc::flow_ssrcs;
 use crate::{Packet, TaggedPacket};
 use sansio::Protocol;
-use shared::error::Error;
 use shared::marshal::MarshalSize;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};

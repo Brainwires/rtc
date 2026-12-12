@@ -278,10 +278,10 @@ fn a_handshake_nobody_answers_fails_at_its_configured_deadline() -> Result<()> {
         .poll_timeout(&server_addr())
         .expect("the deadline is the next timeout");
     assert_eq!(now.duration_since(start), Duration::from_secs(30));
-    assert_eq!(
+    assert!(matches!(
         client.handle_timeout(server_addr(), now),
         Err(Error::ErrHandshakeTimeout)
-    );
+    ));
     assert!(client.is_connection_failed(&server_addr()));
     assert_eq!(client.poll_timeout(&server_addr()), None);
     // RFC 6347 4.2.7: nothing is retransmitted after the association has failed.
@@ -368,7 +368,7 @@ fn the_retransmission_timer_follows_its_configuration() -> Result<()> {
     };
     // 50, 100, 200, then 300 at a time, until the deadline one second in.
     assert_eq!(fired, vec![50, 150, 350, 650, 950, 1000]);
-    assert_eq!(result, Error::ErrHandshakeTimeout);
+    assert!(matches!(result, Error::ErrHandshakeTimeout));
     Ok(())
 }
 
@@ -669,7 +669,7 @@ fn a_received_fatal_alert_closes_the_association_unanswered() -> Result<()> {
         None,
         plaintext_alert(FATAL, HANDSHAKE_FAILURE, 5),
     );
-    assert_eq!(result.err(), Some(Error::ErrAlertFatalOrClose));
+    assert!(matches!(result.err(), Some(Error::ErrAlertFatalOrClose)));
     assert!(
         take_transmits(&mut server).is_empty(),
         "a fatal alert is not answered"
@@ -2149,10 +2149,7 @@ fn a_nameless_client_that_verifies_by_name_is_refused() -> Result<()> {
             .with_cipher_suites(vec![SUITE])
     };
     assert!(
-        matches!(
-            verifying().build(true, None),
-            Err(Error::Other(message)) if message.contains("server name")
-        ),
+        matches!(verifying().build(true, None), Err(Error::MissingServerName)),
         "no name to verify the certificate against"
     );
     verifying()

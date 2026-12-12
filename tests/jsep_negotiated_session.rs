@@ -32,7 +32,6 @@ use rtci::rtp_transceiver::rtp_sender::{
     RTCPFeedback, RTCRtpCodec, RTCRtpCodecParameters, RtpCodecKind,
 };
 use rtci::sansio::Protocol;
-use rtci::shared::error::Error;
 
 #[derive(Debug, Clone, PartialEq)]
 enum Control {
@@ -55,10 +54,10 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for Probe {
     type Rout = TaggedPacket;
     type Wout = TaggedPacket;
     type Eout = ();
-    type Error = Error;
+    type Error = rtci::interceptor::Error;
     type Time = Instant;
 
-    fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), Error> {
+    fn handle_read(&mut self, msg: TaggedPacket) -> Result<(), rtci::interceptor::Error> {
         self.read_queue.push_back(msg);
         Ok(())
     }
@@ -67,7 +66,7 @@ impl Protocol<TaggedPacket, TaggedPacket, ()> for Probe {
         self.read_queue.pop_front()
     }
 
-    fn handle_write(&mut self, msg: TaggedPacket) -> Result<(), Error> {
+    fn handle_write(&mut self, msg: TaggedPacket) -> Result<(), rtci::interceptor::Error> {
         let mut seen = self.seen.lock().expect("probe");
         if let Some(control) = msg.message.custom::<RtcpSessionControl>() {
             seen.push(Control::Session(control.clone()));
@@ -242,11 +241,13 @@ fn negotiate(
 fn add_media(pc: &mut RTCPeerConnection) -> TestResult {
     pc.add_transceiver_from_kind(
         RtpCodecKind::Audio,
-        Some(rtci::rtp_transceiver::RTCRtpTransceiverInit {
-            direction: rtci::rtp_transceiver::RTCRtpTransceiverDirection::Recvonly,
-            streams: vec![],
-            send_encodings: vec![],
-        }),
+        Some(
+            rtci::rtp_transceiver::RTCRtpTransceiverInit::with_direction(
+                rtci::rtp_transceiver::RTCRtpTransceiverDirection::Recvonly,
+            )
+            .with_streams(vec![])
+            .with_send_encodings(vec![]),
+        ),
     )?;
     pc.add_track(video_track("camera", 0x0a0a_0a0a))?;
     Ok(())
