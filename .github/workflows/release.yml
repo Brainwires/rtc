@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 env:
   CARGO_TERM_COLOR: always
@@ -47,6 +49,39 @@ jobs:
         with:
           toolchain: stable
 
+      - name: Install cargo-cyclonedx
+        uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+        with:
+          tool: cargo-cyclonedx
+
+      - name: Generate CycloneDX 1.5 SBOM, source archive, and SHA256SUMS
+        run: |
+          cargo generate-lockfile
+          cargo cyclonedx --format json --spec-version 1.5 --override-filename rtci-sbom
+          test -f rtci-sbom.cdx.json
+          git archive --format=tar.gz \
+            --prefix="rtci-${GITHUB_REF_NAME}/" \
+            -o "rtci-${GITHUB_REF_NAME}-source.tar.gz" \
+            HEAD
+          sha256sum \
+            "rtci-${GITHUB_REF_NAME}-source.tar.gz" \
+            rtci-sbom.cdx.json \
+            > SHA256SUMS
+
+      - name: Attest SLSA v1 build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            rtci-${{ github.ref_name }}-source.tar.gz
+            rtci-sbom.cdx.json
+            SHA256SUMS
+
+      - name: Attest CycloneDX SBOM
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-path: rtci-${{ github.ref_name }}-source.tar.gz
+          sbom-path: rtci-sbom.cdx.json
+
       - name: Download changelog
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -56,6 +91,10 @@ jobs:
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           body_path: RELEASE_NOTES.md
+          files: |
+            rtci-${{ github.ref_name }}-source.tar.gz
+            rtci-sbom.cdx.json
+            SHA256SUMS
           token: ${{ secrets.GITHUB_TOKEN }}
 
       # This is the only workflow a version tag starts.

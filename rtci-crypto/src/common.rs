@@ -724,7 +724,7 @@ impl crate::Mac for RustCryptoHmacSha1 {
     }
 }
 
-fn check_blocks(blocks: &[u8]) -> Result<(), CryptoError> {
+pub(crate) fn check_blocks(blocks: &[u8]) -> Result<(), CryptoError> {
     if blocks.is_empty() || !blocks.len().is_multiple_of(AES_BLOCK_LEN) {
         return Err(CryptoError::OutputTooSmall {
             required: blocks

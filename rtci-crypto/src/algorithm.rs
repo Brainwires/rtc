@@ -191,6 +191,10 @@ pub enum SignatureScheme {
     /// signature with a hash other than the curve's (RFC 5246 section 7.4.1.4.1, RFC 8422
     /// section 5.10), for verification. TLS 1.3 never names it (RFC 8446 section 4.2.3).
     EcdsaP256Sha384,
+    /// FIPS 204 ML-DSA-87 (`draft-ietf-tls-mldsa` code point `0x0906`, OID
+    /// `2.16.840.1.101.3.4.3.19`): 2,592-byte raw public key and 4,627-byte signature.
+    /// TLS 1.3 / DTLS 1.3 only (CNSA 2.0 quantum-resistant authentication).
+    MlDsa87,
 }
 
 /// The encoding of public-key bytes.
@@ -205,6 +209,8 @@ pub enum PublicKeyEncoding {
     Ed25519Raw,
     /// PKCS#1 DER `RSAPublicKey`.
     RsaPkcs1Der,
+    /// Raw 2,592-byte FIPS 204 ML-DSA-87 public key (RFC 9881 SPKI BIT STRING payload).
+    MlDsa87Raw,
 }
 
 /// Borrowed public-key bytes with an explicit encoding.

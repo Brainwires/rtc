@@ -110,6 +110,78 @@ fn server_cert_verifier(
     Ok(verifier)
 }
 
+/// NSA Commercial National Security Algorithm Suite 2.0 (CNSA 2.0) compliance policy.
+///
+/// Locks DTLS (and, when applied via `rtci`, SRTP, TURN-over-TLS, and SDP certificate
+/// fingerprints) to CNSA 2.0 approved algorithms with strict downgrade refusal:
+///
+/// - **Protocol:** DTLS 1.3 only (hard-rejects DTLS 1.2).
+/// - **Key Exchange:** `SecP384r1MLKEM1024` (`0x11ED`) only (hard-rejects `X25519MLKEM768`,
+///   X25519, P-256, and P-384).
+/// - **DTLS Cipher Suite:** `TLS_AES_256_GCM_SHA384` only.
+/// - **SRTP Protection Profile:** `SRTP_AEAD_AES_256_GCM` only.
+/// - **Peer Authentication:** FIPS 204 `ML-DSA-87` (`0x0906`) only when
+///   [`require_pqc_auth`](Self::require_pqc_auth) is `true`, or `[ML-DSA-87, ECDSA-P384-SHA384]`
+///   during CNSA 2.0 transition when `false` (always rejecting RSA, P-256, and Ed25519).
+/// - **Provider:** requires a crypto provider supporting `ML-DSA-87`, `SecP384r1MLKEM1024`,
+///   `AES-256-GCM`, and `SHA-384` (`crypto-aws-lc-rs` or `crypto-aws-lc-fips`; `ring` is
+///   rejected).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Cnsa20Policy {
+    /// When `true`, only FIPS 204 `ML-DSA-87` (`0x0906`) is permitted for DTLS 1.3 peer
+    /// authentication. When `false` (transitional CNSA 2.0), `ML-DSA-87` is preferred and
+    /// `ECDSA-P384-SHA384` (`0x0503`) is also permitted; RSA, P-256, and Ed25519 are always
+    /// rejected.
+    pub require_pqc_auth: bool,
+}
+
+impl Default for Cnsa20Policy {
+    fn default() -> Self {
+        Self::transitional()
+    }
+}
+
+impl Cnsa20Policy {
+    /// Strict CNSA 2.0 policy requiring quantum-resistant `ML-DSA-87` (`0x0906`) peer
+    /// authentication only (rejects ECDSA, RSA, and Ed25519).
+    #[must_use]
+    pub const fn strict() -> Self {
+        Self {
+            require_pqc_auth: true,
+        }
+    }
+
+    /// Transitional CNSA 2.0 policy preferring `ML-DSA-87` (`0x0906`) and also permitting
+    /// `ECDSA-P384-SHA384` (`0x0503`) during migration (always rejects RSA, P-256, and Ed25519).
+    #[must_use]
+    pub const fn transitional() -> Self {
+        Self {
+            require_pqc_auth: false,
+        }
+    }
+
+    /// Configures whether post-quantum `ML-DSA-87` authentication is strictly required.
+    #[must_use]
+    pub const fn with_require_pqc_auth(mut self, require_pqc_auth: bool) -> Self {
+        self.require_pqc_auth = require_pqc_auth;
+        self
+    }
+
+    /// Returns the ordered list of DTLS 1.3 signature schemes permitted by this policy.
+    #[must_use]
+    pub fn allowed_signature_schemes(&self) -> Vec<SignatureScheme> {
+        if self.require_pqc_auth {
+            vec![SignatureScheme::MlDsa87]
+        } else {
+            vec![
+                SignatureScheme::MlDsa87,
+                SignatureScheme::EcdsaWithP384AndSha384,
+            ]
+        }
+    }
+}
+
 /// Config is used to configure a DTLS client or server.
 /// After a Config is passed to a DTLS function it must not be modified.
 ///
@@ -170,6 +242,7 @@ pub struct ConfigBuilder {
     post_quantum_key_share: bool,
     prefer_post_quantum_1024: bool,
     require_post_quantum_key_exchange: bool,
+    cnsa_2_0: Option<Cnsa20Policy>,
     psk: Option<PskCallback>,
     psk_identity_hint: Option<Vec<u8>>,
     session_tickets: u8,
@@ -225,6 +298,7 @@ impl Default for ConfigBuilder {
             post_quantum_key_share: true,
             prefer_post_quantum_1024: false,
             require_post_quantum_key_exchange: false,
+            cnsa_2_0: None,
             psk: None,
             psk_identity_hint: None,
             session_tickets: 0,
@@ -563,6 +637,25 @@ impl ConfigBuilder {
     /// its DTLS associations.
     pub fn with_require_post_quantum_key_exchange(mut self, require: bool) -> Self {
         self.require_post_quantum_key_exchange = require;
+        self
+    }
+
+    /// Locks this DTLS configuration to the NSA CNSA 2.0 compliance profile ([`Cnsa20Policy`]):
+    /// DTLS 1.3 only, `SecP384r1MLKEM1024` key exchange only, `TLS_AES_256_GCM_SHA384` only,
+    /// `SRTP_AEAD_AES_256_GCM` only (when SRTP profiles are configured), and `ML-DSA-87` (plus
+    /// optionally `ECDSA-P384-SHA384` when `policy.require_pqc_auth == false`) peer
+    /// authentication only.
+    pub fn with_cnsa_2_0(mut self, policy: Cnsa20Policy) -> Self {
+        self.cnsa_2_0 = Some(policy);
+        self.min_version = DtlsVersion::Dtls1_3;
+        self.max_version = DtlsVersion::Dtls1_3;
+        self.cipher_suites = vec![CipherSuiteId::Tls_Aes_256_Gcm_Sha384];
+        self.signature_schemes = policy.allowed_signature_schemes();
+        self.post_quantum_key_share = true;
+        self.prefer_post_quantum_1024 = true;
+        self.require_post_quantum_key_exchange = true;
+        self.insecure_hashes = false;
+        self.insecure_verification = false;
         self
     }
 
@@ -992,8 +1085,120 @@ impl ConfigBuilder {
             return Err(Error::ErrIdentityNoPsk);
         }
 
-        self.offered_cipher_suites(is_client)?;
+        let dtls12_effective = self.min_version == DtlsVersion::Dtls1_2
+            && !self.require_post_quantum_key_exchange
+            && (self.cipher_suites.is_empty() || !self.configured_suites(false).is_empty());
+        if dtls12_effective {
+            self.offered_cipher_suites(is_client)?;
+        }
 
+        Ok(())
+    }
+
+    fn validate_cnsa_2_0(
+        &self,
+        policy: Cnsa20Policy,
+        crypto: &dyn crypto::RTCCrypto,
+    ) -> Result<()> {
+        if self.min_version != DtlsVersion::Dtls1_3 || self.max_version != DtlsVersion::Dtls1_3 {
+            return Err(Error::Cnsa20PolicyViolation(
+                "CNSA 2.0 requires DTLS 1.3 only (min_version = max_version = Dtls1_3)",
+            ));
+        }
+        if self.psk.is_some() || !self.external_psks.is_empty() {
+            return Err(Error::Cnsa20PolicyViolation(
+                "CNSA 2.0 does not permit pre-shared key authentication",
+            ));
+        }
+        if self.insecure_hashes || self.insecure_verification {
+            return Err(Error::Cnsa20PolicyViolation(
+                "CNSA 2.0 forbids insecure_hashes and insecure_verification",
+            ));
+        }
+        if !self.post_quantum_key_share {
+            return Err(Error::Cnsa20PolicyViolation(
+                "CNSA 2.0 requires post-quantum hybrid key exchange (SecP384r1MLKEM1024)",
+            ));
+        }
+        // Check provider capabilities (rejects `ring` and any provider lacking CNSA 2.0 primitives).
+        let required_algs = [
+            (
+                crypto::CryptoAlgorithm::KeyExchange(
+                    crypto::KeyExchangeAlgorithm::SecP384r1MlKem1024,
+                ),
+                "crypto provider must support SecP384r1MLKEM1024 (use crypto-aws-lc-rs or crypto-aws-lc-fips)",
+            ),
+            (
+                crypto::CryptoAlgorithm::Aead(crypto::AeadAlgorithm::Aes256Gcm),
+                "crypto provider must support AES-256-GCM",
+            ),
+            (
+                crypto::CryptoAlgorithm::Hash(crypto::HashAlgorithm::Sha384),
+                "crypto provider must support SHA-384",
+            ),
+            (
+                crypto::CryptoAlgorithm::Hmac(crypto::HmacAlgorithm::Sha384),
+                "crypto provider must support HMAC-SHA-384",
+            ),
+            (
+                crypto::CryptoAlgorithm::Signature(crypto::SignatureScheme::MlDsa87),
+                "crypto provider must support FIPS 204 ML-DSA-87 (use crypto-aws-lc-rs or crypto-aws-lc-fips)",
+            ),
+        ];
+        for (alg, msg) in required_algs {
+            if !crypto.supports(alg) {
+                return Err(Error::Cnsa20PolicyViolation(msg));
+            }
+        }
+        // Cipher suites must be exclusively TLS_AES_256_GCM_SHA384.
+        if self.cipher_suites.is_empty()
+            || self
+                .cipher_suites
+                .iter()
+                .any(|s| *s != CipherSuiteId::Tls_Aes_256_Gcm_Sha384)
+        {
+            return Err(Error::Cnsa20PolicyViolation(
+                "CNSA 2.0 permits only TLS_AES_256_GCM_SHA384",
+            ));
+        }
+        // Signature schemes must be a non-empty subset of the policy's allowed schemes.
+        let allowed = policy.allowed_signature_schemes();
+        if self.signature_schemes.is_empty()
+            || self.signature_schemes.iter().any(|s| !allowed.contains(s))
+        {
+            return Err(Error::Cnsa20PolicyViolation(
+                "CNSA 2.0 signature schemes must be ML-DSA-87 (and optionally ECDSA-P384-SHA384 when require_pqc_auth is false)",
+            ));
+        }
+        // SRTP profiles (when present) must be exclusively SRTP_AEAD_AES_256_GCM.
+        if self
+            .srtp_protection_profiles
+            .iter()
+            .any(|p| *p != SrtpProtectionProfile::Srtp_Aead_Aes_256_Gcm)
+        {
+            return Err(Error::Cnsa20PolicyViolation(
+                "CNSA 2.0 permits only SRTP_AEAD_AES_256_GCM",
+            ));
+        }
+        // Any configured local certificates must be signed with an allowed CNSA 2.0 key.
+        let allowed_crypto_schemes: Vec<crypto::SignatureScheme> = if policy.require_pqc_auth {
+            vec![crypto::SignatureScheme::MlDsa87]
+        } else {
+            vec![
+                crypto::SignatureScheme::MlDsa87,
+                crypto::SignatureScheme::EcdsaP384Sha384,
+            ]
+        };
+        for cert in &self.certificates {
+            let key_ok = allowed_crypto_schemes
+                .iter()
+                .any(|s| cert.private_key.signing_key.supports(*s));
+            if !key_ok {
+                return Err(Error::Cnsa20PolicyViolation(
+                    "local certificate key is not permitted by the active CNSA 2.0 policy",
+                ));
+            }
+        }
         Ok(())
     }
 
@@ -1009,30 +1214,48 @@ impl ConfigBuilder {
             .crypto_provider
             .take()
             .ok_or(Error::MissingCryptoProvider)?;
+        if let Some(policy) = self.cnsa_2_0 {
+            self.validate_cnsa_2_0(policy, crypto_provider.crypto())?;
+        }
         self.validate(is_client)?;
 
+        let dtls12 = self.min_version == DtlsVersion::Dtls1_2
+            && !self.require_post_quantum_key_exchange
+            && (self.cipher_suites.is_empty() || !self.configured_suites(false).is_empty());
+
         // Each id is paired with the suite's own `is_psk`, so the checks below can tell the two
-        // families apart without a second definition of which suites are psk.
-        let mut local_cipher_suites: Vec<(CipherSuiteId, bool)> = self
-            .offered_cipher_suites(is_client)?
-            .iter()
-            .map(|cs| (cs.id(), cs.is_psk()))
-            .filter(|(id, _)| id.supported_by(crypto_provider.crypto()))
-            .collect();
-        if local_cipher_suites.is_empty() {
-            return Err(Error::ErrNoAvailableCipherSuites);
-        }
+        // families apart without a second definition of which suites are psk. When DTLS 1.2 is
+        // disallowed (`min_version == Dtls1_3`), legacy suites are never offered and a DTLS
+        // 1.3-only cipher suite (e.g. TLS_AES_256_GCM_SHA384) or DTLS 1.3-only signing key (e.g.
+        // ML-DSA-87) must not be rejected for lacking a DTLS 1.2 match.
+        let mut local_cipher_suites: Vec<(CipherSuiteId, bool)> = if dtls12 {
+            let suites: Vec<_> = self
+                .offered_cipher_suites(is_client)?
+                .iter()
+                .map(|cs| (cs.id(), cs.is_psk()))
+                .filter(|(id, _)| id.supported_by(crypto_provider.crypto()))
+                .collect();
+            if suites.is_empty() {
+                return Err(Error::ErrNoAvailableCipherSuites);
+            }
+            suites
+        } else {
+            Vec::new()
+        };
 
         let sigs: Vec<u16> = self.signature_schemes.iter().map(|x| *x as u16).collect();
         // A pair is listed only if the provider verifies what it stands for: in DTLS 1.2 an
         // ECDSA pair on every curve the provider verifies (the peer's certificate picks it).
-        let dtls12 = self.min_version == DtlsVersion::Dtls1_2;
         let local_signature_schemes: Vec<_> = parse_signature_schemes(&sigs, self.insecure_hashes)?
             .into_iter()
             .filter(|algorithm| algorithm.listed_with(crypto_provider.crypto(), dtls12))
             .collect();
 
-        let has_non_psk_suites = local_cipher_suites.iter().any(|(_, is_psk)| !is_psk);
+        let has_non_psk_suites = if dtls12 {
+            local_cipher_suites.iter().any(|(_, is_psk)| !is_psk)
+        } else {
+            true
+        };
         if has_non_psk_suites && local_signature_schemes.is_empty() {
             return Err(Error::ErrNoAvailableSignatureSchemes);
         }
@@ -1051,7 +1274,7 @@ impl ConfigBuilder {
             return Err(Error::ErrNoAvailableCipherSuites);
         }
 
-        if !is_client && has_non_psk_suites {
+        if dtls12 && !is_client && has_non_psk_suites {
             let signing_key = &self.certificates[0].private_key.signing_key;
             local_cipher_suites.retain(|(id, is_psk)| {
                 *is_psk
@@ -1078,10 +1301,16 @@ impl ConfigBuilder {
                     })
             });
             // A mixed config keeps its psk suites either way, so being left with only those
-            // means the certificate can sign none of the suites offered alongside them.
+            // means the certificate can sign none of the suites offered alongside them. If DTLS
+            // 1.3 is enabled, defer the error until we see whether the certificate can sign a
+            // DTLS 1.3 handshake (e.g. a DTLS 1.3-only ML-DSA-87 certificate); otherwise fail
+            // immediately.
             let only_psk_suites_left = local_cipher_suites.iter().all(|(_, is_psk)| *is_psk);
             if only_psk_suites_left {
-                return Err(Error::ErrNoAvailableCipherSuites);
+                if self.max_version != DtlsVersion::Dtls1_3 {
+                    return Err(Error::ErrNoAvailableCipherSuites);
+                }
+                local_cipher_suites.clear();
             }
         }
 
@@ -1116,7 +1345,7 @@ impl ConfigBuilder {
             }
         }
         if local_tls13_cipher_suites.is_empty() {
-            if self.min_version == DtlsVersion::Dtls1_3 {
+            if self.min_version == DtlsVersion::Dtls1_3 || local_cipher_suites.is_empty() {
                 return Err(Error::ErrNoAvailableCipherSuites);
             }
             max_version = DtlsVersion::Dtls1_2;
@@ -1139,9 +1368,17 @@ impl ConfigBuilder {
         }
         // Requiring a post-quantum key exchange (`with_require_post_quantum_key_exchange`):
         // the hybrids are the only groups, with a share for each, and DTLS 1.3 the only
-        // version. A configuration that cannot offer that is refused here rather than
-        // failing every handshake.
-        let require_post_quantum = self.require_post_quantum_key_exchange;
+        // version. Under CNSA 2.0, ONLY SecP384r1MLKEM1024 is permitted (no X25519MLKEM768).
+        let require_post_quantum =
+            self.require_post_quantum_key_exchange || self.cnsa_2_0.is_some();
+        if self.cnsa_2_0.is_some() {
+            local_tls13_groups.retain(|group| *group == NamedCurve::SecP384r1MlKem1024);
+            if local_tls13_groups.is_empty() {
+                return Err(Error::Cnsa20PolicyViolation(
+                    "crypto provider does not support SecP384r1MLKEM1024 key exchange",
+                ));
+            }
+        }
         if require_post_quantum {
             if local_tls13_groups.is_empty() {
                 return Err(Error::ErrNoSupportedEllipticCurves);
@@ -1168,12 +1405,13 @@ impl ConfigBuilder {
             .take(crate::dtls13::hello::KEY_SHARES_OFFERED)
             .collect();
 
-        // A list with TLS 1.3 suites only leaves nothing to negotiate DTLS 1.2 with; so does
-        // a required post-quantum key exchange, which DTLS 1.2 has no group for.
+        // A list with TLS 1.3 suites only, a DTLS 1.3-only certificate (e.g. ML-DSA-87), or a
+        // required post-quantum key exchange leaves nothing to negotiate DTLS 1.2 with.
         let min_version = if require_post_quantum
             || (max_version == DtlsVersion::Dtls1_3
-                && !self.cipher_suites.is_empty()
-                && self.configured_suites(false).is_empty())
+                && (local_cipher_suites.is_empty()
+                    || (!self.cipher_suites.is_empty()
+                        && self.configured_suites(false).is_empty())))
         {
             DtlsVersion::Dtls1_3
         } else {

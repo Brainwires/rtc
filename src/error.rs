@@ -257,6 +257,9 @@ pub enum Error {
     /// SRTP/SRTCP replay window is below the RFC 3711 §3.3.2 minimum of 64 packets.
     #[error("the {0} replay window of {1} packets is below the 64 RFC 3711 requires")]
     ErrSrtpReplayWindowTooSmall(&'static str, usize),
+    /// Configuration or peer violates the NSA CNSA 2.0 compliance policy.
+    #[error("CNSA 2.0 policy violation: {0}")]
+    Cnsa20PolicyViolation(&'static str),
 
     /// ICE server configuration contains no URLs (W3C `SyntaxError`).
     #[error("an ICE server has no url")]

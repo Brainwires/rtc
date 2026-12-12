@@ -4,7 +4,7 @@ use crate::peer_connection::configuration::setting_engine::ReplayProtection;
 use crate::peer_connection::rtc_error::{RTCError, RTCErrorDetailType};
 use crate::peer_connection::transport::RTCTransportId;
 use crate::peer_connection::transport::dtls::fingerprint::{
-    RTCDtlsFingerprint, format_fingerprint, preferred_fingerprints,
+    RTCDtlsFingerprint, format_fingerprint, preferred_fingerprints, preferred_fingerprints_cnsa_2_0,
 };
 use crate::peer_connection::transport::dtls::parameters::RTCDtlsParameters;
 use crate::peer_connection::transport::dtls::role::{DEFAULT_DTLS_ROLE_ANSWER, RTCDtlsRole};
@@ -191,6 +191,8 @@ pub(crate) struct DtlsTransportCold {
     pub(crate) srtp_protection_profiles: Vec<SrtpProtectionProfile>,
     /// Empty means "use the WebRTC default set", [`webrtc_default_cipher_suites`].
     pub(crate) dtls_cipher_suites: Vec<CipherSuiteId>,
+    /// Empty means "use `rtci-dtls`'s default signature schemes filtered by the provider".
+    pub(crate) dtls_signature_schemes: Vec<::dtls::signature_hash_algorithm::SignatureScheme>,
 }
 
 impl DtlsTransportCold {
@@ -206,6 +208,7 @@ impl DtlsTransportCold {
             && self.resumption.is_none()
             && self.srtp_protection_profiles.is_empty()
             && self.dtls_cipher_suites.is_empty()
+            && self.dtls_signature_schemes.is_empty()
     }
 }
 
@@ -291,6 +294,8 @@ pub(crate) struct DtlsTransport {
     /// Whether a handshake that negotiates no hybrid post-quantum group fails
     /// (`DtlsSettings::with_require_post_quantum_key_exchange`). Off by default.
     pub(crate) require_post_quantum_key_exchange: bool,
+    /// Active NSA CNSA 2.0 compliance policy (`SettingEngineBuilder::with_cnsa_2_0`), if any.
+    pub(crate) cnsa_2_0: Option<::dtls::config::Cnsa20Policy>,
     /// The time a re-keying of this transport needs, measured on the handshake of the
     /// current association: its duration (its round trips and flights, and any
     /// retransmission it took), as much again for the ICE checks of the restart a new
@@ -517,6 +522,18 @@ impl DtlsTransport {
         }
     }
 
+    pub(crate) fn set_signature_schemes(
+        &mut self,
+        schemes: Vec<::dtls::signature_hash_algorithm::SignatureScheme>,
+    ) {
+        if !schemes.is_empty() {
+            self.cold_mut().dtls_signature_schemes = schemes;
+        } else if let Some(c) = self.cold.as_deref_mut() {
+            c.dtls_signature_schemes.clear();
+            self.maybe_drop_cold();
+        }
+    }
+
     pub(crate) fn srtp_rekeying_deferred_until(&self) -> Option<std::time::Instant> {
         self.cold
             .as_deref()
@@ -605,6 +622,7 @@ impl DtlsTransport {
             cookie_exchange: false,
             prefer_post_quantum_1024: false,
             require_post_quantum_key_exchange: false,
+            cnsa_2_0: None,
             rekeying_handshake_time: None,
 
             answering_dtls_role,
@@ -772,6 +790,7 @@ impl DtlsTransport {
         // need this. libp2p's WebRTC-Direct is the canonical case: the server synthesizes the
         // client's offer locally with a placeholder fingerprint and authenticates the peer
         // afterwards with a Noise handshake over the data channel.
+        let cnsa_2_0 = self.cnsa_2_0;
         let verify_peer_certificate: Option<VerifyPeerCertificateFn> = if !self
             .disable_certificate_fingerprint_verification
         {
@@ -786,9 +805,16 @@ impl DtlsTransport {
                     // RFC 8122 section 5.1: the fingerprints of the most preferred hash
                     // function among those the peer offered, and the certificate must
                     // match one of that set. MD5, MD2 and unknown functions are never used.
-                    let Some((algorithm, fingerprints)) =
+                    // Under CNSA 2.0, only SHA-384 and SHA-512 are accepted.
+                    let selected = if cnsa_2_0.is_some() {
+                        preferred_fingerprints_cnsa_2_0(
+                            &remote_fingerprints,
+                            fingerprint_crypto.crypto(),
+                        )
+                    } else {
                         preferred_fingerprints(&remote_fingerprints, fingerprint_crypto.crypto())
-                    else {
+                    };
+                    let Some((algorithm, fingerprints)) = selected else {
                         return Err(dtls::Error::ErrInvalidHashAlgorithm);
                     };
                     let hashed = fingerprint_crypto.crypto().hash(algorithm, &certs[0])?;
@@ -866,6 +892,12 @@ impl DtlsTransport {
             .with_cookie_exchange(self.cookie_exchange)
             .with_prefer_post_quantum_1024(self.prefer_post_quantum_1024)
             .with_require_post_quantum_key_exchange(self.require_post_quantum_key_exchange)
+            .with_signature_schemes(
+                self.cold
+                    .as_deref()
+                    .map(|c| c.dtls_signature_schemes.clone())
+                    .unwrap_or_default(),
+            )
             .with_connection_id(
                 self.cold
                     .as_deref()
@@ -897,6 +929,17 @@ impl DtlsTransport {
             .with_dtls12_resumption(false)
             .with_external_psks(vec![])
             .with_psk_without_key_exchange(false);
+        let builder = if let Some(policy) = self.cnsa_2_0 {
+            let mut b = builder.with_cnsa_2_0(policy);
+            if let Some(c) = self.cold.as_deref()
+                && !c.dtls_signature_schemes.is_empty()
+            {
+                b = b.with_signature_schemes(c.dtls_signature_schemes.clone());
+            }
+            b
+        } else {
+            builder
+        };
         let builder = match self.resumption() {
             Some(group) if resume => group.configure(builder, self.dtls_role),
             _ => builder,

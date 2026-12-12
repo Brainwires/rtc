@@ -237,10 +237,107 @@ pub(crate) fn ice_agent_config(
     })
 }
 
+fn validate_cnsa_2_0_settings(
+    setting_engine: &SettingEngine,
+    policy: dtls::config::Cnsa20Policy,
+    crypto: &dyn crypto::RTCCrypto,
+    certificates: &[crate::peer_connection::certificate::RTCCertificate],
+) -> Result<()> {
+    if setting_engine
+        .dtls
+        .disable_certificate_fingerprint_verification
+    {
+        return Err(Error::Cnsa20PolicyViolation(
+            "CNSA 2.0 forbids disabling certificate fingerprint verification",
+        ));
+    }
+    if setting_engine.dtls.allow_insecure_verification_algorithm {
+        return Err(Error::Cnsa20PolicyViolation(
+            "CNSA 2.0 forbids insecure verification algorithms",
+        ));
+    }
+    let required_algs = [
+        (
+            crypto::CryptoAlgorithm::KeyExchange(crypto::KeyExchangeAlgorithm::SecP384r1MlKem1024),
+            "crypto provider must support SecP384r1MLKEM1024 (use crypto-aws-lc-rs or crypto-aws-lc-fips)",
+        ),
+        (
+            crypto::CryptoAlgorithm::Aead(crypto::AeadAlgorithm::Aes256Gcm),
+            "crypto provider must support AES-256-GCM",
+        ),
+        (
+            crypto::CryptoAlgorithm::Hash(crypto::HashAlgorithm::Sha384),
+            "crypto provider must support SHA-384",
+        ),
+        (
+            crypto::CryptoAlgorithm::Hmac(crypto::HmacAlgorithm::Sha384),
+            "crypto provider must support HMAC-SHA-384",
+        ),
+        (
+            crypto::CryptoAlgorithm::Signature(crypto::SignatureScheme::MlDsa87),
+            "crypto provider must support FIPS 204 ML-DSA-87 (use crypto-aws-lc-rs or crypto-aws-lc-fips)",
+        ),
+    ];
+    for (alg, msg) in required_algs {
+        if !crypto.supports(alg) {
+            return Err(Error::Cnsa20PolicyViolation(msg));
+        }
+    }
+    if setting_engine.dtls.cipher_suites.is_empty()
+        || setting_engine
+            .dtls
+            .cipher_suites
+            .iter()
+            .any(|s| *s != dtls::cipher_suite::CipherSuiteId::Tls_Aes_256_Gcm_Sha384)
+    {
+        return Err(Error::Cnsa20PolicyViolation(
+            "CNSA 2.0 permits only TLS_AES_256_GCM_SHA384",
+        ));
+    }
+    if setting_engine.srtp.protection_profiles.iter().any(|p| {
+        *p != dtls::extension::extension_use_srtp::SrtpProtectionProfile::Srtp_Aead_Aes_256_Gcm
+    }) {
+        return Err(Error::Cnsa20PolicyViolation(
+            "CNSA 2.0 permits only SRTP_AEAD_AES_256_GCM",
+        ));
+    }
+    let allowed_dtls_schemes = policy.allowed_signature_schemes();
+    if setting_engine.dtls.signature_schemes.is_empty()
+        || setting_engine
+            .dtls
+            .signature_schemes
+            .iter()
+            .any(|s| !allowed_dtls_schemes.contains(s))
+    {
+        return Err(Error::Cnsa20PolicyViolation(
+            "CNSA 2.0 signature schemes must be ML-DSA-87 (and optionally ECDSA-P384-SHA384 when require_pqc_auth is false)",
+        ));
+    }
+    let allowed_crypto_schemes: Vec<crypto::SignatureScheme> = if policy.require_pqc_auth {
+        vec![crypto::SignatureScheme::MlDsa87]
+    } else {
+        vec![
+            crypto::SignatureScheme::MlDsa87,
+            crypto::SignatureScheme::EcdsaP384Sha384,
+        ]
+    };
+    for cert in certificates {
+        let ok = allowed_crypto_schemes
+            .iter()
+            .any(|s| cert.dtls_certificate.private_key.signing_key.supports(*s));
+        if !ok {
+            return Err(Error::Cnsa20PolicyViolation(
+                "local certificate key is not permitted by the active CNSA 2.0 policy",
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// A DTLS transport with the connection's settings and certificates.
 pub(super) fn new_dtls_transport(
     setting_engine: &SettingEngine,
-    certificates: Vec<crate::peer_connection::certificate::RTCCertificate>,
+    mut certificates: Vec<crate::peer_connection::certificate::RTCCertificate>,
     dtls_transport_id: RTCTransportId,
     ice_transport_id: RTCTransportId,
     crypto_provider: std::sync::Arc<dyn crypto::RTCCryptoProvider>,
@@ -248,12 +345,36 @@ pub(super) fn new_dtls_transport(
         std::sync::Arc<crate::peer_connection::transport::dtls::resumption::DtlsSessionGroup>,
     >,
 ) -> Result<DtlsTransport> {
+    let mut srtp_protection_profiles = setting_engine.srtp.protection_profiles.clone();
+    if let Some(policy) = setting_engine.dtls.cnsa_2_0 {
+        if srtp_protection_profiles.is_empty() {
+            srtp_protection_profiles = vec![
+                dtls::extension::extension_use_srtp::SrtpProtectionProfile::Srtp_Aead_Aes_256_Gcm,
+            ];
+        }
+        validate_cnsa_2_0_settings(
+            setting_engine,
+            policy,
+            crypto_provider.crypto(),
+            &certificates,
+        )?;
+        if certificates.is_empty() {
+            let now = shared::time::wall_clock_now();
+            let cert = crate::peer_connection::certificate::RTCCertificate::generate_certificate(
+                crypto_provider.crypto(),
+                crypto::SignatureScheme::MlDsa87,
+                None,
+                now,
+            )?;
+            certificates = vec![cert];
+        }
+    }
     let mut dtls_transport = DtlsTransport::new(RTCDtlsTransportConfig {
         id: dtls_transport_id,
         ice_transport_id,
         certificates,
         answering_dtls_role: setting_engine.dtls.answering_role,
-        srtp_protection_profiles: setting_engine.srtp.protection_profiles.clone(),
+        srtp_protection_profiles,
         use_srtp_always: !setting_engine.dtls.use_srtp_only_with_media,
         dtls_cipher_suites: setting_engine.dtls.cipher_suites.clone(),
         allow_insecure_verification_algorithm: setting_engine
@@ -271,6 +392,8 @@ pub(super) fn new_dtls_transport(
     dtls_transport.prefer_post_quantum_1024 = setting_engine.dtls.prefer_post_quantum_1024;
     dtls_transport.require_post_quantum_key_exchange =
         setting_engine.dtls.require_post_quantum_key_exchange;
+    dtls_transport.cnsa_2_0 = setting_engine.dtls.cnsa_2_0;
+    dtls_transport.set_signature_schemes(setting_engine.dtls.signature_schemes.clone());
     dtls_transport.set_connection_id_length(setting_engine.dtls.connection_id_length);
     dtls_transport.alpn = !setting_engine.dtls.alpn_off;
     dtls_transport.srtp_server_preference = !setting_engine.srtp.dtls_srtp_client_preference;
@@ -312,6 +435,7 @@ impl RTCPeerConnection {
         let streams_settings = setting_engine.stream_settings();
         let prefer_post_quantum_1024 = setting_engine.dtls.prefer_post_quantum_1024;
         let require_post_quantum = setting_engine.dtls.require_post_quantum_key_exchange;
+        let cnsa_2_0 = setting_engine.dtls.cnsa_2_0.is_some();
 
         // Each media section negotiates its own codecs unless the application asked for one
         // codec set (RFC 9429 section 5.10 answers every m= section from its own formats).
@@ -346,6 +470,7 @@ impl RTCPeerConnection {
             &setting_engine.turn.tls,
             prefer_post_quantum_1024,
             require_post_quantum,
+            cnsa_2_0,
         );
 
         // One random nonce per peer connection, combined with a per-transport discriminator to
@@ -863,11 +988,20 @@ impl RTCPeerConnection {
         if dtls_transport.certificates.is_empty() {
             return Err(Error::ErrNonCertificate);
         }
+        let crypto = dtls_transport.crypto_provider.crypto();
+        let cnsa_2_0 = dtls_transport.cnsa_2_0.is_some();
         let mut fingerprints = vec![];
         for cert in &dtls_transport.certificates {
-            for fingerprint in cert.get_fingerprints(dtls_transport.crypto_provider.crypto())? {
-                if !fingerprints.contains(&fingerprint) {
-                    fingerprints.push(fingerprint);
+            if cnsa_2_0 {
+                let fp = cert.fingerprint(crypto, crypto::HashAlgorithm::Sha384)?;
+                if !fingerprints.contains(&fp) {
+                    fingerprints.push(fp);
+                }
+            } else {
+                for fingerprint in cert.get_fingerprints(crypto)? {
+                    if !fingerprints.contains(&fingerprint) {
+                        fingerprints.push(fingerprint);
+                    }
                 }
             }
         }

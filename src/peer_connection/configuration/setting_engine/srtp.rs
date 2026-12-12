@@ -59,6 +59,12 @@ impl SrtpSettings {
         self
     }
 
+    /// Locks SRTP protection profiles to `SRTP_AEAD_AES_256_GCM` only, as required by NSA CNSA 2.0.
+    pub fn with_cnsa_2_0(mut self) -> Self {
+        self.protection_profiles = vec![SrtpProtectionProfile::Srtp_Aead_Aes_256_Gcm];
+        self
+    }
+
     /// Sets the SRTP replay protection window size.
     ///
     /// SRTP replay protection prevents replay attacks on encrypted media packets.

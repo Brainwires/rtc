@@ -21,6 +21,7 @@ default = ["crypto-ring", "server"]
 server = []
 crypto-ring = ["crypto/crypto-ring", "stun/crypto-ring"]
 crypto-aws-lc-rs = ["crypto/crypto-aws-lc-rs", "stun/crypto-aws-lc-rs"]
+crypto-aws-lc-fips = ["crypto-aws-lc-rs", "crypto/crypto-aws-lc-fips", "stun/crypto-aws-lc-fips"]
 # A no-op kept for compatibility: no code is gated by it (removing the name would break
 # dependents that enable it).
 metrics = []

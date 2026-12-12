@@ -20,6 +20,7 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 default = ["crypto-ring"]
 crypto-ring = ["rtci/crypto-ring"]
 crypto-aws-lc-rs = ["rtci/crypto-aws-lc-rs"]
+crypto-aws-lc-fips = ["crypto-aws-lc-rs", "rtci/crypto-aws-lc-fips"]
 
 [dependencies]
 rtci = { version = "0.9.0-dev", path = "..", default-features = false }

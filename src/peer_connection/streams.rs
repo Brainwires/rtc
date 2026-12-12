@@ -272,12 +272,13 @@ impl EngineStreamsInner {
         turn_tls: super::turn_tls::TurnTlsConfig,
         prefer_post_quantum_1024: bool,
         require_post_quantum: bool,
+        cnsa_2_0: bool,
     ) -> Self {
         let srflx = super::srflx::EngineSrflx::new(
             urls,
             settings.reflexive,
             turn_tls
-                .client_config_with(prefer_post_quantum_1024, require_post_quantum)
+                .client_config_for_policy(prefer_post_quantum_1024, require_post_quantum, cnsa_2_0)
                 .ok()
                 .flatten(),
         );
@@ -287,6 +288,7 @@ impl EngineStreamsInner {
             turn_tls,
             prefer_post_quantum_1024,
             require_post_quantum,
+            cnsa_2_0,
         );
         turn.tcp_relay = settings.turn_tcp_relay;
         turn.relay_gathering = settings.relay;
@@ -464,6 +466,7 @@ impl EngineStreams {
         turn_tls: &super::turn_tls::TurnTlsConfig,
         prefer_post_quantum_1024: bool,
         require_post_quantum: bool,
+        cnsa_2_0: bool,
     ) -> Self {
         let inner = if urls.iter().any(is_stun_or_turn_url) {
             Some(Box::new(EngineStreamsInner::new(
@@ -472,6 +475,7 @@ impl EngineStreams {
                 turn_tls.clone(),
                 prefer_post_quantum_1024,
                 require_post_quantum,
+                cnsa_2_0,
             )))
         } else {
             None
@@ -564,6 +568,7 @@ impl RTCPeerConnection {
                 self.setting_engine.turn.tls.clone(),
                 self.setting_engine.dtls.prefer_post_quantum_1024,
                 self.setting_engine.dtls.require_post_quantum_key_exchange,
+                self.setting_engine.dtls.cnsa_2_0.is_some(),
             ));
             for transport_id in self.pipeline_context.transports.ids() {
                 for candidate in self

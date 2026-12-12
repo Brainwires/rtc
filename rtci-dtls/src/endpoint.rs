@@ -1515,6 +1515,7 @@ mod tests {
     use super::*;
     use crate::cipher_suite::CipherSuiteId;
     use crate::config::ConfigBuilder;
+    #[cfg(feature = "crypto-ring")]
     use crate::conn::DEFAULT_MAXIMUM_RETRANSMIT_NUMBER;
     use crate::crypto::Certificate;
     use crypto::{CryptoError, RTCCrypto, RTCCryptoProvider, RTCRandom};

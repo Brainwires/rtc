@@ -1023,10 +1023,10 @@ jobs:
         with:
           toolchain: ${{ steps.msrv.outputs.version }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: System headers for optional audio-io, camera, and Linux screen capture features
+      - name: System headers for optional audio-io, camera, Linux screen capture, and FIPS features
         run: |
           for i in 1 2 3; do
-            sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev libpipewire-0.3-dev libspa-0.2-dev clang libclang-dev && break
+            sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev libpipewire-0.3-dev libspa-0.2-dev clang libclang-dev cmake ninja-build golang perl && break
             echo "apt-get attempt $i failed; retrying..."
             sleep 5
           done
@@ -1084,10 +1084,10 @@ jobs:
           toolchain: stable
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: System headers for optional audio-io, camera, and Linux screen capture features
+      - name: System headers for optional audio-io, camera, Linux screen capture, and FIPS features
         run: |
           for i in 1 2 3; do
-            sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev libpipewire-0.3-dev libspa-0.2-dev clang libclang-dev && break
+            sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev libpipewire-0.3-dev libspa-0.2-dev clang libclang-dev cmake ninja-build golang perl && break
             echo "apt-get attempt $i failed; retrying..."
             sleep 5
           done
@@ -1146,3 +1146,35 @@ jobs:
           cmake -S rtci-c -B build-rtci-c-static -DRTCI_LIB_DIR="$(pwd)/target/debug" -DRTCI_DEFAULT_STATIC=ON
           cmake --build build-rtci-c-static
           ctest --test-dir build-rtci-c-static --output-on-failure
+
+  # FIPS 140-3 mode (`crypto-aws-lc-fips`): verifies that aws-lc-fips-sys builds and passes
+  # power-on self-tests, that `is_fips_mode()` reports true, and that DTLS 1.3 + SRTP + SFrame
+  # + rtci library tests pass through the FIPS 140-3 cipher boundary.
+  fips_aws_lc:
+    timeout-minutes: 30
+    name: FIPS 140-3 (crypto-aws-lc-fips)
+    runs-on: ubuntu-latest
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Install FIPS build toolchain (cmake, ninja, go, perl)
+        run: |
+          for i in 1 2 3; do
+            sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends cmake ninja-build golang perl && break
+            echo "apt-get attempt $i failed; retrying..."
+            sleep 5
+          done
+      - name: Test crypto, SRTP, SFrame, and DTLS under crypto-aws-lc-fips
+        run: |
+          cargo test --package rtci-crypto --no-default-features --features crypto-aws-lc-fips --verbose
+          cargo test --package rtci-srtp --no-default-features --features crypto-aws-lc-fips --lib --verbose
+          cargo test --package rtci-sframe --no-default-features --features crypto-aws-lc-fips --lib --verbose
+          cargo test --package rtci-dtls --no-default-features --features crypto-aws-lc-fips --lib --verbose
+      - name: Test root rtci library under crypto-aws-lc-fips
+        run: cargo test --package rtci --lib --no-default-features --features crypto-aws-lc-fips --verbose

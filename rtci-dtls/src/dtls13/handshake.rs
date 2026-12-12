@@ -2027,6 +2027,16 @@ impl Conn13 {
         let encoding = match scheme.signature {
             SignatureAlgorithm::Ed25519 => PublicKeyEncoding::Ed25519Raw,
             SignatureAlgorithm::Ecdsa => PublicKeyEncoding::EcUncompressedPoint,
+            SignatureAlgorithm::MlDsa87 => {
+                // RFC 9881 section 3: id-ml-dsa-87 AlgorithmIdentifier MUST omit parameters.
+                let spki_alg = &certificate.tbs_certificate.subject_pki.algorithm;
+                if spki_alg.algorithm.to_id_string() != "2.16.840.1.101.3.4.3.19"
+                    || spki_alg.parameters.is_some()
+                {
+                    return Err(bad_certificate(Error::ErrKeySignatureMismatch));
+                }
+                PublicKeyEncoding::MlDsa87Raw
+            }
             _ => PublicKeyEncoding::RsaPkcs1Der,
         };
         let crypto_scheme = scheme.crypto_scheme().map_err(illegal)?;

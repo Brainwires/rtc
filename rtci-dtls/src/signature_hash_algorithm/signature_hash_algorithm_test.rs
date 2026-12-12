@@ -139,6 +139,32 @@ fn test_parse_signature_schemes() -> Result<()> {
             false,
             None,
         ),
+        (
+            "TranslateMlDsa87AndRsaPss512Distinct",
+            vec![
+                SignatureScheme::MlDsa87 as u16,
+                SignatureScheme::PssWithSha512 as u16,
+            ],
+            vec![
+                SignatureHashAlgorithm {
+                    hash: HashAlgorithm::MlDsa,
+                    signature: SignatureAlgorithm::MlDsa87,
+                },
+                SignatureHashAlgorithm {
+                    hash: HashAlgorithm::Ed25519,
+                    signature: SignatureAlgorithm::RsaPssRsaeSha512,
+                },
+            ],
+            false,
+            None,
+        ),
+        (
+            "RejectUnsupportedMlDsa44",
+            vec![0x0904],
+            vec![],
+            false,
+            Some(Error::ErrInvalidSignatureAlgorithm),
+        ),
     ];
 
     for (name, inputs, expected, insecure_hashes, want_err) in tests {
@@ -164,4 +190,28 @@ fn test_parse_signature_schemes() -> Result<()> {
     }
 
     Ok(())
+}
+
+#[test]
+fn ml_dsa_87_scheme_code_and_tls13_only_invariants() {
+    let mldsa = SignatureHashAlgorithm::from_scheme_code(0x0906);
+    assert_eq!(mldsa.hash, HashAlgorithm::MlDsa);
+    assert_eq!(mldsa.signature, SignatureAlgorithm::MlDsa87);
+    assert_eq!(mldsa.scheme_code(), 0x0906);
+    assert!(mldsa.is_tls13_signature());
+    assert_eq!(
+        mldsa.crypto_scheme().unwrap(),
+        crypto::SignatureScheme::MlDsa87
+    );
+    assert!(
+        mldsa.tls12_schemes().is_empty(),
+        "ML-DSA-87 must never be offered or selected in DTLS 1.2"
+    );
+
+    // Must not collide with rsa_pss_rsae_sha512 (0x0806), which shares low byte 0x06.
+    let pss512 = SignatureHashAlgorithm::from_scheme_code(0x0806);
+    assert_eq!(pss512.hash, HashAlgorithm::Ed25519);
+    assert_eq!(pss512.signature, SignatureAlgorithm::RsaPssRsaeSha512);
+    assert_eq!(pss512.scheme_code(), 0x0806);
+    assert_ne!(mldsa, pss512);
 }

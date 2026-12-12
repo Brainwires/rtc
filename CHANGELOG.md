@@ -112,12 +112,51 @@ Pre-1.0 API stabilisation work targeting `0.9.0` (roadmap issue `#110`,
     panic safety on every `extern "C"` entry point), and forward-compatible `struct_size` +
     `reserved[4]` fields on `RtciEvent`; regenerated `rtci-c/include/rtci.h`.
 
+### Added
+
+- **FIPS 140-3 mode (`crypto-aws-lc-fips`) & closed AWS-LC FIPS cipher boundary:**
+  - Added additive `crypto-aws-lc-fips` feature chain across `rtci-crypto`, `rtci-dtls` (`rustls/fips`,
+    `rcgen/fips`), `rtci-srtp`, `rtci-sframe`, `rtci-stun`, `rtci-ice`, `rtci-turn`, root `rtci`,
+    and `rtci-c`, with workspace floors bumped to `aws-lc-rs 1.20.0` and `rcgen 0.14.12`.
+  - Closed the FIPS module boundary in `rtci-crypto`: when `aws_lc_rs::try_fips_mode().is_ok()` is
+    active, `block_encrypt`, `new_stream_cipher`, `new_cbc`, `new_hmac`, and `AwsLcRsRandom::fill`
+    route through AWS-LC's FIPS 140-3 module instead of RustCrypto / `rand`.
+  - Exposed `rtci_crypto::providers::is_fips_mode()`, `AwsLcRsCrypto::is_fips_mode()`, and
+    `AwsLcRsCrypto::fips_self_test_passed()`.
+  - Added Linux `fips_aws_lc` CI job in `.github/workflows/cargo.yml` and scoped `aws-lc-fips-sys`
+    `OpenSSL` license exception in `deny.toml`.
+- **FIPS 204 `ML-DSA-87` (`0x0906`) DTLS 1.3 authentication & certificate generation:**
+  - Added `SignatureScheme::MlDsa87` and `PublicKeyEncoding::MlDsa87Raw` in `rtci-crypto` backed by
+    `aws-lc-rs 1.20.0`'s stabilized `PqdsaKeyPair` / `ML_DSA_87_SIGNING` / `ML_DSA_87` (zero new
+    runtime dependencies), plus `EcdsaP384Sha384` key generation on both built-in providers.
+  - Wired `0x0906` (`HashAlgorithm::MlDsa = 9`, non-colliding `SignatureAlgorithm::MlDsa87 = 0xfe`)
+    through all `rtci-dtls` handshake/extension codecs with RFC 9881 SPKI OID
+    `2.16.840.1.101.3.4.3.19` (`parameters.is_none()`) and DTLS 1.3-only enforcement.
+  - Added `RTCCertificate::generate(..., SignatureScheme::MlDsa87, ...)` (`rcgen::PKCS_ML_DSA_87`),
+    `sha-384` SDP fingerprint emission, PEM round-trip support, MTU-1200 fragmented PQ handshake
+    tests, and end-to-end `RTCPeerConnection` loopback (`tests/dtls_mldsa87_certificate_rtc2rtc.rs`).
+- **Strict NSA CNSA 2.0 compliance profile (`Cnsa20Policy`, `SettingEngineBuilder::with_cnsa_2_0`):**
+  - Locks DTLS 1.3 only, `SecP384r1MLKEM1024` (`0x11ED`) only, `TLS_AES_256_GCM_SHA384` only,
+    `SRTP_AEAD_AES_256_GCM` only, `ML-DSA-87` (strict) or `[ML-DSA-87, ECDSA-P384-SHA384]`
+    (transitional), `sha-384`-only SDP fingerprints, auto-generated `ML-DSA-87` certificates, and
+    TURN-over-TLS (`rtci_dtls::rustls_provider::cnsa_2_0_crypto_provider`), with strict downgrade
+    refusal verified in `tests/cnsa_2_0_compliance_rtc2rtc.rs`.
+- **Release CycloneDX SBOM & SLSA v1 provenance attestations:**
+  - Updated `.github/workflows/release.yml` with SHA-pinned `cargo-cyclonedx` (`rtci-sbom.cdx.json`),
+    deterministic source archive + `SHA256SUMS`, `actions/attest-build-provenance`, and
+    `actions/attest-sbom`.
+
 ### Documentation
 
+- Added [docs/cnsa-2.0.md](docs/cnsa-2.0.md) (CNSA 2.0 algorithm matrix, FIPS 140-3 boundary,
+  `ML-DSA-87` wire/fragmentation details, and downgrade-refusal guarantees).
+- Added [docs/security-audit-scope.md](docs/security-audit-scope.md) (ready-to-hand-off external
+  security audit scope for `#114`).
 - Added [docs/migration-0.9.md](docs/migration-0.9.md) covering every `0.8` → `0.9` breaking
   change with before/after Rust and C examples.
-- Synced [docs/semver.md](docs/semver.md), [docs/stability.md](docs/stability.md), and
-  [docs/behaviour-profiles.md](docs/behaviour-profiles.md) to the `0.9.0` API surface.
+- Synced [docs/semver.md](docs/semver.md), [docs/stability.md](docs/stability.md),
+  [docs/key-erasure.md](docs/key-erasure.md), and [docs/behaviour-profiles.md](docs/behaviour-profiles.md)
+  to the `0.9.0` API surface.
 
 ## [0.8.3] - 2026-12-12
 

@@ -21,6 +21,10 @@ features = ["crypto-ring", "crypto-aws-lc-rs", "test-support", "ecdsa-rfc6979"]
 default = ["crypto-ring"]
 crypto-ring = ["dep:ring", "dep:ml-kem", "dep:aes", "dep:ctr", "dep:ccm", "dep:md-5", "dep:sha1", "dep:sha2"]
 crypto-aws-lc-rs = ["dep:aws-lc-rs", "dep:aes", "dep:ctr", "dep:ccm", "dep:md-5", "dep:sha1"]
+# FIPS 140-3 mode backed by AWS-LC's validated FIPS module (`aws-lc-fips-sys`). Additive on top
+# of `crypto-aws-lc-rs`: routes AES block/CTR/CBC, HMAC-SHA1, and CSPRNG calls through AWS-LC
+# instead of RustCrypto fallbacks.
+crypto-aws-lc-fips = ["crypto-aws-lc-rs", "aws-lc-rs/fips"]
 # Test seams: the seeded key exchanges of the ring provider, and an ECDSA test signer that signs
 # P-256 / P-384 with either hash (`test_support`; RustCrypto p256 / p384), which TLS 1.2 allows
 # and neither built-in provider signs. Never in a release graph.

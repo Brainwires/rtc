@@ -138,7 +138,9 @@ impl RTCCrypto for RingCrypto {
                         | SignatureScheme::RsaPssSha512,
                 )
                 | CryptoAlgorithm::SigningKeyGeneration(
-                    SignatureScheme::Ed25519 | SignatureScheme::EcdsaP256Sha256,
+                    SignatureScheme::Ed25519
+                        | SignatureScheme::EcdsaP256Sha256
+                        | SignatureScheme::EcdsaP384Sha384,
                 )
                 | CryptoAlgorithm::SigningKeyImport(
                     SignatureScheme::Ed25519
@@ -280,8 +282,9 @@ impl RTCCrypto for RingCrypto {
         message: &[u8],
         signature: &[u8],
     ) -> Result<(), CryptoError> {
+        let algorithm = verification_algorithm(scheme)?;
         verify_public_key_encoding(scheme, public_key.encoding)?;
-        signature::UnparsedPublicKey::new(verification_algorithm(scheme), public_key.bytes)
+        signature::UnparsedPublicKey::new(algorithm, public_key.bytes)
             .verify(message, signature)
             .map_err(|_| CryptoError::InvalidSignature)
     }
@@ -1001,6 +1004,10 @@ impl RingSigningKey {
                 &signature::ECDSA_P256_SHA256_ASN1_SIGNING,
                 rng.get(),
             ),
+            SignatureScheme::EcdsaP384Sha384 => signature::EcdsaKeyPair::generate_pkcs8(
+                &signature::ECDSA_P384_SHA384_ASN1_SIGNING,
+                rng.get(),
+            ),
             _ => {
                 return Err(CryptoError::UnsupportedAlgorithm(
                     CryptoAlgorithm::SigningKeyGeneration(scheme),
@@ -1123,24 +1130,29 @@ impl SigningKey for RingSigningKey {
 
 fn verification_algorithm(
     scheme: SignatureScheme,
-) -> &'static dyn signature::VerificationAlgorithm {
+) -> Result<&'static dyn signature::VerificationAlgorithm, CryptoError> {
     match scheme {
-        SignatureScheme::Ed25519 => &signature::ED25519,
-        SignatureScheme::EcdsaP256Sha256 => &signature::ECDSA_P256_SHA256_ASN1,
-        SignatureScheme::EcdsaP256Sha384 => &signature::ECDSA_P256_SHA384_ASN1,
-        SignatureScheme::EcdsaP384Sha256 => &signature::ECDSA_P384_SHA256_ASN1,
-        SignatureScheme::EcdsaP384Sha384 => &signature::ECDSA_P384_SHA384_ASN1,
-        SignatureScheme::RsaPkcs1Sha1 => &signature::RSA_PKCS1_1024_8192_SHA1_FOR_LEGACY_USE_ONLY,
+        SignatureScheme::Ed25519 => Ok(&signature::ED25519),
+        SignatureScheme::EcdsaP256Sha256 => Ok(&signature::ECDSA_P256_SHA256_ASN1),
+        SignatureScheme::EcdsaP256Sha384 => Ok(&signature::ECDSA_P256_SHA384_ASN1),
+        SignatureScheme::EcdsaP384Sha256 => Ok(&signature::ECDSA_P384_SHA256_ASN1),
+        SignatureScheme::EcdsaP384Sha384 => Ok(&signature::ECDSA_P384_SHA384_ASN1),
+        SignatureScheme::RsaPkcs1Sha1 => {
+            Ok(&signature::RSA_PKCS1_1024_8192_SHA1_FOR_LEGACY_USE_ONLY)
+        }
         SignatureScheme::RsaPkcs1Sha256 => {
-            &signature::RSA_PKCS1_1024_8192_SHA256_FOR_LEGACY_USE_ONLY
+            Ok(&signature::RSA_PKCS1_1024_8192_SHA256_FOR_LEGACY_USE_ONLY)
         }
-        SignatureScheme::RsaPkcs1Sha384 => &signature::RSA_PKCS1_2048_8192_SHA384,
+        SignatureScheme::RsaPkcs1Sha384 => Ok(&signature::RSA_PKCS1_2048_8192_SHA384),
         SignatureScheme::RsaPkcs1Sha512 => {
-            &signature::RSA_PKCS1_1024_8192_SHA512_FOR_LEGACY_USE_ONLY
+            Ok(&signature::RSA_PKCS1_1024_8192_SHA512_FOR_LEGACY_USE_ONLY)
         }
-        SignatureScheme::RsaPssSha256 => &signature::RSA_PSS_2048_8192_SHA256,
-        SignatureScheme::RsaPssSha384 => &signature::RSA_PSS_2048_8192_SHA384,
-        SignatureScheme::RsaPssSha512 => &signature::RSA_PSS_2048_8192_SHA512,
+        SignatureScheme::RsaPssSha256 => Ok(&signature::RSA_PSS_2048_8192_SHA256),
+        SignatureScheme::RsaPssSha384 => Ok(&signature::RSA_PSS_2048_8192_SHA384),
+        SignatureScheme::RsaPssSha512 => Ok(&signature::RSA_PSS_2048_8192_SHA512),
+        SignatureScheme::MlDsa87 => Err(CryptoError::UnsupportedAlgorithm(
+            CryptoAlgorithm::Signature(scheme),
+        )),
     }
 }
 

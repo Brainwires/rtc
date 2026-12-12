@@ -337,7 +337,7 @@ use crate::peer_connection::state::peer_connection_state::{
 use crate::peer_connection::state::signaling_state::{RTCSignalingState, StateChangeOp};
 use crate::peer_connection::transport::RTCSctpTransport;
 use crate::peer_connection::transport::dtls::fingerprint::{
-    RTCDtlsFingerprint, preferred_fingerprints,
+    RTCDtlsFingerprint, preferred_fingerprints, preferred_fingerprints_cnsa_2_0,
 };
 use crate::peer_connection::transport::dtls::parameters::RTCDtlsParameters;
 use crate::peer_connection::transport::dtls::role::{
@@ -2353,13 +2353,16 @@ impl RTCPeerConnection {
                 .dtls_transport()
                 .disable_certificate_fingerprint_verification
                 && let Ok(fingerprints) = extract_fingerprints(&parsed)
-                && preferred_fingerprints(
-                    &fingerprints,
-                    self.dtls_transport().crypto_provider.crypto(),
-                )
-                .is_none()
             {
-                return Err(Error::ErrUnsupportedFingerprintAlgorithm);
+                let crypto = self.dtls_transport().crypto_provider.crypto();
+                let selected = if self.setting_engine.dtls.cnsa_2_0.is_some() {
+                    preferred_fingerprints_cnsa_2_0(&fingerprints, crypto)
+                } else {
+                    preferred_fingerprints(&fingerprints, crypto)
+                };
+                if selected.is_none() {
+                    return Err(Error::ErrUnsupportedFingerprintAlgorithm);
+                }
             }
             remote_description.parsed = Some(Box::new(parsed));
         }

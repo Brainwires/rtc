@@ -46,8 +46,11 @@ allow = [
 # libfuzzer-sys is "(MIT OR Apache-2.0) AND NCSA" (NCSA: the University of Illinois licence, a
 # permissive BSD-style licence, OSI approved). It reaches the graph only as a `cfg(fuzzing)`
 # dependency of rav1e (rtci-video feature `av1`): no build outside a fuzzing build compiles it.
+# aws-lc-fips-sys (optional feature `crypto-aws-lc-fips`) is "ISC AND (Apache-2.0 OR ISC) AND
+# OpenSSL" (the OpenSSL / SSLeay permissive licence from its BoringSSL / AWS-LC FIPS heritage).
 exceptions = [
     { crate = "libfuzzer-sys", allow = ["NCSA"] },
+    { crate = "aws-lc-fips-sys", allow = ["OpenSSL"] },
 ]
 
 [bans]
