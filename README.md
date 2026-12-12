@@ -467,7 +467,10 @@ What can be checked in this repository:
   key's lifetime. Secret keys are erased when dropped, and tests measure it on the heap and on
   the stack ([docs/key-erasure.md](docs/key-erasure.md)). An application that requires
   post-quantum key exchange sets `DtlsSettings::with_require_post_quantum_key_exchange`:
-  DTLS 1.3 with a hybrid group, or no handshake.
+  DTLS 1.3 with a hybrid group, or no handshake. For CNSA 2.0 deployments (DTLS 1.3 only,
+  `SecP384r1MLKEM1024`, `TLS_AES_256_GCM_SHA384`, `SRTP_AEAD_AES_256_GCM`, FIPS 204 `ML-DSA-87`,
+  `sha-384` fingerprints, and optional FIPS 140-3 via `crypto-aws-lc-fips`), use
+  `SettingEngineBuilder::with_cnsa_2_0` ([docs/cnsa-2.0.md](docs/cnsa-2.0.md)).
 - **Fuzzing.** 169 cargo-fuzz targets in 16 fuzz crates, among them stateful targets for DTLS,
   SCTP, ICE, TURN, mDNS, SRTP, SFrame, data channels and a whole peer connection. The release
   gate of `.github/workflows/fuzz.yml` builds and runs every target; `scripts/check-fuzz-registry.py`
@@ -486,8 +489,9 @@ What can be checked in this repository:
 - **Supported versions.** 0.8.x, 0.7.x and 0.6.x from 0.6.9 receive fixes; older releases do not
   ([SECURITY.md](SECURITY.md#supported-versions)).
 - **Not done.** There has been no external security audit; the checks above are the project's own.
-  [docs/security-review-brief.md](docs/security-review-brief.md) sets out the scope, threat model
-  and known limits for one.
+  [docs/security-review-brief.md](docs/security-review-brief.md) and
+  [docs/security-audit-scope.md](docs/security-audit-scope.md) set out the scope, threat model,
+  cryptographic inventory and known limits for one.
 
 **Reporting a vulnerability:** privately, through GitHub's
 [private vulnerability reporting](https://github.com/Brainwires/rtci/security/advisories/new), not
@@ -516,6 +520,9 @@ rtci = "0.8"
 # aws-lc-rs instead: aws-lc-sys builds AWS-LC (C), with a C compiler and, on some targets,
 # CMake (and NASM on Windows); see aws-lc-rs's platform requirements.
 rtci = { version = "0.8", default-features = false, features = ["crypto-aws-lc-rs"] }
+
+# FIPS 140-3 mode via aws-lc-fips-sys (requires CMake, Go, Perl, and Ninja/Make; see docs/cnsa-2.0.md).
+rtci = { version = "0.8", default-features = false, features = ["crypto-aws-lc-fips"] }
 ```
 
 The default graph carries two copies of ring's code. rtci's own cryptography uses
@@ -1296,7 +1303,10 @@ Which sections of each are implemented, and which are not, is in [docs/conforman
   format, and opt-in plaintext capture to pcapng for Wireshark
 - [OSS-Fuzz](docs/oss-fuzz.md) - The fuzzing tiers of `fuzz.yml` and the files an OSS-Fuzz enrolment submits
 - [Platforms](docs/platforms.md) and [memory safety](docs/memory-safety.md) - The targets CI builds and tests, and the `unsafe` inventory with what Miri and the sanitizers cover
-- [Security review brief](docs/security-review-brief.md) - Scope, threat model, attack surface, evidence and known
+- [CNSA 2.0, FIPS 140-3, and ML-DSA-87](docs/cnsa-2.0.md) - Strict CNSA 2.0 compliance profile,
+  FIPS 140-3 module boundary (`crypto-aws-lc-fips`), FIPS 204 `ML-DSA-87` DTLS 1.3 authentication,
+  and downgrade-refusal guarantees
+- [Security review brief](docs/security-review-brief.md) and [Security audit scope](docs/security-audit-scope.md) - Scope, threat model, attack surface, cryptographic inventory, evidence and known
   limits for an external security review; [key erasure](docs/key-erasure.md) and
   [randomness](docs/randomness-audit.md) in detail; [SECURITY.md](SECURITY.md) for reporting a problem
 - [Streams](docs/streams.md) - What the engine runs over its stream interface (ICE-TCP, TURN and STUN over TCP and
