@@ -751,7 +751,7 @@ impl RTCPeerConnectionBuilder {
                 shared
             } else {
                 let mut custom = (*shared).clone();
-                let provider = crypto::default_provider()?;
+                let provider = crypto::default_provider().map_err(Error::MissingCryptoProvider)?;
                 custom.crypto_provider = Some(provider);
                 std::sync::Arc::new(custom)
             }
@@ -760,7 +760,8 @@ impl RTCPeerConnectionBuilder {
                 Some(mut custom) => {
                     validate_setting_engine(&custom)?;
                     if custom.crypto_provider.is_none() {
-                        let provider = crypto::default_provider()?;
+                        let provider =
+                            crypto::default_provider().map_err(Error::MissingCryptoProvider)?;
                         custom.crypto_provider = Some(provider);
                     }
                     std::sync::Arc::new(custom)
@@ -802,7 +803,7 @@ fn default_setting_engine_arc() -> Result<std::sync::Arc<SettingEngine>> {
     if let Some(shared) = DEFAULT.get() {
         return Ok(std::sync::Arc::clone(shared));
     }
-    let provider = crypto::default_provider()?;
+    let provider = crypto::default_provider().map_err(Error::MissingCryptoProvider)?;
     let engine = SettingEngine {
         crypto_provider: Some(provider),
         ..SettingEngine::default()

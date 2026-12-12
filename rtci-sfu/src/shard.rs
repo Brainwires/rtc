@@ -4,7 +4,7 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use crate::sfu::SfuError;
+use crate::error::SfuError;
 use rtci::peer_connection::RTCPeerConnection;
 use rtci_stream_driver::shard::{
     ShardHandle, ShardHandler, ShardPeerConfig, ShardPeerId, ShardPool, SharedSocketId,

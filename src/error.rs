@@ -33,6 +33,11 @@ pub enum Error {
     /// Provider-neutral cryptographic error from `rtci-crypto`.
     #[error("crypto error: {0}")]
     Crypto(#[from] crypto::CryptoError),
+    /// Peer connection requires a crypto provider (none compiled in and none configured).
+    #[error(
+        "peer connection requires a crypto provider: {0}; configure one with SettingEngineBuilder::with_crypto_provider"
+    )]
+    MissingCryptoProvider(#[source] crypto::CryptoError),
     /// RTP packet or codec error from `rtci-rtp`.
     #[error("RTP error: {0}")]
     Rtp(#[from] rtp::Error),

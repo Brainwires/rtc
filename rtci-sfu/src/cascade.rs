@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::time::Instant;
 
-use crate::sfu::SfuError;
+use crate::error::SfuError;
 use bytes::BytesMut;
 use rtci::data_channel::RTCDataChannelId;
 use rtci::peer_connection::RTCPeerConnection;

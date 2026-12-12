@@ -2,9 +2,12 @@
 //! plus a deterministic [`SyntheticScreen`] for headless tests.
 
 use std::sync::Arc;
+#[cfg(feature = "synthetic")]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
+#[cfg(feature = "synthetic")]
 use std::thread::JoinHandle;
+#[cfg(feature = "synthetic")]
 use std::time::Duration;
 
 use bytes::Bytes;

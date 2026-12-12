@@ -328,7 +328,7 @@ impl RTCPeerConnection {
         // reaches for a default behind the caller's back.
         let crypto_provider = match setting_engine.crypto_provider.clone() {
             Some(crypto_provider) => crypto_provider,
-            None => crypto::default_provider()?,
+            None => crypto::default_provider().map_err(Error::MissingCryptoProvider)?,
         };
         // The `o=` line of every description this peer connection generates (RFC 9429 section
         // 5.2.1): its version the time the peer connection is built, on the wall clock the
