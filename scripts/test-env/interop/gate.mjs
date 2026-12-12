@@ -15,6 +15,7 @@ const summary = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const browsers = [
   ...(process.env.RTC_INTEROP_BROWSERS ?? "chromium,firefox,webkit").split(","),
   ...(process.env.RTC_INTEROP_PEERS || "").split(","),
+  ...(process.env.RTC_INTEROP_SFUS || "").split(","),
 ].filter(Boolean);
 const problems = [];
 const cells = summary.cells || [];

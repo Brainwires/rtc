@@ -21,7 +21,7 @@
 #                          with `docker cp`
 #   RTC_TESTENV_UNIT_SHARD k/n: the unit stage runs its k-th of n parts (entry.sh)
 #   RTC_INTEROP_SHARD      the interop stage runs only these comma-separated parts of its matrix:
-#                          chromium, firefox, webkit, peers (interop/run.sh; default all four)
+#                          chromium, firefox, webkit, peers, sfus (interop/run.sh; default all five)
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
