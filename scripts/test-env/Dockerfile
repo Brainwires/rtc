@@ -167,4 +167,100 @@ RUN set -eu; \
         -ldatachannel -ljuice -lusrsctp -lsrtp2 -lssl -lcrypto -lpthread; \
     /tmp/ldc-check; rm -f /tmp/ldc-check
 
+# Native libwebrtc prebuilt (webrtc-sdk/libwebrtc, Apache-2.0 wrapper around Google libwebrtc M150
+# branch 7871, BSD-3-Clause) installed under /opt/libwebrtc so peers/libwebrtc builds offline at
+# run time against libwebrtc.so with standard g++ (-DRTC_DESKTOP_DEVICE). pulseaudio provides a
+# headless null-sink audio server so libwebrtc's Linux AudioDeviceModule initializes cleanly.
+ARG LIBWEBRTC_VERSION=libwebrtc.m150.7871.06
+RUN set -eu; \
+    apt-get update && apt-get install -y --no-install-recommends pulseaudio \
+    && rm -rf /var/lib/apt/lists/*; \
+    case "$(dpkg --print-architecture)" in \
+      amd64) arch=x64; \
+             sum=2a5c34427ddf8cef0104ae7cd4fa8c3752eead4b09d32a73bf68956b8e21d3ac ;; \
+      arm64) arch=arm64; \
+             sum=9539a007dfc095c4d83f453b40b4965d32fdb280c5f73a241911c8e913b51bde ;; \
+      *) echo "no pinned libwebrtc for $(dpkg --print-architecture)" >&2; exit 1 ;; \
+    esac; \
+    curl --proto '=https' --tlsv1.2 -sSfL -o /tmp/libwebrtc.zip \
+      "https://github.com/webrtc-sdk/libwebrtc/releases/download/${LIBWEBRTC_VERSION}/libwebrtc-linux-${arch}-release.zip"; \
+    echo "${sum}  /tmp/libwebrtc.zip" | sha256sum -c -; \
+    python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' \
+      /tmp/libwebrtc.zip /tmp/libwebrtc-extract; \
+    mkdir -p /opt/libwebrtc; \
+    mv "/tmp/libwebrtc-extract/linux-${arch}-release"/* /opt/libwebrtc/; \
+    rm -rf /tmp/libwebrtc.zip /tmp/libwebrtc-extract; \
+    chmod -R a+rX /opt/libwebrtc; \
+    printf '%s\n' \
+      '#include "libwebrtc.h"' \
+      '#include "rtc_peerconnection_factory.h"' \
+      'int main() { libwebrtc::LibWebRTC::Initialize(); auto f = libwebrtc::LibWebRTC::CreateRTCPeerConnectionFactory(); bool ok = f && f->Initialize(); if (f) f->Terminate(); f = nullptr; libwebrtc::LibWebRTC::Terminate(); return ok ? 0 : 1; }' \
+      | g++ -std=c++17 -DRTC_DESKTOP_DEVICE -x c++ - -o /tmp/lw-check \
+        -I/opt/libwebrtc/include -L/opt/libwebrtc/lib -lwebrtc -Wl,-rpath,/opt/libwebrtc/lib; \
+    /tmp/lw-check; rm -f /tmp/lw-check
+
+# External SFU 1: mediasoup (ISC) pinned via sfu/package-lock.json (--ignore-scripts, no
+# postinstall network fetch) with SHA-256-verified prebuilt mediasoup-worker binaries for both
+# Linux kernel 6 (GitHub ubuntu-latest) and kernel 7 (local Docker Desktop), selected at run time.
+# The same /opt/sfu node_modules holds @livekit/protocol, sdp-transform and ws for the SFU tests.
+ARG MEDIASOUP_VERSION=3.34.1
+COPY sfu/package.json sfu/package-lock.json /opt/sfu/
+RUN set -eu; \
+    cd /opt/sfu; \
+    npm ci --ignore-scripts --no-audit --no-fund; \
+    case "$(dpkg --print-architecture)" in \
+      amd64) arch=x64; \
+             sum6=70de4904bcbe1688264be3f5ce8f925aa8edb0df31a09a200180178e4c85d2f0; \
+             sum7=ab809fc06600a089d66f47f3c6dafe747e4e6d9e38e32186d3f391c10e4ea306 ;; \
+      arm64) arch=arm64; \
+             sum6=acfb2c85a65aa37e54d1c1865b37a0e12bcfca1159f0cdc20346d01cd1eb886b; \
+             sum7=9f7901782d2e1e1cbed7007ce06406251a7a2b705860f5f190931a9a3b52f6ff ;; \
+      *) echo "no pinned mediasoup-worker for $(dpkg --print-architecture)" >&2; exit 1 ;; \
+    esac; \
+    mkdir -p /opt/sfu/workers; \
+    for k in 6 7; do \
+      eval "sum=\$sum${k}"; \
+      curl --proto '=https' --tlsv1.2 -sSfL -o "/tmp/ms-k${k}.tgz" \
+        "https://github.com/versatica/mediasoup/releases/download/${MEDIASOUP_VERSION}/mediasoup-worker-${MEDIASOUP_VERSION}-linux-${arch}-kernel${k}.tgz"; \
+      echo "${sum}  /tmp/ms-k${k}.tgz" | sha256sum -c -; \
+      tar -C /opt/sfu/workers -xzf "/tmp/ms-k${k}.tgz" mediasoup-worker; \
+      mv /opt/sfu/workers/mediasoup-worker "/opt/sfu/workers/mediasoup-worker-kernel${k}"; \
+      chmod 0755 "/opt/sfu/workers/mediasoup-worker-kernel${k}"; \
+      rm -f "/tmp/ms-k${k}.tgz"; \
+    done; \
+    chmod -R a+rX /opt/sfu; \
+    KMAJ=$(uname -r | cut -d. -f1); \
+    W="/opt/sfu/workers/mediasoup-worker-kernel${KMAJ}"; \
+    [ -x "$W" ] || W=/opt/sfu/workers/mediasoup-worker-kernel6; \
+    MEDIASOUP_WORKER_BIN="$W" node -e 'import("mediasoup").then(async m => { const w = await m.createWorker({ logLevel: "warn" }); console.log("mediasoup", m.version, "pid", w.pid); w.close(); })'
+
+# External SFU 2: Janus WebRTC Server (GPL-3.0, test image only) from Ubuntu 24.04 noble/universe,
+# pinned to 1.1.2-1build5 (includes VideoRoom plugin, HTTP transport, libnice ICE, OpenSSL DTLS,
+# libsrtp2 SRTP and libusrsctp2 DataChannel support).
+ARG JANUS_DEB_VERSION=1.1.2-1build5
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        "janus=${JANUS_DEB_VERSION}" \
+    && rm -rf /var/lib/apt/lists/* \
+    && janus -h 2>&1 | grep -F "Janus version: 1102" \
+    && test -f /usr/lib/"$(dpkg-architecture -qDEB_HOST_MULTIARCH)"/janus/plugins/libjanus_videoroom.so \
+    && test -f /usr/lib/"$(dpkg-architecture -qDEB_HOST_MULTIARCH)"/janus/transports/libjanus_http.so
+
+# External SFU 3: LiveKit server (Apache-2.0) official Linux release binary, verified by SHA-256.
+ARG LIVEKIT_VERSION=1.14.0
+RUN set -eu; \
+    case "$(dpkg --print-architecture)" in \
+      amd64) arch=amd64; \
+             sum=9e1e8fccab70d0b5c0c9a507e94d0935fa8aead7aeef9bb4140a1127a1af793b ;; \
+      arm64) arch=arm64; \
+             sum=30938fd4ffbee4d9e828e5c411342d7d3c9babe4dc0313b6046400ef7c4908c5 ;; \
+      *) echo "no pinned livekit-server for $(dpkg --print-architecture)" >&2; exit 1 ;; \
+    esac; \
+    curl --proto '=https' --tlsv1.2 -sSfL -o /tmp/livekit.tgz \
+      "https://github.com/livekit/livekit/releases/download/v${LIVEKIT_VERSION}/livekit_${LIVEKIT_VERSION}_linux_${arch}.tar.gz"; \
+    echo "${sum}  /tmp/livekit.tgz" | sha256sum -c -; \
+    tar -C /usr/local/bin -xzf /tmp/livekit.tgz livekit-server; \
+    chmod 0755 /usr/local/bin/livekit-server; \
+    rm -f /tmp/livekit.tgz; \
+    livekit-server --version
+
 WORKDIR /src

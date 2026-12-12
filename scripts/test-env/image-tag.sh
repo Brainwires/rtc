@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 {
-  cat Dockerfile interop/package.json interop/package-lock.json
+  cat Dockerfile interop/package.json interop/package-lock.json sfu/package.json sfu/package-lock.json
   if [ -d peers ]; then
     find peers -path '*/image/*' -type f | LC_ALL=C sort | while read -r f; do
       printf '%s\n' "$f"

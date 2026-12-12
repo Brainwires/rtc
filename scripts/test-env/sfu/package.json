@@ -1,0 +1,12 @@
+{
+  "name": "rtci-sfu-interop",
+  "private": true,
+  "type": "module",
+  "description": "External SFU interop dependencies for rtci (scripts/test-env)",
+  "dependencies": {
+    "@livekit/protocol": "1.56.0",
+    "mediasoup": "3.34.1",
+    "sdp-transform": "3.0.0",
+    "ws": "8.23.2"
+  }
+}

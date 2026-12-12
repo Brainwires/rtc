@@ -30,7 +30,7 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
-      testIgnore: /(mdns|peers)\.spec\.mjs/,
+      testIgnore: /(mdns|peers|sfu-servers)\.spec\.mjs/,
       use: {
         browserName: "chromium",
         launchOptions: {
@@ -44,7 +44,7 @@ export default defineConfig({
     },
     {
       name: "firefox",
-      testIgnore: /(mdns|peers)\.spec\.mjs/,
+      testIgnore: /(mdns|peers|sfu-servers)\.spec\.mjs/,
       use: {
         browserName: "firefox",
         launchOptions: {
@@ -59,7 +59,7 @@ export default defineConfig({
         },
       },
     },
-    { name: "webkit", testIgnore: /(mdns|peers)\.spec\.mjs/, use: { browserName: "webkit" } },
+    { name: "webkit", testIgnore: /(mdns|peers|sfu-servers)\.spec\.mjs/, use: { browserName: "webkit" } },
     {
       name: "chromium-mdns",
       testMatch: /mdns\.spec\.mjs/,
@@ -82,5 +82,11 @@ export default defineConfig({
     // A peer cell starts its peer program and the Rust side's session; 90 s covers the
     // longest plan (60 s) and both start-ups.
     ...peerList().map((p) => ({ name: p.name, testMatch: /peers\.spec\.mjs/, timeout: 90_000 })),
+    // External SFU publish/subscribe cells (mediasoup, Janus VideoRoom, LiveKit server).
+    ...["mediasoup", "janus", "livekit"].map((name) => ({
+      name,
+      testMatch: /sfu-servers\.spec\.mjs/,
+      timeout: 90_000,
+    })),
   ],
 });

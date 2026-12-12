@@ -1,0 +1,25 @@
+{
+  "name": "libwebrtc",
+  "stack": "Native Google libwebrtc M150 (C++ via webrtc-sdk/libwebrtc prebuilt): BoringSSL DTLS 1.2/1.3, dcSCTP, built-in ICE/STUN/TURN/ICE-TCP, libsrtp, built-in Opus/VP8/VP9/H.264/AV1 codecs",
+  "version": "webrtc-sdk/libwebrtc libwebrtc.m150.7871.06 (Google libwebrtc M150 branch 7871), dynamic libwebrtc.so",
+  "licence": "BSD-3-Clause (Google libwebrtc) / Apache-2.0 (webrtc-sdk/libwebrtc wrapper)",
+  "upstream": "https://github.com/webrtc-sdk/libwebrtc",
+  "lacks": {
+    "rtcpFeedback": {
+      "reason": "libwebrtc's public RTCPeerConnection / RtpReceiver API does not expose a method to manually trigger RTCP PLI or FIR feedback on demand (VideoReceiveStream emits PLI/FIR only internally on unrecovered keyframe loss)",
+      "cite": "Google libwebrtc M150 api/rtp_receiver_interface.h and webrtc-sdk/libwebrtc libwebrtc.m150.7871.06 include/rtc_rtp_receiver.h (no manual PLI/FIR injection API; SR, RR, NACK and transport-cc are exercised by the media and loss-recovery cells)"
+    },
+    "turnTls": {
+      "reason": "webrtc-sdk/libwebrtc does not expose PeerConnectionDependencies::tls_cert_verifier, so BoringSSL verifies TURN-over-TLS certificates only against its compiled-in root store (rtc_base/ssl_roots.h) and rejects the test environment's runtime-generated CA (/run/rtc-env/ca.crt)",
+      "cite": "webrtc-sdk/libwebrtc libwebrtc.m150.7871.06 src/rtc_peerconnection_impl.cc RTCPeerConnectionImpl::Initialize (calls CreatePeerConnectionOrError with default PeerConnectionDependencies and no custom SSLCertificateVerifier)"
+    },
+    "mdns": {
+      "reason": "standalone webrtc-sdk/libwebrtc does not register a webrtc::MdnsResponderInterface (mDNS candidate obfuscation is provided by browser embedders such as Chromium Blink)",
+      "cite": "webrtc-sdk/libwebrtc libwebrtc.m150.7871.06 src/rtc_peerconnection_factory_impl.cc (uses default PeerConnectionFactory without a custom NetworkManager/MdnsResponderInterface)"
+    },
+    "simulcastWithoutRid": {
+      "reason": "libwebrtc always writes MID and RID RTP header extensions on RID-configured simulcast encodings and offers no public API to suppress them",
+      "cite": "Google libwebrtc M150 VideoSendStream / RtpSender (sdes:mid and sdes:rtp-stream-id are emitted for every negotiated RID layer)"
+    }
+  }
+}

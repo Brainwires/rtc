@@ -581,6 +581,11 @@ name = "stream-file"
 path = "examples/stream-file/stream-file.rs"
 bench = false
 
+[[example]]
+name = "sfu-interop-client"
+path = "examples/sfu-interop-client/sfu-interop-client.rs"
+bench = false
+
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = [
     'cfg(fuzzing)',

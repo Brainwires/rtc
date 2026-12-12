@@ -96,10 +96,15 @@ const text = (c) =>
   ).replace(/\|/g, "/").replace(/\n/g, " ").slice(0, 160);
 const groups = new Map();
 for (const c of cells) {
-  const g = /peers\.spec\.mjs$/.test(c.file || "") ? "peers" : "browsers";
+  const g = /peers\.spec\.mjs$/.test(c.file || "")
+    ? "peers"
+    : /sfu-servers\.spec\.mjs$/.test(c.file || "")
+      ? "sfus"
+      : "browsers";
   if (!groups.has(g)) groups.set(g, []);
   groups.get(g).push(c);
 }
+const groupTitle = { browsers: "Browsers", peers: "Peers", sfus: "External SFUs" };
 for (const [g, group] of groups) {
   const cols = [...new Set(group.map((c) => c.browser))];
   const rows = new Map();
@@ -107,7 +112,7 @@ for (const [g, group] of groups) {
     if (!rows.has(c.test)) rows.set(c.test, {});
     rows.get(c.test)[c.browser] = text(c);
   }
-  if (groups.size > 1) console.log(`\n### ${g === "peers" ? "Peers" : "Browsers"}\n`);
+  if (groups.size > 1) console.log(`\n### ${groupTitle[g] || g}\n`);
   console.log(`| test | ${cols.join(" | ")} |`);
   console.log(`|---|${cols.map(() => "---").join("|")}|`);
   for (const [title, r] of rows) console.log(`| ${title} | ${cols.map((c) => r[c] || "-").join(" | ")} |`);
