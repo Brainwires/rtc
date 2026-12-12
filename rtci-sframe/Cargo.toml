@@ -18,6 +18,7 @@ features = ["crypto-ring", "crypto-aws-lc-rs"]
 default = ["crypto-ring"]
 crypto-ring = ["crypto/crypto-ring"]
 crypto-aws-lc-rs = ["crypto/crypto-aws-lc-rs"]
+crypto-aws-lc-fips = ["crypto-aws-lc-rs", "crypto/crypto-aws-lc-fips"]
 
 [dependencies]
 crypto.workspace = true

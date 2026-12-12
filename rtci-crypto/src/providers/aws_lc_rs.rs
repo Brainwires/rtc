@@ -1,5 +1,10 @@
 use std::sync::Arc;
 
+use aws_lc_rs::cipher::{
+    self, AES_128, AES_192, AES_256, DecryptingKey, DecryptionContext, EncryptingKey,
+    EncryptionContext, UnboundCipherKey,
+};
+use aws_lc_rs::iv::{FixedLength, IV_LEN_128_BIT};
 use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::signature::{self, KeyPair};
 use aws_lc_rs::{aead, agreement, digest, hmac};
@@ -29,6 +34,13 @@ impl AwsLcRsProvider {
             random: AwsLcRsRandom,
         }
     }
+
+    /// Returns whether this provider is running inside AWS-LC's validated FIPS 140-3 module
+    /// (`crypto-aws-lc-fips`), with power-on self-tests passed.
+    #[must_use]
+    pub fn is_fips_mode(&self) -> bool {
+        AwsLcRsCrypto::is_fips_mode()
+    }
 }
 
 impl RTCCryptoProvider for AwsLcRsProvider {
@@ -45,10 +57,28 @@ impl RTCCryptoProvider for AwsLcRsProvider {
     }
 }
 
-/// AWS-LC-RS-backed operations, with RustCrypto fallbacks for primitives that are not exposed by
-/// its stable high-level API: MD5, AES block/CTR/CBC, and AES-CCM.
+/// AWS-LC-RS-backed operations. Outside FIPS mode (`crypto-aws-lc-rs`), MD5, AES block/CTR/CBC,
+/// AES-CCM, and (on SHA hardware) HMAC-SHA1 use RustCrypto; inside FIPS mode
+/// (`crypto-aws-lc-fips`), AES block/CTR/CBC, HMAC-SHA1, and CSPRNG route through AWS-LC's
+/// validated FIPS 140-3 module.
 #[derive(Default)]
 pub struct AwsLcRsCrypto;
+
+impl AwsLcRsCrypto {
+    /// Returns whether AWS-LC is running in validated FIPS 140-3 mode (`aws_lc_rs::try_fips_mode`
+    /// succeeds, confirming the FIPS module is linked and its power-on self-tests passed).
+    #[must_use]
+    pub fn is_fips_mode() -> bool {
+        aws_lc_rs::try_fips_mode().is_ok()
+    }
+
+    /// Returns whether the AWS-LC FIPS 140-3 power-on self-tests (POST) passed and the module
+    /// entered FIPS mode. Equivalent to [`Self::is_fips_mode`].
+    #[must_use]
+    pub fn fips_self_test_passed() -> bool {
+        Self::is_fips_mode()
+    }
+}
 
 /// AWS-LC-RS's operating-system-backed secure random source.
 #[derive(Default)]
@@ -56,6 +86,9 @@ pub struct AwsLcRsRandom;
 
 impl RTCRandom for AwsLcRsRandom {
     fn fill(&self, output: &mut [u8]) -> Result<(), CryptoError> {
+        if AwsLcRsCrypto::is_fips_mode() {
+            return self.fill_secret(output);
+        }
         common::fill_random(output)
     }
 
@@ -174,6 +207,9 @@ impl RTCCrypto for AwsLcRsCrypto {
         key: &[u8],
         block: &mut [u8],
     ) -> Result<(), CryptoError> {
+        if Self::is_fips_mode() {
+            return aws_lc_block_encrypt(algorithm, key, block);
+        }
         common::block_encrypt(algorithm, key, block)
     }
 
@@ -182,6 +218,9 @@ impl RTCCrypto for AwsLcRsCrypto {
         algorithm: StreamCipherAlgorithm,
         key: &[u8],
     ) -> Result<Box<dyn StreamCipher>, CryptoError> {
+        if Self::is_fips_mode() {
+            return new_aws_lc_stream_cipher(algorithm, key);
+        }
         common::new_stream_cipher(algorithm, key)
     }
 
@@ -222,6 +261,9 @@ impl RTCCrypto for AwsLcRsCrypto {
         algorithm: CbcAlgorithm,
         key: &[u8],
     ) -> Result<Box<dyn CbcCipher>, CryptoError> {
+        if Self::is_fips_mode() {
+            return new_aws_lc_cbc(algorithm, key);
+        }
         common::new_cbc(algorithm, key)
     }
 
@@ -1029,5 +1071,323 @@ fn verify_public_key_encoding(
         Ok(())
     } else {
         Err(CryptoError::InvalidPublicKey)
+    }
+}
+
+const AES_BLOCK_LEN: usize = 16;
+
+fn aws_lc_aes_algorithm(key_len: usize) -> Result<&'static cipher::Algorithm, CryptoError> {
+    match key_len {
+        16 => Ok(&AES_128),
+        24 => Ok(&AES_192),
+        32 => Ok(&AES_256),
+        actual => Err(CryptoError::InvalidKeyLength {
+            expected: 16,
+            actual,
+        }),
+    }
+}
+
+/// Single-block AES-ECB encryption routed through AWS-LC's cipher module (FIPS 140-3 boundary for
+/// SRTP key derivation, RFC 3711 section 4.3.3 / RFC 6188 section 3).
+fn aws_lc_block_encrypt(
+    algorithm: BlockCipherAlgorithm,
+    key: &[u8],
+    block: &mut [u8],
+) -> Result<(), CryptoError> {
+    if block.len() != AES_BLOCK_LEN {
+        return Err(CryptoError::OutputTooSmall {
+            required: AES_BLOCK_LEN,
+            actual: block.len(),
+        });
+    }
+    let expected_key_len = match algorithm {
+        BlockCipherAlgorithm::Aes128 => 16,
+        BlockCipherAlgorithm::Aes192 => 24,
+        BlockCipherAlgorithm::Aes256 => 32,
+    };
+    common::check_key_len(expected_key_len, key.len())?;
+    let cipher_alg = aws_lc_aes_algorithm(expected_key_len)?;
+
+    #[inline(never)]
+    fn encrypt_in_own_frame(
+        cipher_alg: &'static cipher::Algorithm,
+        key: &[u8],
+        block: &mut [u8],
+    ) -> Result<(), CryptoError> {
+        let unbound =
+            UnboundCipherKey::new(cipher_alg, key).map_err(|_| CryptoError::InvalidPrivateKey)?;
+        let enc = EncryptingKey::ecb(unbound)
+            .map_err(|_| CryptoError::Provider("AES-ECB key setup failed".into()))?;
+        enc.less_safe_encrypt(block, EncryptionContext::None)
+            .map_err(|_| CryptoError::Provider("AES-ECB block encryption failed".into()))?;
+        Ok(())
+    }
+
+    let result = encrypt_in_own_frame(cipher_alg, key, block);
+    // Master key derivation is not a hot per-packet path; scrub the stack frame unconditionally.
+    crate::secret::scrub_stack_bytes::<{ crate::secret::record_depth::AWS_LC_CIPHER }>();
+    result
+}
+
+/// AES-CTR stream cipher backed by AWS-LC's `EncryptingKey::ctr` (FIPS 140-3 boundary for SRTP
+/// AES-CM / F8 and SFrame CTR).
+struct AwsLcRsStreamCipher {
+    key: EncryptingKey,
+    overwrite: bool,
+}
+
+fn new_aws_lc_stream_cipher(
+    algorithm: StreamCipherAlgorithm,
+    key: &[u8],
+) -> Result<Box<dyn StreamCipher>, CryptoError> {
+    let expected_key_len = match algorithm {
+        StreamCipherAlgorithm::Aes128Ctr => 16,
+        StreamCipherAlgorithm::Aes192Ctr => 24,
+        StreamCipherAlgorithm::Aes256Ctr => 32,
+    };
+    common::check_key_len(expected_key_len, key.len())?;
+    let cipher_alg = aws_lc_aes_algorithm(expected_key_len)?;
+    let unbound =
+        UnboundCipherKey::new(cipher_alg, key).map_err(|_| CryptoError::InvalidPrivateKey)?;
+    let enc = EncryptingKey::ctr(unbound)
+        .map_err(|_| CryptoError::Provider("AES-CTR key setup failed".into()))?;
+    Ok(Box::new(AwsLcRsStreamCipher {
+        key: enc,
+        overwrite: !aws_lc_aes_hardware() || cfg!(debug_assertions),
+    }))
+}
+
+impl StreamCipher for AwsLcRsStreamCipher {
+    fn apply_keystream(&mut self, iv: &[u8], data: &mut [u8]) -> Result<(), CryptoError> {
+        common::check_nonce_len(IV_LEN_128_BIT, iv.len())?;
+        if data.is_empty() {
+            return Ok(());
+        }
+        let iv_bytes: [u8; IV_LEN_128_BIT] =
+            iv.try_into().map_err(|_| CryptoError::InvalidNonceLength {
+                expected: IV_LEN_128_BIT,
+                actual: iv.len(),
+            })?;
+        let key = &self.key;
+        let mut run = || {
+            key.less_safe_encrypt(data, EncryptionContext::Iv128(FixedLength::from(iv_bytes)))
+                .map(|_| ())
+                .map_err(|_| CryptoError::Provider("AES-CTR keystream failed".into()))
+        };
+        if self.overwrite {
+            crate::secret::erased_record_call::<{ crate::secret::record_depth::AWS_LC_CIPHER }, _>(
+                run,
+            )
+        } else {
+            run()
+        }
+    }
+}
+
+/// AES-CBC unpadded block cipher backed by AWS-LC's `EncryptingKey::cbc` / `DecryptingKey::cbc`
+/// (FIPS 140-3 boundary for DTLS 1.2 AES-256-CBC suites).
+struct AwsLcRsCbcCipher {
+    enc: EncryptingKey,
+    dec: DecryptingKey,
+    overwrite: bool,
+}
+
+fn new_aws_lc_cbc(algorithm: CbcAlgorithm, key: &[u8]) -> Result<Box<dyn CbcCipher>, CryptoError> {
+    match algorithm {
+        CbcAlgorithm::Aes256Cbc => {
+            common::check_key_len(32, key.len())?;
+            let enc_unbound =
+                UnboundCipherKey::new(&AES_256, key).map_err(|_| CryptoError::InvalidPrivateKey)?;
+            let dec_unbound =
+                UnboundCipherKey::new(&AES_256, key).map_err(|_| CryptoError::InvalidPrivateKey)?;
+            let enc = EncryptingKey::cbc(enc_unbound)
+                .map_err(|_| CryptoError::Provider("AES-CBC encrypt key setup failed".into()))?;
+            let dec = DecryptingKey::cbc(dec_unbound)
+                .map_err(|_| CryptoError::Provider("AES-CBC decrypt key setup failed".into()))?;
+            Ok(Box::new(AwsLcRsCbcCipher {
+                enc,
+                dec,
+                overwrite: !aws_lc_aes_hardware() || cfg!(debug_assertions),
+            }))
+        }
+    }
+}
+
+impl CbcCipher for AwsLcRsCbcCipher {
+    fn block_len(&self) -> usize {
+        AES_BLOCK_LEN
+    }
+
+    fn encrypt_blocks(&mut self, iv: &[u8], blocks: &mut [u8]) -> Result<(), CryptoError> {
+        common::check_nonce_len(IV_LEN_128_BIT, iv.len())?;
+        common::check_blocks(blocks)?;
+        let iv_bytes: [u8; IV_LEN_128_BIT] =
+            iv.try_into().map_err(|_| CryptoError::InvalidNonceLength {
+                expected: IV_LEN_128_BIT,
+                actual: iv.len(),
+            })?;
+        let enc = &self.enc;
+        let mut run = || {
+            enc.less_safe_encrypt(
+                blocks,
+                EncryptionContext::Iv128(FixedLength::from(iv_bytes)),
+            )
+            .map(|_| ())
+            .map_err(|_| CryptoError::Provider("AES-CBC encryption failed".into()))
+        };
+        if self.overwrite {
+            crate::secret::erased_record_call::<{ crate::secret::record_depth::AWS_LC_CIPHER }, _>(
+                run,
+            )
+        } else {
+            run()
+        }
+    }
+
+    fn decrypt_blocks(&mut self, iv: &[u8], blocks: &mut [u8]) -> Result<(), CryptoError> {
+        common::check_nonce_len(IV_LEN_128_BIT, iv.len())?;
+        common::check_blocks(blocks)?;
+        let iv_bytes: [u8; IV_LEN_128_BIT] =
+            iv.try_into().map_err(|_| CryptoError::InvalidNonceLength {
+                expected: IV_LEN_128_BIT,
+                actual: iv.len(),
+            })?;
+        let dec = &self.dec;
+        let mut run = || {
+            dec.decrypt(
+                blocks,
+                DecryptionContext::Iv128(FixedLength::from(iv_bytes)),
+            )
+            .map(|_| ())
+            .map_err(|_| CryptoError::Provider("AES-CBC decryption failed".into()))
+        };
+        if self.overwrite {
+            crate::secret::erased_record_call::<{ crate::secret::record_depth::AWS_LC_CIPHER }, _>(
+                run,
+            )
+        } else {
+            run()
+        }
+    }
+}
+
+#[cfg(test)]
+mod fips_cipher_tests {
+    use super::*;
+
+    #[test]
+    fn fips_mode_flag_matches_feature() {
+        #[cfg(feature = "crypto-aws-lc-fips")]
+        {
+            assert!(AwsLcRsCrypto::is_fips_mode());
+            assert!(AwsLcRsCrypto::fips_self_test_passed());
+            assert!(AwsLcRsProvider::new().is_fips_mode());
+            assert!(crate::providers::is_fips_mode());
+        }
+        #[cfg(not(feature = "crypto-aws-lc-fips"))]
+        {
+            assert!(!AwsLcRsCrypto::is_fips_mode());
+            assert!(!AwsLcRsCrypto::fips_self_test_passed());
+            assert!(!AwsLcRsProvider::new().is_fips_mode());
+            assert!(!crate::providers::is_fips_mode());
+        }
+    }
+
+    #[test]
+    fn aws_lc_block_encrypt_matches_rustcrypto_and_nist_kat() {
+        // FIPS 197 Appendix C.1 (AES-128) & C.3 (AES-256)
+        let key128: [u8; 16] = [
+            0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d,
+            0x0e, 0x0f,
+        ];
+        let pt: [u8; 16] = [
+            0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd,
+            0xee, 0xff,
+        ];
+        let expected128: [u8; 16] = [
+            0x69, 0xc4, 0xe0, 0xd8, 0x6a, 0x7b, 0x04, 0x30, 0xd8, 0xcd, 0xb7, 0x80, 0x70, 0xb4,
+            0xc5, 0x5a,
+        ];
+        let mut block = pt;
+        aws_lc_block_encrypt(BlockCipherAlgorithm::Aes128, &key128, &mut block).unwrap();
+        assert_eq!(block, expected128);
+
+        for (alg, key_len) in [
+            (BlockCipherAlgorithm::Aes128, 16),
+            (BlockCipherAlgorithm::Aes192, 24),
+            (BlockCipherAlgorithm::Aes256, 32),
+        ] {
+            let key: Vec<u8> = (0..key_len as u8)
+                .map(|i| i.wrapping_mul(7) ^ 0x5a)
+                .collect();
+            let mut a = pt;
+            let mut b = pt;
+            aws_lc_block_encrypt(alg, &key, &mut a).unwrap();
+            common::block_encrypt(alg, &key, &mut b).unwrap();
+            assert_eq!(a, b, "mismatch for {alg:?}");
+        }
+    }
+
+    #[test]
+    fn aws_lc_stream_cipher_matches_rustcrypto_across_key_sizes() {
+        let iv: [u8; 16] = [
+            0xf0, 0xf1, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8, 0xf9, 0xfa, 0xfb, 0xfc, 0xfd,
+            0xfe, 0xff,
+        ];
+        for (alg, key_len) in [
+            (StreamCipherAlgorithm::Aes128Ctr, 16),
+            (StreamCipherAlgorithm::Aes192Ctr, 24),
+            (StreamCipherAlgorithm::Aes256Ctr, 32),
+        ] {
+            let key: Vec<u8> = (0..key_len as u8)
+                .map(|i| i.wrapping_mul(11) ^ 0xa3)
+                .collect();
+            let mut aws_ctr = new_aws_lc_stream_cipher(alg, &key).unwrap();
+            let mut rc_ctr = common::new_stream_cipher(alg, &key).unwrap();
+
+            // Non-block-aligned payload and empty payload.
+            for len in [0usize, 1, 15, 16, 17, 137] {
+                let plain: Vec<u8> = (0..len).map(|i| (i as u8).wrapping_mul(3)).collect();
+                let mut a = plain.clone();
+                let mut b = plain.clone();
+                aws_ctr.apply_keystream(&iv, &mut a).unwrap();
+                rc_ctr.apply_keystream(&iv, &mut b).unwrap();
+                assert_eq!(a, b, "CTR mismatch for {alg:?} len={len}");
+                // CTR is involutive: applying again recovers plaintext.
+                aws_ctr.apply_keystream(&iv, &mut a).unwrap();
+                assert_eq!(a, plain);
+            }
+        }
+    }
+
+    #[test]
+    fn aws_lc_cbc_matches_rustcrypto() {
+        let key: [u8; 32] = std::array::from_fn(|i| (i as u8).wrapping_mul(13) ^ 0x42);
+        let iv: [u8; 16] = std::array::from_fn(|i| (i as u8).wrapping_add(0x10));
+        let plain: [u8; 48] = std::array::from_fn(|i| (i as u8).wrapping_mul(5));
+
+        let mut aws_cbc = new_aws_lc_cbc(CbcAlgorithm::Aes256Cbc, &key).unwrap();
+        let mut rc_cbc = common::new_cbc(CbcAlgorithm::Aes256Cbc, &key).unwrap();
+
+        let mut a = plain;
+        let mut b = plain;
+        aws_cbc.encrypt_blocks(&iv, &mut a).unwrap();
+        rc_cbc.encrypt_blocks(&iv, &mut b).unwrap();
+        assert_eq!(a, b);
+
+        aws_cbc.decrypt_blocks(&iv, &mut a).unwrap();
+        assert_eq!(a, plain);
+
+        // Non-block-multiple and empty inputs must fail with OutputTooSmall.
+        let mut bad = [0u8; 15];
+        assert!(matches!(
+            aws_cbc.encrypt_blocks(&iv, &mut bad),
+            Err(CryptoError::OutputTooSmall { .. })
+        ));
+        assert!(matches!(
+            aws_cbc.encrypt_blocks(&iv, &mut []),
+            Err(CryptoError::OutputTooSmall { .. })
+        ));
     }
 }

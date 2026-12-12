@@ -234,6 +234,10 @@ pub(crate) mod record_depth {
     /// record-number key), once per record.
     #[cfg(feature = "crypto-aws-lc-rs")]
     pub(crate) const AWS_LC_HEADER_MASK: usize = optimised(4 * 1024);
+    /// The AWS-LC provider's FIPS-mode AES block/CTR/CBC operations (`aws_lc_rs::cipher`),
+    /// run in FIPS mode (`crypto-aws-lc-fips`) instead of RustCrypto's `aes`/`ctr`.
+    #[cfg(feature = "crypto-aws-lc-rs")]
+    pub(crate) const AWS_LC_CIPHER: usize = optimised(4 * 1024);
     /// The ring provider's ChaCha20-Poly1305 seal and open.
     #[cfg(feature = "crypto-ring")]
     pub(crate) const RING_CHACHA20: usize = optimised(4 * 1024);

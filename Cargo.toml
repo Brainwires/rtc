@@ -93,12 +93,12 @@ sansio = "1"
 bytes = "1.12.0"
 byteorder = "1.5.0"
 log = "0.4.33"
-rcgen = { version = "0.14.8", features = ["pem"], default-features = false }
+rcgen = { version = "0.14.12", features = ["pem"], default-features = false }
 # rtci-ring: rtci's fork of ring 0.17.14 that overwrites an RSA key pair's heap limbs before
 # freeing them (https://github.com/Brainwires/rtci-ring, RTCI-FORK.md; docs/key-erasure.md). The
 # library is still `ring`.
 ring = { package = "rtci-ring", version = "0.17.14" }
-aws-lc-rs = { version = "1.17.3", features = ["aws-lc-sys"], default-features = false }
+aws-lc-rs = { version = "1.20.0", features = ["aws-lc-sys"], default-features = false }
 rand = "0.10.1"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.114"
@@ -245,6 +245,22 @@ ecdsa-rfc6979 = ["crypto/ecdsa-rfc6979"]
 # predictable; without an active source nothing changes. docs/randomness-audit.md.
 deterministic = ["shared/deterministic", "crypto/deterministic"]
 crypto-aws-lc-rs = ["crypto/crypto-aws-lc-rs", "dtls/crypto-aws-lc-rs", "rustls/aws-lc-rs", "rcgen/aws_lc_rs", "ice/crypto-aws-lc-rs", "stun/crypto-aws-lc-rs", "srtp/crypto-aws-lc-rs", "turn/crypto-aws-lc-rs", "sframe/crypto-aws-lc-rs"]
+# FIPS 140-3 mode backed by AWS-LC's validated FIPS module (`aws-lc-fips-sys`). Additive on top
+# of `crypto-aws-lc-rs`: routes all DTLS, SRTP, SFrame, ICE, STUN, and TURN cryptographic
+# primitives through the FIPS 140-3 module boundary (docs/cnsa-2.0.md). Requires cmake, go, and
+# perl on Linux/macOS to build `aws-lc-fips-sys`.
+crypto-aws-lc-fips = [
+    "crypto-aws-lc-rs",
+    "crypto/crypto-aws-lc-fips",
+    "dtls/crypto-aws-lc-fips",
+    "rustls/fips",
+    "rcgen/fips",
+    "ice/crypto-aws-lc-fips",
+    "stun/crypto-aws-lc-fips",
+    "srtp/crypto-aws-lc-fips",
+    "turn/crypto-aws-lc-fips",
+    "sframe/crypto-aws-lc-fips",
+]
 # Structured `tracing` spans and events (docs/observability.md): a span per connection and per
 # transport, an event per state change, candidate pair change and description. Off by default;
 # without it no `tracing` code is compiled in. The engine's other diagnostics stay on `log`.
