@@ -77,7 +77,7 @@ pub(crate) fn new_pair_with(
     let offerer = new_peer(
         offerer_media_engine,
         SettingEngineBuilder::new()
-            .with_answering_dtls_role(RTCDtlsRole::Server)
+            .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
             .build(),
         None,
         OFFERER_ADDR,
@@ -85,7 +85,7 @@ pub(crate) fn new_pair_with(
     let answerer = new_peer(
         answerer_media_engine,
         SettingEngineBuilder::new()
-            .with_answering_dtls_role(RTCDtlsRole::Client)
+            .dtls(|s| s.with_answering_role(RTCDtlsRole::Client))
             .build(),
         None,
         ANSWERER_ADDR,

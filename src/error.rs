@@ -164,7 +164,7 @@ pub enum Error {
     #[error(
         "a {size} byte message is over the {limit} byte limit of an SCTP association without \
          message interleaving (RFC 8831 section 6.6: the peer did not announce I-DATA); \
-         SettingEngineBuilder::with_sctp_message_size_limit_without_interleaving(false) lifts it \
+         SctpSettings::with_message_size_limit_without_interleaving(false) lifts it \
          up to the peer's max-message-size"
     )]
     ErrMessageTooLargeWithoutInterleaving {

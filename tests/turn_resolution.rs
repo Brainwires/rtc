@@ -94,8 +94,8 @@ impl Harness {
             )
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_tcp_candidate_gathering(false)
-                    .with_turn_tcp_relay(false)
+                    .ice(|s| s.with_tcp_candidate_gathering(false))
+                    .turn(|s| s.with_tcp_relay(false))
                     .build(),
             )
             .build(now)?;

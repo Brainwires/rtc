@@ -159,7 +159,7 @@ fn a_peer_connection_negotiates_each_section_unless_told_not_to() -> Result<()> 
     let pc = RTCPeerConnectionBuilder::new()
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_disable_media_engine_multiple_codecs(true)
+                .media(|s| s.with_disable_media_engine_multiple_codecs(true))
                 .build(),
         )
         .build(Instant::now())?;

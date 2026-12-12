@@ -101,7 +101,7 @@ impl Peer {
             .with_configuration(RTCConfigurationBuilder::new().build())
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_dtls_new_association_on_previous_addresses(true)
+                    .dtls(|s| s.with_new_association_on_previous_addresses(true))
                     .build(),
             )
             .with_media_engine(media_engine)

@@ -246,8 +246,8 @@ async fn start(app: &Arc<App>, offer: String) -> Result<http::Response<Bytes>> {
     let mut pc = RTCPeerConnectionBuilder::new()
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_answering_dtls_role(RTCDtlsRole::Server)
-                .with_ice_failed_without_end_of_candidates(true)
+                .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
+                .ice(|s| s.with_failed_without_end_of_candidates(true))
                 .build(),
         )
         .with_media_engine(media_engine)

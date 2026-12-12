@@ -31,7 +31,10 @@ struct Peer {
 
 impl Peer {
     fn new(addrs: &[&str], lite: bool) -> Result<Self> {
-        Self::with_settings(addrs, SettingEngineBuilder::new().with_lite(lite))
+        Self::with_settings(
+            addrs,
+            SettingEngineBuilder::new().ice(|s| s.with_lite(lite)),
+        )
     }
 
     fn with_settings(addrs: &[&str], settings: SettingEngineBuilder) -> Result<Self> {
@@ -431,7 +434,7 @@ fn an_answer_ignores_the_candidate_remote_candidates_names() -> Result<()> {
 #[test]
 fn an_answer_takes_the_candidate_remote_candidates_names_when_asked() -> Result<()> {
     let (mut world, answer, selected, other) = answer_to_an_offer_naming_the_other_candidate(
-        SettingEngineBuilder::new().with_answer_destination_from_remote_candidates(true),
+        SettingEngineBuilder::new().sdp(|s| s.with_answer_destination_from_remote_candidates(true)),
     )?;
     assert_eq!(
         destination(&answer.sdp),
@@ -557,7 +560,7 @@ fn a_later_offer_lists_the_selected_candidate_alone_when_asked() -> Result<()> {
         peers: vec![
             Peer::with_settings(
                 &["10.0.0.1:5000"],
-                SettingEngineBuilder::new().with_nominated_candidates_only(true),
+                SettingEngineBuilder::new().ice(|s| s.with_nominated_candidates_only(true)),
             )?,
             Peer::new(&["10.0.0.2:5000"], false)?,
         ],

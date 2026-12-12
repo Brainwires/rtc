@@ -305,7 +305,7 @@ fn the_local_ice_credentials_are_drawn_by_the_engine() -> Result<()> {
     let mut chosen = Peer::new(
         "10.0.0.1:5000",
         SettingEngineBuilder::new()
-            .with_ice_credentials("abcd".to_owned(), "a".repeat(22))
+            .ice(|s| s.with_credentials("abcd".to_owned(), "a".repeat(22)))
             .build(),
     )?;
     chosen.pc.create_data_channel("data", None)?;
@@ -402,7 +402,7 @@ fn an_identity_that_does_not_cover_the_certificate_in_use_is_refused() -> Result
     let unverified = Peer::new(
         "10.0.0.2:5000",
         SettingEngineBuilder::new()
-            .with_disable_certificate_fingerprint_verification(true)
+            .dtls(|s| s.with_disable_certificate_fingerprint_verification(true))
             .build(),
     )?;
     let mut world = World::new(peer("10.0.0.1:5000")?, unverified);

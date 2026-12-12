@@ -80,7 +80,7 @@ impl Peer {
             ip,
             policy,
             options,
-            SettingEngineBuilder::new().with_unique_transport_credentials(unique),
+            SettingEngineBuilder::new().ice(|s| s.with_unique_transport_credentials(unique)),
         )
     }
 
@@ -2571,9 +2571,10 @@ fn restart_dropping_candidates(
 /// its own per transport (`unique`) or shared.
 fn dropping_candidates(unique: bool) -> impl Fn() -> SettingEngineBuilder {
     move || {
-        SettingEngineBuilder::new()
-            .with_unique_transport_credentials(unique)
-            .with_discard_local_candidates_during_ice_restart(true)
+        SettingEngineBuilder::new().ice(|s| {
+            s.with_unique_transport_credentials(unique)
+                .with_discard_local_candidates_during_ice_restart(true)
+        })
     }
 }
 
@@ -2686,7 +2687,7 @@ fn automatic_srtp_re_keying_renews_every_transport_on_new_addresses() -> Result<
             "10.0.0.1",
             RTCBundlePolicy::MaxCompat,
             None,
-            SettingEngineBuilder::new().with_srtp_key_lifetime(lifetime),
+            SettingEngineBuilder::new().srtp(|s| s.with_key_lifetime(lifetime)),
         )?,
         Peer::with_setting_engine(
             "10.0.0.2",
@@ -3871,7 +3872,7 @@ fn connected_step(peer: &Peer, local: SocketAddr, from: u64) -> Option<u64> {
 /// data), with `with_dtls_session_resumption(resumption)` on both, connected.
 fn three_unbundled_transports(resumption: bool) -> Result<(World, Vec<RTCRtpSenderId>)> {
     let mut world = World::with_setting_engines(RTCBundlePolicy::MaxCompat, || {
-        SettingEngineBuilder::new().with_dtls_session_resumption(resumption)
+        SettingEngineBuilder::new().dtls(|s| s.with_session_resumption(resumption))
     })?;
     let (senders, _) = world.negotiate(without_bundle_group)?;
     world.gather()?;
@@ -3891,7 +3892,7 @@ fn three_unbundled_transports(resumption: bool) -> Result<(World, Vec<RTCRtpSend
 #[test]
 fn unbundled_transports_wait_for_the_first_and_resume_its_dtls_session() -> Result<()> {
     let mut world = World::with_setting_engines(RTCBundlePolicy::MaxCompat, || {
-        SettingEngineBuilder::new().with_dtls_session_resumption(true)
+        SettingEngineBuilder::new().dtls(|s| s.with_session_resumption(true))
     })?;
     let (senders, _) = world.negotiate(without_bundle_group)?;
     world.gather()?;
@@ -3982,8 +3983,8 @@ fn a_new_dtls_association_after_a_resumed_one_is_a_full_handshake() -> Result<()
     // As `renewing_the_dtls_association_renews_every_transport`, with session resumption on.
     let mut world = World::with_setting_engines(RTCBundlePolicy::MaxCompat, || {
         SettingEngineBuilder::new()
-            .with_unique_transport_credentials(false)
-            .with_dtls_session_resumption(true)
+            .ice(|s| s.with_unique_transport_credentials(false))
+            .dtls(|s| s.with_session_resumption(true))
     })?;
     let (senders, _) = world.negotiate(without_bundle_group)?;
     world.gather()?;
@@ -4098,7 +4099,7 @@ fn wrong_fingerprint_in_the_second_section(
     use rtci::peer_connection::rtc_error::RTCErrorDetailType;
     let fingerprint = another_certificates_fingerprint()?;
     let mut world = World::with_setting_engines(RTCBundlePolicy::MaxCompat, || {
-        SettingEngineBuilder::new().with_dtls_session_resumption(resumption)
+        SettingEngineBuilder::new().dtls(|s| s.with_session_resumption(resumption))
     })?;
     world.tolerate_failure = true;
     let tamper = |sdp: String, here: bool| {
@@ -4259,27 +4260,29 @@ fn connected_count(peer: &Peer) -> usize {
 
 fn resumption_on() -> SettingEngineBuilder {
     SettingEngineBuilder::new()
-        .with_dtls_session_resumption(true)
-        .with_dtls_cookie_exchange(true)
-        .with_ice_data_before_nomination(false)
+        .dtls(|s| s.with_session_resumption(true).with_cookie_exchange(true))
+        .ice(|s| s.with_data_before_nomination(false))
 }
 
 fn resumption_off() -> SettingEngineBuilder {
     SettingEngineBuilder::new()
-        .with_dtls_session_resumption(false)
-        .with_dtls_cookie_exchange(true)
-        .with_ice_data_before_nomination(false)
+        .dtls(|s| s.with_session_resumption(false).with_cookie_exchange(true))
+        .ice(|s| s.with_data_before_nomination(false))
 }
 
 /// DTLS 1.2 only (an ECDHE suite, no DTLS 1.3 suite).
 fn dtls12_only(resumption: bool) -> SettingEngineBuilder {
     SettingEngineBuilder::new()
-        .with_dtls_session_resumption(resumption)
-        .with_dtls_cookie_exchange(true)
-        .with_ice_data_before_nomination(false)
-        .with_dtls_cipher_suites(vec![
-            dtls::cipher_suite::CipherSuiteId::Tls_Ecdhe_Ecdsa_With_Aes_128_Gcm_Sha256,
-        ])
+        .dtls(|s| {
+            s.with_session_resumption(resumption)
+                .with_cookie_exchange(true)
+        })
+        .ice(|s| s.with_data_before_nomination(false))
+        .dtls(|s| {
+            s.with_cipher_suites(vec![
+                dtls::cipher_suite::CipherSuiteId::Tls_Ecdhe_Ecdsa_With_Aes_128_Gcm_Sha256,
+            ])
+        })
 }
 
 /// Three unbundled transports; every DTLS datagram of the transport whose client sent the
@@ -4289,7 +4292,7 @@ fn dtls12_only(resumption: bool) -> SettingEngineBuilder {
 /// another transport's first.
 fn first_client_transport_never_completes(resumption: bool) -> Result<(usize, usize, Duration)> {
     let mut world = World::with_setting_engines(RTCBundlePolicy::MaxCompat, || {
-        SettingEngineBuilder::new().with_dtls_session_resumption(resumption)
+        SettingEngineBuilder::new().dtls(|s| s.with_session_resumption(resumption))
     })?;
     world.tolerate_failure = true;
     world.negotiate(without_bundle_group)?;
@@ -4496,7 +4499,7 @@ fn with_dtls12_the_transports_neither_wait_nor_ask_for_a_ticket() -> Result<()> 
 fn a_bundled_connection_exchanges_no_ticket_with_the_session_on() -> Result<()> {
     let run = |resumption: bool| -> Result<World> {
         let mut world = World::with_setting_engines(RTCBundlePolicy::Balanced, || {
-            SettingEngineBuilder::new().with_dtls_session_resumption(resumption)
+            SettingEngineBuilder::new().dtls(|s| s.with_session_resumption(resumption))
         })?;
         let kinds = [RtpCodecKind::Audio, RtpCodecKind::Video];
         world.negotiate_media(&kinds, false, |sdp| sdp)?;
@@ -4645,9 +4648,10 @@ fn session_made_under_a_provisional_answer(
 ) -> Result<(World, String)> {
     use rtci::peer_connection::transport::RTCDtlsRole;
     let on = || {
-        SettingEngineBuilder::new()
-            .with_dtls_session_resumption(true)
-            .with_dtls_new_association_without_ice_restart(new_association_without_restart)
+        SettingEngineBuilder::new().dtls(|s| {
+            s.with_session_resumption(true)
+                .with_new_association_without_ice_restart(new_association_without_restart)
+        })
     };
     let mut world = World::new(RTCBundlePolicy::MaxCompat)?;
     world.peers = [
@@ -4657,7 +4661,7 @@ fn session_made_under_a_provisional_answer(
             RTCBundlePolicy::Balanced,
             None,
             if offerer_is_client {
-                on().with_answering_dtls_role(RTCDtlsRole::Server)
+                on().dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
             } else {
                 on()
             },

@@ -123,7 +123,7 @@ fn real_offers_are_accepted_as_remote_descriptions() {
 }
 
 /// The tolerances the default reading has over the strict one
-/// (`SettingEngineBuilder::with_strict_sdp_attribute_grammar(true)`), each with the writers
+/// (`SdpSettings::with_strict_attribute_grammar(true)`), each with the writers
 /// that need it: a fixture the strict reading refuses must be refused for one of these and
 /// nothing else, so a new form a real writer uses is either tolerated and listed here or
 /// fixed.

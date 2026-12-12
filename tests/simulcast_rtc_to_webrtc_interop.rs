@@ -142,7 +142,7 @@ async fn test_simulcast_rtc_to_webrtc() -> Result<()> {
     // as appdata (a simulcast section has no `a=ssrc` lines to fall back on): this engine's
     // default, `with_msid_appdata(false)` being RFC 9429 section 5.2.1's form.
     let setting_engine = SettingEngineBuilder::new()
-        .with_answering_dtls_role(RTCDtlsRole::Server)
+        .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
         .build();
 
     // Create MediaEngine with simulcast support

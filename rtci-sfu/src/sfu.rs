@@ -494,10 +494,12 @@ impl Sfu {
             .with_setting_engine(
                 SettingEngineBuilder::new()
                     // The server is the DTLS server, as WHIP's example answer has it.
-                    .with_answering_dtls_role(RTCDtlsRole::Server)
+                    .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
                     // Browsers do not signal the end of their candidates.
-                    .with_ice_failed_without_end_of_candidates(true)
-                    .with_tcp_candidate_gathering(false)
+                    .ice(|s| {
+                        s.with_failed_without_end_of_candidates(true)
+                            .with_tcp_candidate_gathering(false)
+                    })
                     .build(),
             )
             .with_media_engine(media_engine)

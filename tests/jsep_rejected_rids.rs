@@ -5,7 +5,7 @@
 //! remove the dictionaries that correspond to the missing layers from
 //! transceiver.[[Sender]].[[SendEncodings]]", and `createOffer` writes "an a=rid send line" for
 //! "each encoding given in [[SendEncodings]]": the next offer lists only the kept streams.
-//! RFC 9429 section 5.2.2, with `SettingEngineBuilder::with_rejected_rids_kept_in_offers(true)`:
+//! RFC 9429 section 5.2.2, with `SdpSettings::with_rejected_rids_kept_in_offers(true)`:
 //! "For RtpTransceivers that are still present, the "a=rid" lines MUST stay the same" and "any
 //! "a=simulcast" line MUST stay the same"; the sender still sends only what the answer kept
 //! (RFC 8853 section 5.3.3), and a later answer may accept a stream again (section 5.3.4).
@@ -41,9 +41,11 @@ fn peer(kept: bool, pause_marks: bool) -> Result<RTCPeerConnection, Box<dyn std:
         .with_setting_engine(
             SettingEngineBuilder::new()
                 .with_behaviour_profile(BehaviourProfile::Rfc)
-                .with_rejected_rids_kept_in_offers(kept)
-                .with_rid_pause_marks(pause_marks)
-                .with_w3c_simulcast_answer(false)
+                .sdp(|s| {
+                    s.with_rejected_rids_kept_in_offers(kept)
+                        .with_rid_pause_marks(pause_marks)
+                        .with_w3c_simulcast_answer(false)
+                })
                 .build(),
         )
         .build(Instant::now())?)
@@ -436,10 +438,12 @@ fn with_the_published_grammar_an_answer_naming_a_b_keeps_every_stream_it_accepts
         .with_setting_engine(
             SettingEngineBuilder::new()
                 .with_behaviour_profile(BehaviourProfile::Rfc)
-                .with_rejected_rids_kept_in_offers(true)
-                .with_rid_pause_marks(false)
-                .with_w3c_simulcast_answer(false)
-                .with_published_rid_id_grammar(true)
+                .sdp(|s| {
+                    s.with_rejected_rids_kept_in_offers(true)
+                        .with_rid_pause_marks(false)
+                        .with_w3c_simulcast_answer(false)
+                        .with_published_rid_id_grammar(true)
+                })
                 .build(),
         )
         .build(Instant::now())?;

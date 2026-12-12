@@ -64,7 +64,7 @@ impl World {
                 pc: RTCPeerConnectionBuilder::new()
                     .with_setting_engine(
                         rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder::new()
-                            .with_candidate_pair_proposals(proposals)
+                            .ice(|s| s.with_candidate_pair_proposals(proposals))
                             .build(),
                     )
                     .build(now)?,

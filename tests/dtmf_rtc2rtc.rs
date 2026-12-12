@@ -82,7 +82,7 @@ impl Peer {
     ) -> Result<Self> {
         let mut media_engine = MediaEngine::default();
         media_engine.register_default_codecs()?;
-        let mut settings = SettingEngineBuilder::new().with_answering_dtls_role(role);
+        let mut settings = SettingEngineBuilder::new().dtls(|s| s.with_answering_role(role));
         if red_for_events {
             media_engine.register_codec(
                 RTCRtpCodecParameters {
@@ -99,7 +99,7 @@ impl Peer {
                 },
                 RtpCodecKind::Audio,
             )?;
-            settings = settings.with_audio_redundancy(AudioRedundancy::Always);
+            settings = settings.media(|s| s.with_audio_redundancy(AudioRedundancy::Always));
         }
         let pc = RTCPeerConnectionBuilder::new()
             .with_configuration(RTCConfigurationBuilder::new().build())

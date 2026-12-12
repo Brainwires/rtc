@@ -353,7 +353,7 @@ fn a_rolled_back_offer_for_a_new_dtls_association_keeps_the_association() -> Res
     world.peers[1] = Peer::with_setting_engine(
         "10.0.0.2:5000",
         SettingEngineBuilder::new()
-            .with_dtls_new_association_without_ice_restart(true)
+            .dtls(|s| s.with_new_association_without_ice_restart(true))
             .build(),
     )?;
     world.connect()?;

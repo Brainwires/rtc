@@ -77,7 +77,7 @@ impl Peer {
     pub fn new(addr: SocketAddr, answering_dtls_role: RTCDtlsRole, now: Instant) -> Result<Self> {
         Self::with_setting_engine(
             addr,
-            SettingEngineBuilder::new().with_answering_dtls_role(answering_dtls_role),
+            SettingEngineBuilder::new().dtls(|s| s.with_answering_role(answering_dtls_role)),
             now,
         )
     }

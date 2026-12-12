@@ -353,7 +353,7 @@ async fn run_main_loop() -> Result<()> {
                                         println!("Received offer, creating peer connection");
 
                                         let setting_engine = SettingEngineBuilder::new()
-                                            .with_answering_dtls_role(RTCDtlsRole::Server)
+                                            .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
                                             .build();
 
                                         let config = RTCConfigurationBuilder::new()

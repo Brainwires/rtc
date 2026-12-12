@@ -77,8 +77,8 @@ pub fn peer_with(
         .with_interceptor_registry(registry)
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_answering_dtls_role(answering_role)
-                .with_separate_fec_sessions(separate_fec_sessions)
+                .dtls(|s| s.with_answering_role(answering_role))
+                .sdp(|s| s.with_separate_fec_sessions(separate_fec_sessions))
                 .with_crypto_provider(provider)
                 .build(),
         )

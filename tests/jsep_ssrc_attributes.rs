@@ -198,7 +198,7 @@ fn a_generated_description_gives_each_ssrc_one_cname_line() -> TestResult {
             .with_media_engine(media_engine)
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_write_ssrc_attributes_for_simulcast(true)
+                    .sdp(|s| s.with_write_ssrc_attributes_for_simulcast(true))
                     .build(),
             )
             .build(Instant::now())?)

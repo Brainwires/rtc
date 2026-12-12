@@ -123,8 +123,10 @@ async fn test_data_channel_rtc_to_webrtc() -> Result<()> {
         // answers here, so it is the DTLS client: under the RFC 5764 section 4.1 default it
         // would offer no `use_srtp` on this data-channel-only session and the peer would never
         // connect. So this peer offers it on every association, as browsers do.
-        .with_dtls_use_srtp_on_every_association(true)
-        .with_answering_dtls_role(RTCDtlsRole::Client)
+        .dtls(|s| {
+            s.with_use_srtp_on_every_association(true)
+                .with_answering_role(RTCDtlsRole::Client)
+        })
         .build();
 
     let config = RTCConfigurationBuilder::new()

@@ -60,7 +60,7 @@ async fn test_simulcast_rtc_to_rtc() -> Result<()> {
     log::info!("Answerer bound to {}", answerer_local_addr);
 
     let answerer_setting_engine = SettingEngineBuilder::new()
-        .with_answering_dtls_role(RTCDtlsRole::Server)
+        .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
         .build();
 
     let mut answerer_media_engine = MediaEngine::default();
@@ -150,7 +150,7 @@ async fn test_simulcast_rtc_to_rtc() -> Result<()> {
     log::info!("Offerer bound to {}", offerer_local_addr);
 
     let offerer_setting_engine = SettingEngineBuilder::new()
-        .with_answering_dtls_role(RTCDtlsRole::Server)
+        .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
         .build();
 
     let mut offerer_media_engine = MediaEngine::default();

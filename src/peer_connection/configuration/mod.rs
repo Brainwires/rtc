@@ -238,6 +238,10 @@ pub use ice_transport_policy::{ICEGatherPolicy, RTCIceTransportPolicy};
 pub use offer_answer_options::{RTCAnswerOptions, RTCOfferOptions};
 pub use rtcp_mux_policy::RTCRtcpMuxPolicy;
 pub use sdp_semantics::RTCSdpSemantics;
+pub use setting_engine::{
+    CongestionSettings, DtlsSettings, IceSettings, MdnsSettings, MediaSettings, SctpSettings,
+    SdpSettings, SettingEngine, SettingEngineBuilder, SrtpSettings, TurnSettings,
+};
 
 pub(crate) const UNSPECIFIED_STR: &str = "Unspecified";
 
@@ -707,7 +711,7 @@ impl RTCConfigurationBuilder {
     /// - `MaxCompat`: no m= section is bundle-only
     /// - `MustBundle`: every m= section but the first is bundle-only
     /// - `MaxBundle`: the W3C name of `MustBundle`; ignored with
-    ///   `SettingEngineBuilder::with_max_bundle_as_must_bundle(false)`
+    ///   `SdpSettings::with_max_bundle_as_must_bundle(false)`
     ///
     /// This engine has a single transport: all m= sections are bundled on one ICE/DTLS
     /// transport whatever the policy. See [`RTCBundlePolicy`].
@@ -839,7 +843,7 @@ impl RTCConfigurationBuilder {
     ///
     /// Without a pool (size 0) the engine sends nothing to a STUN or TURN server before the
     /// first local description, whatever host candidates the application adds before it
-    /// (`SettingEngineBuilder::with_gathering_before_local_description` lets the STUN
+    /// (`IceSettings::with_gathering_before_local_description` lets the STUN
     /// requests go earlier); the candidates the engine gathers are surfaced only once a local
     /// description represents their ICE generation (W3C webrtc-pc 5.6).
     ///

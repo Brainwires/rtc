@@ -524,7 +524,7 @@ async fn handle_whep_connection(
 
     // Setup media engine
     let setting_engine = SettingEngineBuilder::new()
-        .with_answering_dtls_role(RTCDtlsRole::Server)
+        .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
         .build();
 
     let mut media_engine = MediaEngine::default();

@@ -1,6 +1,6 @@
 //! Data before the ICE selection (RFC 8445 section 12.1: "An ICE agent MAY send data on any
 //! valid pair before selected pairs have been produced for the data stream"), on by default
-//! (`SettingEngineBuilder::with_ice_data_before_nomination`), and what it saves.
+//! (`IceSettings::with_data_before_nomination`), and what it saves.
 //!
 //! The pair data goes on before the nomination is the transport's selected candidate pair
 //! (W3C webrtc-pc: `getSelectedCandidatePair` is "the selected candidate pair on which packets
@@ -365,7 +365,7 @@ fn setup(
 }
 
 fn before_nomination_off() -> SettingEngineBuilder {
-    SettingEngineBuilder::new().with_ice_data_before_nomination(false)
+    SettingEngineBuilder::new().ice(|s| s.with_data_before_nomination(false))
 }
 
 /// Behind NATs (server-reflexive pairs, whose nomination waits for the acceptance wait): with

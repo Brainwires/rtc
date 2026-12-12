@@ -50,7 +50,7 @@ async fn test_offer_answer_rtc_to_rtc() -> Result<()> {
     log::info!("Offer peer bound to {}", offer_local_addr);
 
     let offer_setting_engine = SettingEngineBuilder::new()
-        .with_answering_dtls_role(RTCDtlsRole::Server)
+        .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
         .build();
 
     let offer_config = RTCConfigurationBuilder::new()
@@ -100,7 +100,7 @@ async fn test_offer_answer_rtc_to_rtc() -> Result<()> {
     log::info!("Answer peer bound to {}", answer_local_addr);
 
     let answer_setting_engine = SettingEngineBuilder::new()
-        .with_answering_dtls_role(RTCDtlsRole::Client)
+        .dtls(|s| s.with_answering_role(RTCDtlsRole::Client))
         .build();
 
     let answer_config = RTCConfigurationBuilder::new()

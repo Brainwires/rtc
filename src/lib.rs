@@ -550,7 +550,7 @@
 //! module).
 //!
 //! An application with one fixed socket, which cannot move to a new port, turns it off with
-//! [`SettingEngineBuilder::with_dtls_new_association_on_previous_addresses(true)`](peer_connection::configuration::setting_engine::SettingEngineBuilder::with_dtls_new_association_on_previous_addresses):
+//! [`DtlsSettings::with_new_association_on_previous_addresses(true)`](peer_connection::configuration::setting_engine::DtlsSettings::with_new_association_on_previous_addresses):
 //! the candidates are kept, their addresses accepted, and no event fires; the new association
 //! then shares the previous one's 3-tuple, which RFC 8842 section 5.1 allows only when the
 //! peer allocates a new one.

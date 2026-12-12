@@ -15,7 +15,11 @@ const B: &str = "10.0.0.2:5000";
 
 #[test]
 fn when_both_agents_are_lite_the_offerer_is_controlling() -> Result<()> {
-    let lite = || SettingEngineBuilder::new().with_lite(true).build();
+    let lite = || {
+        SettingEngineBuilder::new()
+            .ice(|s| s.with_lite(true))
+            .build()
+    };
     let mut world = World::new(Peer::new(A, lite())?, Peer::new(B, lite())?);
     world.peers[0].pc.create_data_channel("data", None)?;
     let (offer, answer) = world.exchange(0)?;

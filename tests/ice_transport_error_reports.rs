@@ -82,7 +82,7 @@ fn a_hard_icmp_error_for_a_check_fails_its_pair_and_ice_connects_over_another() 
     net.udp = true;
     let settings = || {
         SettingEngineBuilder::new()
-            .with_tcp_candidate_gathering(false)
+            .ice(|s| s.with_tcp_candidate_gathering(false))
             .build()
     };
     let mut peers = vec![
@@ -213,7 +213,7 @@ fn tcp_pc(now: Instant) -> Result<RTCPeerConnection> {
     Ok(RTCPeerConnectionBuilder::new()
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_network_types(vec![ice::network_type::NetworkType::Tcp4])
+                .ice(|s| s.with_network_types(vec![ice::network_type::NetworkType::Tcp4]))
                 .build(),
         )
         .build(now)?)

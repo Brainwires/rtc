@@ -255,7 +255,7 @@ async fn main() -> Result<()> {
     configure_simulcast_extension_headers(&mut media_engine)?;
     let registry = register_default_interceptors(Registry::new(), &mut media_engine)?;
     let setting_engine = SettingEngineBuilder::new()
-        .with_tcp_candidate_gathering(false)
+        .ice(|s| s.with_tcp_candidate_gathering(false))
         .build();
     let mut pc = RTCPeerConnectionBuilder::new()
         .with_setting_engine(setting_engine)

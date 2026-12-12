@@ -30,7 +30,7 @@ fn build_pc() -> rtci::peer_connection::RTCPeerConnection {
     media_engine.register_default_codecs().unwrap();
     let registry = register_default_interceptors(Registry::new(), &mut media_engine).unwrap();
     let setting_engine = SettingEngineBuilder::new()
-        .with_tcp_candidate_gathering(false)
+        .ice(|s| s.with_tcp_candidate_gathering(false))
         .build();
     RTCPeerConnectionBuilder::new()
         .with_configuration(RTCConfigurationBuilder::new().build())

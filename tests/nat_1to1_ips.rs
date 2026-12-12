@@ -1,4 +1,4 @@
-//! `SettingEngineBuilder::with_nat_1to1_ips`: the host candidates the application adds are
+//! `IceSettings::with_nat_1to1_ips`: the host candidates the application adds are
 //! announced on the 1:1 NAT's public address.
 
 use rtci::peer_connection::RTCPeerConnectionBuilder;
@@ -11,7 +11,7 @@ use std::time::Instant;
 
 fn announced(candidate_type: RTCIceCandidateType) -> Vec<RTCIceCandidate> {
     let setting_engine = SettingEngineBuilder::new()
-        .with_nat_1to1_ips(vec!["203.0.113.7".to_owned()], candidate_type)
+        .ice(|s| s.with_nat_1to1_ips(vec!["203.0.113.7".to_owned()], candidate_type))
         .build();
     let mut pc = RTCPeerConnectionBuilder::new()
         .with_configuration(RTCConfigurationBuilder::new().build())
@@ -60,8 +60,8 @@ fn nat_1to1_srflx_announces_a_server_reflexive_candidate_beside_the_host() {
 #[test]
 fn nat_1to1_with_mdns_host_names_is_refused() {
     let setting_engine = SettingEngineBuilder::new()
-        .with_nat_1to1_ips(vec!["203.0.113.7".to_owned()], RTCIceCandidateType::Host)
-        .with_multicast_dns_mode(rtci::ice::mdns::MulticastDnsMode::QueryAndGather)
+        .ice(|s| s.with_nat_1to1_ips(vec!["203.0.113.7".to_owned()], RTCIceCandidateType::Host))
+        .mdns(|s| s.with_mode(rtci::ice::mdns::MulticastDnsMode::QueryAndGather))
         .build();
     let pc = RTCPeerConnectionBuilder::new()
         .with_configuration(RTCConfigurationBuilder::new().build())

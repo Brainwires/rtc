@@ -418,7 +418,7 @@ async fn run_fec(fec: Fec, drop_on_the_wire: bool) -> Result<()> {
         .with_configuration(RTCConfigurationBuilder::new().build())
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_answering_dtls_role(RTCDtlsRole::Server)
+                .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
                 .build(),
         )
         .with_media_engine(std::mem::take(&mut answerer_media_engine))
@@ -454,7 +454,7 @@ async fn run_fec(fec: Fec, drop_on_the_wire: bool) -> Result<()> {
         .with_configuration(RTCConfigurationBuilder::new().build())
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_answering_dtls_role(RTCDtlsRole::Server)
+                .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
                 .build(),
         )
         .with_media_engine(std::mem::take(&mut offerer_media_engine))

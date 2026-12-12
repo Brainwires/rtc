@@ -242,7 +242,7 @@ fn the_sframe_numbering_survives_single_section_negotiation() -> TestResult {
             .with_media_engine(media_engine)
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_disable_media_engine_multiple_codecs(true)
+                    .media(|s| s.with_disable_media_engine_multiple_codecs(true))
                     .build(),
             )
             .build(Instant::now())?)

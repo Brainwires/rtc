@@ -1186,7 +1186,7 @@ fn an_answer_rejects_a_stopping_transceivers_section_when_asked() -> TestResult 
             .with_media_engine(media_engine)
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_stopping_transceiver_rejected_in_answer(true)
+                    .sdp(|s| s.with_stopping_transceiver_rejected_in_answer(true))
                     .build(),
             )
             .build(Instant::now())?;

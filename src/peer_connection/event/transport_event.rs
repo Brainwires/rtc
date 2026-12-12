@@ -71,7 +71,7 @@ pub enum RTCLocalCandidatesNeededReason {
     NewDtlsAssociation,
     /// The same, asked for by the connection itself because an SRTP master key neared its
     /// lifetime (automatic re-keying, RFC 5764 section 4.4;
-    /// `SettingEngineBuilder::with_srtp_automatic_rekeying`).
+    /// `SrtpSettings::with_automatic_rekeying`).
     SrtpRekeying,
     /// The transport replaced the one an answer closed when it rejected every m= section (W3C
     /// webrtc-pc 4.4.1.4, RFC 9429 section 5.11): a new ICE agent, whose DTLS association
@@ -83,7 +83,7 @@ pub enum RTCLocalCandidatesNeededReason {
     /// description gathers anew. No address is refused.
     RolledBack,
     /// An ICE restart dropped the candidates because
-    /// `SettingEngineBuilder::with_discard_local_candidates_during_ice_restart(true)`; no
+    /// `IceSettings::with_discard_local_candidates_during_ice_restart(true)`; no
     /// address is refused.
     DiscardedBySetting,
 }

@@ -39,7 +39,7 @@
 //!   not sent). The report's `sent[].suspended` says which tracks have none.
 //!
 //! The WebSocket URL's query `?ssrc_per_clock_rate=1` builds the peer connection with
-//! `SettingEngineBuilder::with_ssrc_per_clock_rate(true)` (RFC 7160 section 4.1: a new SSRC
+//! `MediaSettings::with_ssrc_per_clock_rate(true)` (RFC 7160 section 4.1: a new SSRC
 //! per clock rate), and `?profile=chrome` (or `rfc`, `strict-rfc`, `performance`) under that
 //! behaviour profile (`docs/behaviour-profiles.md`): `SettingEngineBuilder::with_behaviour_profile`
 //! and `MediaEngine::for_profile`, the settings below applied after it. Without them the peer
@@ -50,7 +50,7 @@
 //! media packet this peer sends in RED, at the wire, after the FEC encoder protected it: a loss
 //! only FEC can bring back, the same packets every run (the report's `videoDropped` counts
 //! them). `?previous_addresses=1` builds it with
-//! `SettingEngineBuilder::with_dtls_new_association_on_previous_addresses(true)`: a new DTLS
+//! `DtlsSettings::with_new_association_on_previous_addresses(true)`: a new DTLS
 //! association keeps the transport's candidates and addresses. Without it (the RFC 8842
 //! section 5.1 default), when the engine says a transport needs new local candidates
 //! (`OnLocalCandidatesNeeded`: the transport set up after every m= section was rejected, or
@@ -60,7 +60,7 @@
 //! `balanced`, `max-compat`, `must-bundle`: the W3C / RFC 9429 4.1.1 names) builds the peer
 //! connection with `RTCConfigurationBuilder::with_bundle_policy`; without it the default
 //! (`balanced`) applies. `?sctp_receive_buffer=N` sets
-//! `SettingEngineBuilder::with_sctp_max_receive_buffer_size(N)` and `?zero_window_renege=1`
+//! `SctpSettings::with_max_receive_buffer_size(N)` and `?zero_window_renege=1`
 //! `with_sctp_zero_window_renege(true)` (RFC 9260 6.2: a DATA chunk that fills a gap through a
 //! closed receive window takes the place of the largest TSN held for reordering).
 //! `?drop_inbound_data=K` loses, at the wire, the K-th large (over 600 bytes) DTLS
@@ -884,27 +884,31 @@ impl Session {
         // 256 KiB messages to a browser, so this peer sends as browsers do.
         let setting_engine = SettingEngineBuilder::new()
             .with_behaviour_profile(profile)
-            .with_sctp_max_message_size(SctpMaxMessageSize::Bounded(
-                SctpMaxMessageSize::MAX_MESSAGE_SIZE,
-            ))
-            .with_sctp_message_size_limit_without_interleaving(false)
-            .with_multicast_dns_mode(MulticastDnsMode::QueryOnly);
+            .sctp(|s| {
+                s.with_max_message_size(SctpMaxMessageSize::Bounded(
+                    SctpMaxMessageSize::MAX_MESSAGE_SIZE,
+                ))
+                .with_message_size_limit_without_interleaving(false)
+            })
+            .mdns(|s| s.with_mode(MulticastDnsMode::QueryOnly));
         // The profile's value unless the URL names one (`Rfc`: a new SSRC per clock rate).
         let setting_engine = if options.previous_addresses {
-            setting_engine.with_dtls_new_association_on_previous_addresses(true)
+            setting_engine.dtls(|s| s.with_new_association_on_previous_addresses(true))
         } else {
             setting_engine
         };
         let setting_engine = match options.ssrc_per_clock_rate {
-            Some(per_clock_rate) => setting_engine.with_ssrc_per_clock_rate(per_clock_rate),
+            Some(per_clock_rate) => {
+                setting_engine.media(|s| s.with_ssrc_per_clock_rate(per_clock_rate))
+            }
             None => setting_engine,
         };
         let setting_engine = match options.sctp_receive_buffer {
-            Some(size) => setting_engine.with_sctp_max_receive_buffer_size(size),
+            Some(size) => setting_engine.sctp(|s| s.with_max_receive_buffer_size(size)),
             None => setting_engine,
         };
         let setting_engine = if options.zero_window_renege {
-            setting_engine.with_sctp_zero_window_renege(true)
+            setting_engine.sctp(|s| s.with_zero_window_renege(true))
         } else {
             setting_engine
         }

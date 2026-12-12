@@ -212,7 +212,7 @@ impl Side {
         let mut media_engine = MediaEngine::default();
         media_engine.register_default_codecs()?;
         let settings =
-            SettingEngineBuilder::new().with_multicast_dns_mode(MulticastDnsMode::QueryAndGather);
+            SettingEngineBuilder::new().mdns(|s| s.with_mode(MulticastDnsMode::QueryAndGather));
         let pc = RTCPeerConnectionBuilder::new()
             .with_configuration(RTCConfigurationBuilder::new().build())
             .with_media_engine(media_engine)

@@ -49,7 +49,9 @@ impl Peer {
             .with_configuration(RTCConfigurationBuilder::new().build())
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_discard_local_candidates_during_ice_restart(discard_local_candidates)
+                    .ice(|s| {
+                        s.with_discard_local_candidates_during_ice_restart(discard_local_candidates)
+                    })
                     .build(),
             )
             .build(Instant::now())?;

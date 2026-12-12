@@ -1,4 +1,4 @@
-//! `SettingEngineBuilder::with_answer_offered_formats_only(false)` (the `StrictRfc` profile;
+//! `SdpSettings::with_answer_offered_formats_only(false)` (the `StrictRfc` profile;
 //! the default before 0.3.0, which lists the offered formats only):
 //! RFC 9429 section 5.3.1: without codec preferences, "Any currently available media formats
 //! that are not present in the current remote description MUST be added after all existing

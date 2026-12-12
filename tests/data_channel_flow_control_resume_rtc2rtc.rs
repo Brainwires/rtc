@@ -86,11 +86,11 @@ struct Resumed {
 fn run(reader: Reader) -> Result<()> {
     let mut pair = Pair::with_setting_engines(
         "127.0.0.1:50010",
-        SettingEngineBuilder::new().with_answering_dtls_role(RTCDtlsRole::Server),
+        SettingEngineBuilder::new().dtls(|s| s.with_answering_role(RTCDtlsRole::Server)),
         "127.0.0.1:50011",
         SettingEngineBuilder::new()
-            .with_answering_dtls_role(RTCDtlsRole::Client)
-            .with_sctp_max_receive_buffer_size(RECEIVE_BUFFER),
+            .dtls(|s| s.with_answering_role(RTCDtlsRole::Client))
+            .sctp(|s| s.with_max_receive_buffer_size(RECEIVE_BUFFER)),
     )?;
     let channel = pair.open_channel("flow")?;
     let opened_at = pair.now;

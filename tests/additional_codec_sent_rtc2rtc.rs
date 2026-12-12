@@ -91,7 +91,7 @@ impl Peer {
         if adds_formats {
             builder = builder.with_setting_engine(
                 rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder::new()
-                    .with_answer_offered_formats_only(false)
+                    .sdp(|s| s.with_answer_offered_formats_only(false))
                     .build(),
             );
         }

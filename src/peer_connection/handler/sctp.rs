@@ -577,7 +577,7 @@ fn receive_limits(transport: &SctpTransport) -> ReceiveLimits {
 /// reassembly queue is not a leak; it is the mechanism.
 ///
 /// The bound is a message count, so the bytes held depend on message size; SCTP's own
-/// `max_receive_buffer_size` (5 MiB by default, `SettingEngineBuilder::with_sctp_max_receive_buffer_size`)
+/// `max_receive_buffer_size` (5 MiB by default, `SctpSettings::with_max_receive_buffer_size`)
 /// is the byte-denominated bound underneath it and is what the peer actually sees.
 pub(crate) const SCTP_PIPELINE_READ_BACKLOG_LIMIT: usize = 256;
 
@@ -6134,7 +6134,8 @@ mod tests {
         let text = refused.unwrap_err().to_string();
         assert!(
             text.contains("16384")
-                && text.contains("with_sctp_message_size_limit_without_interleaving(false)"),
+                && text
+                    .contains("SctpSettings::with_message_size_limit_without_interleaving(false)"),
             "the error names the limit and the setting that lifts it: {text}"
         );
         try_client_write(&mut a, now, ch, 4, binary, &fits).expect("16 KB is within the limit");

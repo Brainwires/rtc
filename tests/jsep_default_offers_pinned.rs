@@ -8,7 +8,7 @@
 //!
 //! The pinned files were written by this test on `conf/bundle-3-max-bundle-browser-cells` (8a10cfb2,
 //! agent-test run 45911540683), before
-//! `SettingEngineBuilder::with_bundle_only_sections_in_browser_form` existed, so the comparison
+//! `SdpSettings::with_bundle_only_sections_in_browser_form` existed, so the comparison
 //! shows the default form is the one before that setting. To write them again after a change
 //! meant to alter a default offer, run the test with `RTC_UPDATE_OFFER_FIXTURES=1` (it prints
 //! each file too) and review the difference.

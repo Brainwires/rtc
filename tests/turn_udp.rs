@@ -321,7 +321,7 @@ impl Harness {
         Self::with(
             url,
             SettingEngineBuilder::new()
-                .with_tcp_candidate_gathering(false)
+                .ice(|s| s.with_tcp_candidate_gathering(false))
                 .build(),
             vec![a(SERVER)],
         )
@@ -553,7 +553,7 @@ fn relayed_candidates_from_two_turn_servers_have_unique_priorities() -> Result<(
     let mut h = Harness::with_servers(
         &[&format!("turn:{SERVER}"), &format!("turn:{SERVER2}")],
         SettingEngineBuilder::new()
-            .with_tcp_candidate_gathering(false)
+            .ice(|s| s.with_tcp_candidate_gathering(false))
             .build(),
         vec![a(SERVER), a(SERVER2)],
     )?;
@@ -721,7 +721,7 @@ fn a_turn_server_by_ipv4_address_is_allocated_on_through_nat64() -> Result<()> {
     let mut h = Harness::with(
         &format!("turn:{SERVER}"),
         SettingEngineBuilder::new()
-            .with_tcp_candidate_gathering(false)
+            .ice(|s| s.with_tcp_candidate_gathering(false))
             .build(),
         vec![synthesized],
     )?;
@@ -1203,8 +1203,8 @@ fn a_user_name_that_identifies_the_user_is_not_sent_in_the_clear() -> Result<()>
     let mut h = Harness::with(
         &format!("turn:{SERVER}"),
         SettingEngineBuilder::new()
-            .with_tcp_candidate_gathering(false)
-            .with_turn_username_identifies_user(true)
+            .ice(|s| s.with_tcp_candidate_gathering(false))
+            .turn(|s| s.with_username_identifies_user(true))
             .build(),
         vec![a(SERVER)],
     )?;
@@ -1277,7 +1277,7 @@ fn a_binding_request_and_an_allocate_start_one_ta_apart() -> Result<()> {
     let mut h = Harness::with_servers(
         &["stun:192.0.2.30:3478", &format!("turn:{SERVER}")],
         SettingEngineBuilder::new()
-            .with_tcp_candidate_gathering(false)
+            .ice(|s| s.with_tcp_candidate_gathering(false))
             .build(),
         vec![a(SERVER)],
     )?;
@@ -1384,9 +1384,10 @@ fn the_engine_udp_turn_client_sends_the_software_with_ice_software_names() -> Re
         (Some(None), None),
         (Some(Some("app 1.0".to_owned())), Some("app 1.0".to_owned())),
     ] {
-        let mut settings = SettingEngineBuilder::new().with_tcp_candidate_gathering(false);
+        let mut settings =
+            SettingEngineBuilder::new().ice(|s| s.with_tcp_candidate_gathering(false));
         if let Some(software) = setting.clone() {
-            settings = settings.with_ice_software(software);
+            settings = settings.ice(|s| s.with_software(software));
         }
         let mut h = Harness::with(&format!("turn:{SERVER}"), settings.build(), vec![a(SERVER)])?;
         h.add_host(HOST)?;
@@ -1458,7 +1459,7 @@ fn an_application_relayed_candidate_stops_the_engine_allocation_on_its_way() -> 
 #[test]
 fn with_application_relay_gathering_the_engine_sends_nothing_to_a_udp_turn_server() -> Result<()> {
     let settings = SettingEngineBuilder::new()
-        .with_relay_gathering(RelayGathering::Application)
+        .turn(|s| s.with_relay_gathering(RelayGathering::Application))
         .build();
     let mut h = Harness::with(&format!("turn:{SERVER}"), settings, vec![a(SERVER)])?;
     h.add_host(HOST)?;
@@ -1546,7 +1547,7 @@ fn an_allocation_the_losing_family_made_is_deleted_with_lifetime_zero() -> Resul
     let mut h = Harness::with(
         "turn:turn.example:3478",
         SettingEngineBuilder::new()
-            .with_turn_unauthenticated_allocations(true)
+            .turn(|s| s.with_unauthenticated_allocations(true))
             .build(),
         vec![a(SERVER), a(SERVER6)],
     )?;
@@ -1588,8 +1589,8 @@ fn an_unsigned_allocate_success_gives_a_relayed_candidate_only_under_the_setting
         let mut h = Harness::with(
             &format!("turn:{SERVER}"),
             SettingEngineBuilder::new()
-                .with_tcp_candidate_gathering(false)
-                .with_turn_unauthenticated_allocations(accept)
+                .ice(|s| s.with_tcp_candidate_gathering(false))
+                .turn(|s| s.with_unauthenticated_allocations(accept))
                 .build(),
             vec![a(SERVER)],
         )?;
@@ -1720,7 +1721,7 @@ fn turn_servers_set_by_set_configuration_are_allocated_on_from_the_next_gatherin
     let mut h = Harness::with(
         &format!("turn:{SERVER}"),
         SettingEngineBuilder::new()
-            .with_tcp_candidate_gathering(false)
+            .ice(|s| s.with_tcp_candidate_gathering(false))
             .build(),
         vec![a(SERVER), new_server],
     )?;

@@ -33,7 +33,7 @@ use std::time::{Duration, Instant};
 thread_local! {
     /// Whether the receiving peer of the next `World` has a jitter buffer.
     static JITTER_BUFFER: Cell<bool> = const { Cell::new(false) };
-    /// `SettingEngineBuilder::with_data_channel_congestion_coupling` of the next peers.
+    /// `CongestionSettings::with_data_channel_congestion_coupling` of the next peers.
     static COUPLED: Cell<bool> = const { Cell::new(true) };
 }
 
@@ -81,7 +81,9 @@ impl Peer {
             .with_configuration(RTCConfigurationBuilder::new().build())
             .with_setting_engine(
                 rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder::new()
-                    .with_data_channel_congestion_coupling(COUPLED.with(|c| c.get()))
+                    .congestion(|s| {
+                        s.with_data_channel_congestion_coupling(COUPLED.with(|c| c.get()))
+                    })
                     .build(),
             )
             .with_media_engine(media_engine)

@@ -490,7 +490,7 @@ impl RTCPeerConnectionBuilder {
     /// - Default MediaEngine (no codecs registered)
     /// - Default SettingEngine (standard timeouts and limits)
     /// - An empty interceptor registry, to which `build` adds the RTCP session (RFC 8834 4.1;
-    ///   see `SettingEngineBuilder::with_rtcp_session_omitted`)
+    ///   see `MediaSettings::with_rtcp_session_omitted`)
     ///
     /// Use `with_*` methods to customize configuration before calling `build()`.
     ///
@@ -580,16 +580,16 @@ impl RTCPeerConnectionBuilder {
     /// use rtci::peer_connection::RTCPeerConnectionBuilder;
     /// use rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder;
     /// use std::time::Duration;
-    ///
+    ///     ///
     /// # fn example() -> Result<(), Box<dyn std::error::Error>> {
     /// let setting_engine = SettingEngineBuilder::new()
-    ///     .with_ice_timeouts(
+    ///     .ice(|s| s.with_timeouts(
     ///         Some(Duration::from_secs(30)),
     ///         Some(Duration::from_secs(60)),
     ///         Some(Duration::from_millis(100)),
-    ///     )
+    ///     ))
     ///     .build();
-    ///
+    ///     ///
     /// let pc = RTCPeerConnectionBuilder::new()
     ///     .with_setting_engine(setting_engine)
     ///     .build(Instant::now())?;
@@ -738,13 +738,13 @@ impl RTCPeerConnectionBuilder {
     /// ```
     pub fn build(self, now: Instant) -> Result<RTCPeerConnection> {
         let validate_setting_engine = |se: &SettingEngine| -> Result<()> {
-            let replay = &se.replay_protection;
+            let replay = se.replay_protection();
             for (what, window) in [("SRTP", replay.srtp), ("SRTCP", replay.srtcp)] {
                 if (1..64).contains(&window) {
                     return Err(Error::ErrSrtpReplayWindowTooSmall(what, window));
                 }
             }
-            if let Some(lifetime) = se.srtp_key_lifetime {
+            if let Some(lifetime) = se.srtp.key_lifetime {
                 ::srtp::keying::validate_key_lifetime(lifetime)?;
             }
             Ok(())
@@ -821,11 +821,11 @@ fn default_setting_engine_arc() -> Result<std::sync::Arc<SettingEngine>> {
 /// application. A registry that brings no RTCP session (an empty one, or a chain
 /// built by hand) gets the one [`configure_rtcp_reports`] installs, unless it reports by itself
 /// through the older report interceptors or the application opted out
-/// ([`with_rtcp_session_omitted`](configuration::setting_engine::SettingEngineBuilder::with_rtcp_session_omitted)).
+/// ([`with_rtcp_session_omitted`](configuration::setting_engine::MediaSettings::with_rtcp_session_omitted)).
 ///
 /// [`configure_rtcp_reports`]: configuration::interceptor_registry::configure_rtcp_reports
 fn with_rtcp_session(registry: Registry, setting_engine: &SettingEngine) -> Registry {
-    let registry = if setting_engine.rtcp_session_omitted
+    let registry = if setting_engine.media.rtcp_session_omitted
         || registry.holds(interceptor::Slot::RtcpSession)
         || registry.slots().iter().any(|(_, name)| {
             name == "SenderReportInterceptor" || name == "ReceiverReportInterceptor"
@@ -856,9 +856,9 @@ fn with_rtcp_session(registry: Registry, setting_engine: &SettingEngine) -> Regi
         registry
     } else {
         registry.with_default_audio_redundancy(
-            setting_engine.audio_redundancy,
-            setting_engine.audio_redundancy_depth,
-            setting_engine.audio_redundancy_on_loss,
+            setting_engine.media.audio_redundancy,
+            setting_engine.media.audio_redundancy_depth,
+            setting_engine.media.audio_redundancy_on_loss,
         )
     }
 }
@@ -1237,8 +1237,8 @@ impl RTCPeerConnection {
             } else if transceiver.stopped() {
                 // A stopped transceiver with no mid gets none: it has no m= section (RFC 9429,
                 // Section 5.2.2), and a mid would make it look associated.
-            } else if let Some(generate) = self.setting_engine.mid_generator.clone() {
-                // `SettingEngineBuilder::with_mid_generator`: the generator gets the greatest
+            } else if let Some(generate) = self.setting_engine.sdp.mid_generator.clone() {
+                // `SdpSettings::with_mid_generator`: the generator gets the greatest
                 // numeric mid so far; each call moves it on, so two new transceivers in one
                 // offer don't get the same argument.
                 let mid = generate(self.greater_mid);
@@ -1437,7 +1437,7 @@ impl RTCPeerConnection {
 
         // RFC 8108 6.2: a sender is not answered on a reporting SSRC that said BYE.
         self.redraw_retired_reporting_ssrcs();
-        let mut connection_role = self.setting_engine.answering_dtls_role.to_connection_role();
+        let mut connection_role = self.setting_engine.dtls.answering_role.to_connection_role();
         // RFC 5763 §5: "The answerer MUST use either a setup attribute value of setup:active or
         // setup:passive." `actpass` is an offer-only value, so an answering role of
         // `RTCDtlsRole::Auto` — which maps to it — means "no preference" and has to be resolved
@@ -1457,7 +1457,7 @@ impl RTCPeerConnection {
             if let Some(remote_description) = self.remote_description()
                 && let Some(parsed) = remote_description.parsed_cow()
                 && is_lite_set(&parsed)
-                && !self.setting_engine.candidates.ice_lite
+                && !self.setting_engine.ice.lite
             {
                 connection_role = RTCDtlsRole::Server.to_connection_role();
             }
@@ -1502,7 +1502,7 @@ impl RTCPeerConnection {
         let d = self.generate_matched_sdp(
             false, /*includeUnmatched */
             connection_role,
-            self.setting_engine.ignore_rid_pause_for_recv,
+            self.setting_engine.media.ignore_rid_pause_for_recv,
         )?;
 
         // RFC 9429 section 5.3.3.1: silence suppression only where the offer indicated it.
@@ -2201,10 +2201,10 @@ impl RTCPeerConnection {
         // W3C webrtc-pc section 4.4.2 (`setRemoteDescription`), the implicit rollback: a remote
         // offer that arrives while a local offer is pending rolls the local offer back and is then applied, as
         // one operation. RFC 9429's state machine is kept (the rollback of section 5.7, then
-        // the offer in `stable`); `SettingEngineBuilder::with_implicit_rollback(false)`
+        // the offer in `stable`); `SdpSettings::with_implicit_rollback(false)`
         // leaves the rollback to the application and refuses the offer (section 5.6). An
         // offer that is then refused leaves the local offer pending.
-        if !self.setting_engine.explicit_rollback_only
+        if !self.setting_engine.sdp.explicit_rollback_only
             && remote_description.sdp_type == RTCSdpType::Offer
             && self.signaling_state == RTCSignalingState::HaveLocalOffer
             && self.peer_connection_state != RTCPeerConnectionState::Closed
@@ -2263,7 +2263,7 @@ impl RTCPeerConnection {
             discard_stray_bundle_only(&mut parsed, answers);
             // W3C webrtc-pc createAnswer: identically named rids reduced to the first
             // (`with_w3c_simulcast_answer`); by default such a line refuses the description.
-            if self.setting_engine.w3c_simulcast_answer {
+            if self.setting_engine.sdp.w3c_simulcast_answer {
                 for media in &mut parsed.media_descriptions {
                     for attr in &mut media.attributes {
                         if attr.key == sdp::SDP_ATTRIBUTE_SIMULCAST
@@ -2339,7 +2339,10 @@ impl RTCPeerConnection {
             }
             // So is a description whose DTLS attributes are malformed (RFC 8122 section 5,
             // RFC 4145 section 4, RFC 8842 sections 4 and 5.1).
-            validate_dtls_attributes(&parsed, self.setting_engine.accept_lowercase_fingerprints)?;
+            validate_dtls_attributes(
+                &parsed,
+                self.setting_engine.dtls.accept_lowercase_fingerprints,
+            )?;
             // RFC 5763 section 5 (RFC 9429 section 5.8.3): "The answerer MUST use either a
             // setup attribute value of setup:active or setup:passive"; `actpass` is the
             // offerer's.
@@ -2527,7 +2530,7 @@ impl RTCPeerConnection {
             // again among them.
             let lite_update = !we_offer
                 && remote_is_lite
-                && self.setting_engine.candidates.ice_lite
+                && self.setting_engine.ice.lite
                 && transports_started
                 && !remote_candidates(parsed_remote_description)?.is_empty();
             if transports_started {
@@ -2541,7 +2544,7 @@ impl RTCPeerConnection {
                 // closed is a new one, not started yet: its roles are determined as the
                 // first time, by who offers. `local_ice_role`, which follows the offerer, is
                 // what the DTLS role is derived from when `a=setup` leaves it open.)
-                let local_is_lite = self.setting_engine.candidates.ice_lite;
+                let local_is_lite = self.setting_engine.ice.lite;
                 self.ice_transport_mut()
                     .agent
                     .set_remote_lite(remote_is_lite);
@@ -2748,7 +2751,7 @@ impl RTCPeerConnection {
     /// agents is lite and the other one is not, the full agent is the controlling one. If both
     /// or neither agents are lite the offering agent is controlling (RFC 8445 section 6.1.1).
     fn local_ice_role(&self, remote_is_lite: bool, we_offer: bool) -> RTCIceRole {
-        let local_is_lite = self.setting_engine.candidates.ice_lite;
+        let local_is_lite = self.setting_engine.ice.lite;
         if (we_offer && remote_is_lite == local_is_lite) || (remote_is_lite && !local_is_lite) {
             RTCIceRole::Controlling
         } else {
@@ -2927,7 +2930,7 @@ impl RTCPeerConnection {
     fn check_rollback_is_empty(&self, description: &RTCSessionDescription) -> Result<()> {
         if description.sdp_type == RTCSdpType::Rollback
             && !description.sdp.trim().is_empty()
-            && !self.setting_engine.rollback_content_ignored
+            && !self.setting_engine.sdp.rollback_content_ignored
         {
             return Err(Error::SdpInvalidValue(
                 "a rollback description has contents; they MUST be empty (RFC 9429 section \
@@ -2969,7 +2972,7 @@ impl RTCPeerConnection {
         parsed: &::sdp::description::session::SessionDescription,
         answers: bool,
     ) -> Result<()> {
-        if self.setting_engine.bundled_fingerprints_agree {
+        if self.setting_engine.sdp.bundled_fingerprints_agree {
             sdp::check_bundled_fingerprints_agree(parsed)?;
         }
         let mut mids: std::collections::HashSet<&str> = std::collections::HashSet::new();
@@ -3009,7 +3012,7 @@ impl RTCPeerConnection {
                 check_answer_against_offer(
                     &offer,
                     parsed,
-                    self.setting_engine.unoffered_feedback_refused,
+                    self.setting_engine.sdp.unoffered_feedback_refused,
                 )?;
             }
             let transceiver_by_mid =
@@ -3080,7 +3083,7 @@ impl RTCPeerConnection {
             RTCPeerConnection::transceiver_index_by_mid(&self.rtp_transceivers);
         for media in &parsed.media_descriptions {
             if answers
-                || !self.setting_engine.remote_rid_renegotiation_refused
+                || !self.setting_engine.sdp.remote_rid_renegotiation_refused
                 || !is_live_rtp_section(media)
             {
                 continue;
@@ -3179,7 +3182,7 @@ impl RTCPeerConnection {
         // above give their own errors for the lines they read.
         crate::peer_connection::sdp::check_attribute_lines(
             parsed,
-            self.setting_engine.strict_sdp_attribute_grammar,
+            self.setting_engine.sdp.strict_attribute_grammar,
             self.setting_engine.rid_id_grammar(),
         )?;
         Ok(())
@@ -3209,7 +3212,7 @@ impl RTCPeerConnection {
         pwd: &str,
         fingerprints: &[RTCDtlsFingerprint],
     ) -> Result<()> {
-        if self.setting_engine.dtls_new_association_without_ice_restart
+        if self.setting_engine.dtls.new_association_without_ice_restart
             || self.ice_transport_of(transport).state() == RTCIceTransportState::New
             // Only an association in use is "continued" or "torn down": one that is not set up
             // yet, or that closed or failed, is simply started anew (section 5.11, third item).
@@ -3359,7 +3362,7 @@ impl RTCPeerConnection {
                 // only when the application said so (RFC 8854 section 5.2: "Answerers SHOULD
                 // reject any FEC-only "m=" lines, unless they specifically know how to handle
                 // such a thing").
-                let fec_sessions = if we_offer || self.setting_engine.separate_fec_sessions {
+                let fec_sessions = if we_offer || self.setting_engine.sdp.separate_fec_sessions {
                     crate::peer_connection::sdp::fec_session::fec_sessions(
                         parsed_remote_description,
                     )
@@ -4347,7 +4350,7 @@ impl RTCPeerConnection {
     /// `set_local_description` of the answer; on the offerer, between the restart offer's
     /// `create_offer` and its `set_local_description`. It is announced with the new username
     /// fragment, the restart keeps it even with
-    /// [`with_discard_local_candidates_during_ice_restart`](crate::peer_connection::configuration::setting_engine::SettingEngineBuilder::with_discard_local_candidates_during_ice_restart),
+    /// [`with_discard_local_candidates_during_ice_restart`](crate::peer_connection::configuration::setting_engine::IceSettings::with_discard_local_candidates_during_ice_restart),
     /// and an answer created after it lists it (RFC 9429 section 5.3.1). It is not paired in
     /// the session the restart ends once that session has nominated a pair (RFC 8838 section
     /// 13). So an answerer that gathers for the restart may add its candidates as soon as the
@@ -4370,7 +4373,7 @@ impl RTCPeerConnection {
     /// local description was negotiated and its gathering is complete, until an ICE restart is asked for (`restart_ice`) or
     /// staged (RFC 8839 section 4.4.1.3).
     ///
-    /// [ice-lite]: crate::peer_connection::configuration::setting_engine::SettingEngineBuilder::with_lite
+    /// [ice-lite]: crate::peer_connection::configuration::setting_engine::IceSettings::with_lite
     /// [`RTCIceGatheringState::Complete`]: crate::peer_connection::state::RTCIceGatheringState::Complete
     /// [`RTCPeerConnectionEvent::OnIceGatheringStateChangeEvent`]: crate::peer_connection::event::RTCPeerConnectionEvent::OnIceGatheringStateChangeEvent
     /// [`RTCIceCandidate::end_of_candidates`]: crate::peer_connection::transport::RTCIceCandidate::end_of_candidates
@@ -4514,7 +4517,7 @@ impl RTCPeerConnection {
             .nth(1)
             == Some("host");
         if is_host
-            && self.setting_engine.candidates.ice_lite
+            && self.setting_engine.ice.lite
             && self.current_local_description.is_some()
             && self.ice_transport().gathering_state() == RTCIceGatheringState::Complete
             && !self.ice_transport().has_pending_restart()
@@ -4608,7 +4611,7 @@ impl RTCPeerConnection {
     /// candidates whose base has gone away"; section 5.1.1.1: host candidates come from the IP
     /// addresses of the host; section 9 (an ICE restart flushes the previous state). An ICE
     /// restart keeps the local candidates by default
-    /// ([`with_discard_local_candidates_during_ice_restart`](crate::peer_connection::configuration::setting_engine::SettingEngineBuilder::with_discard_local_candidates_during_ice_restart)
+    /// ([`with_discard_local_candidates_during_ice_restart`](crate::peer_connection::configuration::setting_engine::IceSettings::with_discard_local_candidates_during_ice_restart)
     /// off), and without this a restart would carry a candidate of an address the host has
     /// lost into its new generation.
     ///
@@ -4751,11 +4754,11 @@ impl RTCPeerConnection {
     /// # Specification
     ///
     /// Whether the connection's ICE agents are lite (RFC 8445 section 2.5,
-    /// `SettingEngineBuilder::with_lite`): a driver that gathers for it then includes at most
+    /// `IceSettings::with_lite`): a driver that gathers for it then includes at most
     /// one host candidate per address family (RFC 8445 section 5.2). Not a W3C API: a fork
     /// addition.
     pub fn is_ice_lite(&self) -> bool {
-        self.setting_engine.candidates.ice_lite
+        self.setting_engine.ice.lite
     }
 
     /// See [restartIce](https://www.w3.org/TR/webrtc/#dom-rtcpeerconnection-restartice)
@@ -4800,7 +4803,7 @@ impl RTCPeerConnection {
     }
 
     /// webrtc-extensions 7: answers the `OnIceCandidatePairNominate` proposal (with
-    /// `SettingEngineBuilder::with_candidate_pair_proposals(true)`): `accept` has the agent
+    /// `IceSettings::with_candidate_pair_proposals(true)`): `accept` has the agent
     /// nominate the pair; `false` is a cancelled event, the agent does not nominate it and
     /// keeps checking. `[[ProposalPending]]` (which `select_candidate_pair` and
     /// `remove_candidate_pair` refuse with InvalidStateError) ends either way.
@@ -4860,7 +4863,7 @@ impl RTCPeerConnection {
     /// server selected it: a promise to keep the received media confidential that the
     /// application must keep), once the association is up. `None` before that, or when the
     /// peer used no ALPN, which RFC 8833 section 2 has the application take as `webrtc`.
-    /// [`SettingEngineBuilder::with_dtls_alpn`](crate::peer_connection::configuration::setting_engine::SettingEngineBuilder::with_dtls_alpn).
+    /// [`DtlsSettings::with_alpn`](crate::peer_connection::configuration::setting_engine::DtlsSettings::with_alpn).
     pub fn dtls_application_protocol(&self) -> Option<&str> {
         self.dtls_transport().application_protocol()
     }
@@ -5127,7 +5130,7 @@ impl RTCPeerConnection {
     /// A channel created here is not immediately usable: it is "connecting" until its SCTP
     /// stream is set up. Unless it was negotiated out-of-band, that is the in-band DCEP
     /// handshake: the channel is announced open once its DATA_CHANNEL_OPEN is sent (or, with
-    /// `SettingEngineBuilder::with_data_channel_send_before_ack(false)`, once the peer's
+    /// `SctpSettings::with_data_channel_send_before_ack(false)`, once the peer's
     /// DATA_CHANNEL_ACK arrives), and sending before then fails. Wait for
     /// [`RTCDataChannelEvent::OnOpen`].
     ///
@@ -5311,7 +5314,7 @@ impl RTCPeerConnection {
                 if !data_channel.negotiated {
                     data_channel.handshake_deadline = self
                         .setting_engine
-                        .data_channel
+                        .sctp
                         .dcep_handshake_timeout
                         .map(|timeout| self.pipeline_context.now + timeout);
                 }
@@ -5902,7 +5905,7 @@ impl RTCPeerConnection {
     ///
     /// The connection calls it by itself when `OnSrtpKeyLifetimeExpiring` says a key is near
     /// its end (RFC 5764 section 4.4), unless
-    /// `SettingEngineBuilder::with_srtp_automatic_rekeying(false)`; at the end the engine
+    /// `SrtpSettings::with_automatic_rekeying(false)`; at the end the engine
     /// refuses to protect more with the key and the DTLS transport fails. The peer must take a
     /// new association on a transport that has one, which an `rtci` peer does; browsers ignore
     /// the new `tls-id`.
@@ -6357,7 +6360,7 @@ mod tests {
     #[test]
     fn with_sctp_receive_buffer_size_sets_and_clamps() {
         let setting_engine = SettingEngineBuilder::new()
-            .with_sctp_max_receive_buffer_size(200_000)
+            .sctp(|s| s.with_max_receive_buffer_size(200_000))
             .build();
 
         let builder = RTCPeerConnectionBuilder::new().with_setting_engine(setting_engine);
@@ -6366,7 +6369,8 @@ mod tests {
                 .setting_engine
                 .as_ref()
                 .expect("setting_engine")
-                .sctp_max_receive_buffer_size,
+                .sctp
+                .max_receive_buffer_size,
             Some(200_000)
         );
 
@@ -6374,7 +6378,7 @@ mod tests {
         // they cannot break the SCTP handshake.
         for input in [0u32, 500, 1499] {
             let setting_engine = SettingEngineBuilder::new()
-                .with_sctp_max_receive_buffer_size(input)
+                .sctp(|s| s.with_max_receive_buffer_size(input))
                 .build();
             let builder = RTCPeerConnectionBuilder::new().with_setting_engine(setting_engine);
             assert_eq!(
@@ -6382,7 +6386,8 @@ mod tests {
                     .setting_engine
                     .as_ref()
                     .expect("setting_engine")
-                    .sctp_max_receive_buffer_size,
+                    .sctp
+                    .max_receive_buffer_size,
                 Some(1500),
                 "input {input} should clamp up to the 1500-byte floor"
             );
@@ -6497,7 +6502,7 @@ mod tests {
     #[test]
     fn max_message_size_with_no_configured_limit_reports_the_ceiling() {
         let setting_engine = SettingEngineBuilder::new()
-            .with_sctp_max_message_size(SctpMaxMessageSize::Bounded(0))
+            .sctp(|s| s.with_max_message_size(SctpMaxMessageSize::Bounded(0)))
             .build();
         let mut pc = RTCPeerConnectionBuilder::new()
             .with_setting_engine(setting_engine)
@@ -6598,7 +6603,7 @@ mod tests {
     fn discard_local_candidates_during_ice_restart_reaches_apply_restart() {
         fn restart_with(discard: bool) -> usize {
             let setting_engine = SettingEngineBuilder::new()
-                .with_discard_local_candidates_during_ice_restart(discard)
+                .ice(|s| s.with_discard_local_candidates_during_ice_restart(discard))
                 .build();
             let mut pc = RTCPeerConnectionBuilder::new()
                 .with_setting_engine(setting_engine)
@@ -6650,7 +6655,7 @@ mod tests {
         let mut pc = RTCPeerConnectionBuilder::new()
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_tcp_candidate_gathering(false)
+                    .ice(|s| s.with_tcp_candidate_gathering(false))
                     .build(),
             )
             .build(Instant::now())
@@ -6739,7 +6744,7 @@ mod tests {
             RTCPeerConnectionBuilder::new()
                 .with_setting_engine(
                     SettingEngineBuilder::new()
-                        .with_tcp_candidate_gathering(false)
+                        .ice(|s| s.with_tcp_candidate_gathering(false))
                         .build(),
                 )
                 .build(Instant::now())
@@ -8176,7 +8181,11 @@ a=rtcp-mux\r\n";
             me.register_default_codecs().unwrap();
             RTCPeerConnectionBuilder::new()
                 .with_media_engine(me)
-                .with_setting_engine(SettingEngineBuilder::new().with_lite(true).build())
+                .with_setting_engine(
+                    SettingEngineBuilder::new()
+                        .ice(|s| s.with_lite(true))
+                        .build(),
+                )
                 .build(Instant::now())
                 .unwrap()
         };
@@ -8228,7 +8237,11 @@ a=rtcp-mux\r\n";
             me.register_default_codecs().unwrap();
             RTCPeerConnectionBuilder::new()
                 .with_media_engine(me)
-                .with_setting_engine(SettingEngineBuilder::new().with_ice_pacing(ta).build())
+                .with_setting_engine(
+                    SettingEngineBuilder::new()
+                        .ice(|s| s.with_pacing(ta))
+                        .build(),
+                )
                 .build(Instant::now())
                 .unwrap()
         };
@@ -8277,13 +8290,13 @@ a=rtcp-mux\r\n";
         );
     }
 
-    /// `SettingEngineBuilder::with_mid_generator` was stored and never read.
+    /// `SdpSettings::with_mid_generator` was stored and never read.
     #[test]
     fn mid_generator_names_new_transceivers() {
         let mut me = MediaEngine::default();
         me.register_default_codecs().unwrap();
         let setting_engine = SettingEngineBuilder::new()
-            .with_mid_generator(|max_mid| format!("custom_{}", max_mid + 1))
+            .sdp(|s| s.with_mid_generator(|max_mid| format!("custom_{}", max_mid + 1)))
             .build();
         let mut pc = RTCPeerConnectionBuilder::new()
             .with_media_engine(me)
@@ -8312,7 +8325,7 @@ a=rtcp-mux\r\n";
             let mut me = MediaEngine::default();
             me.register_default_codecs().unwrap();
             let setting_engine = SettingEngineBuilder::new()
-                .with_mid_generator(generate)
+                .sdp(|s| s.with_mid_generator(generate))
                 .build();
             RTCPeerConnectionBuilder::new()
                 .with_media_engine(me)

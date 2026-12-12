@@ -136,7 +136,7 @@ impl RTCPeerConnection {
             ));
         }
 
-        if self.setting_engine.disable_sdp_tls_id {
+        if self.setting_engine.sdp.disable_tls_id {
             return Ok(d);
         }
         let tls_id = if is_offer {

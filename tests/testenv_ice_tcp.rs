@@ -63,7 +63,7 @@ impl TcpPeer {
         let pc = RTCPeerConnectionBuilder::new()
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_network_types(vec![NetworkType::Tcp4])
+                    .ice(|s| s.with_network_types(vec![NetworkType::Tcp4]))
                     .build(),
             )
             .build(Instant::now())

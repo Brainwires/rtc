@@ -100,7 +100,7 @@ fn negotiated_by_placement(
     for placement in ["session", "every", "tagged", "other"] {
         let mut offerer = peer_with(
             SettingEngineBuilder::new()
-                .with_cryptex_required_on_every_bundled_section(strict)
+                .sdp(|s| s.with_cryptex_required_on_every_bundled_section(strict))
                 .build(),
         )?;
         offerer.add_track(video_track("first", 0x0c0c_0010))?;
@@ -170,7 +170,7 @@ fn by_default_the_bundle_tagged_sections_cryptex_is_the_groups() -> TestResult {
 }
 
 /// RFC 9335 section 4, read strictly with
-/// `SettingEngineBuilder::with_cryptex_required_on_every_bundled_section(true)`: with BUNDLE,
+/// `SdpSettings::with_cryptex_required_on_every_bundled_section(true)`: with BUNDLE,
 /// an `a=cryptex` "present for a media line ... MUST be present for all RTP-based m= sections
 /// belonging to the same bundle group". An answer whose `a=cryptex` is at the session level,
 /// or on every bundled RTP section, negotiates Cryptex; one with `a=cryptex` on the tagged
@@ -202,7 +202,7 @@ fn every_written_offer_and_answer_has_cryptex_for_every_bundled_rtp_section() ->
     for repeated in [true, false] {
         let settings = || {
             SettingEngineBuilder::new()
-                .with_bundle_attributes_repeated(repeated)
+                .sdp(|s| s.with_bundle_attributes_repeated(repeated))
                 .build()
         };
         let mut a = peer_with(settings())?;

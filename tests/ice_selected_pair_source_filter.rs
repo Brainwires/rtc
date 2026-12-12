@@ -36,7 +36,7 @@ impl Peer {
             .with_configuration(RTCConfigurationBuilder::new().build())
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_answering_dtls_role(role)
+                    .dtls(|s| s.with_answering_role(role))
                     .build(),
             )
             .build(Instant::now())?;

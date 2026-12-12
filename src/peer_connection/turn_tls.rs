@@ -16,7 +16,7 @@ use std::sync::Arc;
 pub const ALPN_STUN_TURN: &[u8] = b"stun.turn";
 
 /// How the engine's TURN-over-TLS connections verify the server
-/// (`SettingEngineBuilder::with_turn_tls`).
+/// (`TurnSettings::with_tls`).
 #[derive(Clone, Default)]
 pub struct TurnTlsConfig {
     /// Trusted roots.
@@ -59,10 +59,10 @@ pub(crate) fn rustls_provider() -> Option<Arc<rustls::crypto::CryptoProvider>> {
 }
 
 /// [`rustls_provider`], preferring SecP384r1MLKEM1024 when `prefer_post_quantum_1024`
-/// (`SettingEngineBuilder::with_prefer_post_quantum_1024`): the groups
+/// (`DtlsSettings::with_prefer_post_quantum_1024`): the groups
 /// `[SecP384r1MLKEM1024, X25519MLKEM768, X25519, secp256r1, secp384r1]`, with key shares for
 /// both hybrids (`rtci_dtls::rustls_provider`). With `require_post_quantum`
-/// (`SettingEngineBuilder::with_require_post_quantum_key_exchange`) the groups are retained to
+/// (`DtlsSettings::with_require_post_quantum_key_exchange`) the groups are retained to
 /// the two hybrids, in that order ([`hybrids_only`]), the process default's too: one without them has no group left, and no TLS configuration is
 /// made on it.
 pub(crate) fn rustls_provider_with(

@@ -4,7 +4,7 @@
 //! this endpoint writes in answers and subsequent offers is the repeated form, the only one
 //! browsers take (Chromium and WebKit: "rtcp-mux must be enabled when BUNDLE is enabled";
 //! Firefox: "m-section at level 1 is missing a=rtcp-mux"), and the tagged-only form the RFC
-//! requires with `SettingEngineBuilder::with_bundle_attributes_repeated(false)`.
+//! requires with `SdpSettings::with_bundle_attributes_repeated(false)`.
 
 mod jsep_common;
 
@@ -32,7 +32,7 @@ fn tagged_only_peer() -> Result<RTCPeerConnection, Box<dyn std::error::Error>> {
         .with_media_engine(media_engine)
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_bundle_attributes_repeated(false)
+                .sdp(|s| s.with_bundle_attributes_repeated(false))
                 .build(),
         )
         .build(Instant::now())?)

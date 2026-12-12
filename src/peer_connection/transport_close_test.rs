@@ -41,8 +41,8 @@ fn peer_with(
         .with_media_engine(media_engine)
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_discard_local_candidates_during_ice_restart(discard_candidates)
-                .with_dtls_new_association_on_previous_addresses(previous_addresses)
+                .ice(|s| s.with_discard_local_candidates_during_ice_restart(discard_candidates))
+                .dtls(|s| s.with_new_association_on_previous_addresses(previous_addresses))
                 .build(),
         )
         .build(Instant::now())
@@ -279,7 +279,7 @@ fn closing_the_connection_wipes_its_dtls_session() -> Result<()> {
             .with_media_engine(media_engine)
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_dtls_session_resumption(true)
+                    .dtls(|s| s.with_session_resumption(true))
                     .build(),
             )
             .build(Instant::now())

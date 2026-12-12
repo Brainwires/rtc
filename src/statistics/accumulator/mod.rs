@@ -183,12 +183,12 @@ pub(crate) struct RTCStatsAccumulator {
     /// audio playouts, outgoing estimates, remote CNAMEs, reception report counts).
     pub(crate) media_cold: Option<Box<MediaStatsCold>>,
 
-    /// The application's socket layer carries ECN (`SettingEngineBuilder::with_ecn`): RTP
+    /// The application's socket layer carries ECN (`CongestionSettings::with_ecn`): RTP
     /// streams report their ECN counts.
     pub(crate) ecn: bool,
-    /// How a stream with ECN on starts marking (`SettingEngineBuilder::with_ecn_initiation`).
+    /// How a stream with ECN on starts marking (`CongestionSettings::with_ecn_initiation`).
     pub(crate) ecn_initiation: interceptor::EcnInitiation,
-    /// Which ECT codepoint marked packets carry (`SettingEngineBuilder::with_ecn_marking`).
+    /// Which ECT codepoint marked packets carry (`CongestionSettings::with_ecn_marking`).
     pub(crate) ecn_marking: interceptor::EcnMarking,
 
     /// How many RTP stream objects have been deleted. A stream object created now carries it in
@@ -239,7 +239,7 @@ impl RTCStatsAccumulator {
     }
 
     /// An empty accumulator whose RTP streams report ECN counts when `ecn` is on
-    /// (`SettingEngineBuilder::with_ecn`).
+    /// (`CongestionSettings::with_ecn`).
     pub(crate) fn with_ecn(ecn: bool) -> Self {
         Self {
             ecn,
@@ -263,7 +263,7 @@ impl RTCStatsAccumulator {
         }
     }
 
-    /// The ECT codepoint marked packets carry (`SettingEngineBuilder::with_ecn_marking`).
+    /// The ECT codepoint marked packets carry (`CongestionSettings::with_ecn_marking`).
     pub(crate) fn with_ecn_marking(mut self, marking: interceptor::EcnMarking) -> Self {
         self.ecn_marking = marking;
         self

@@ -4,7 +4,7 @@
 //! appendix A): "the attribute value MUST be taken from the m= line whose information is used
 //! to set up the underlying transport", which with BUNDLE is the tagged section (RFC 9143
 //! section 7.1.3). By default the tagged section's fingerprints are the group's and what the
-//! other bundled sections carry is not used; `SettingEngineBuilder::with_bundled_fingerprints_agreeing(true)`
+//! other bundled sections carry is not used; `SdpSettings::with_bundled_fingerprints_agreeing(true)`
 //! is a hardening that refuses a description whose bundled sections disagree.
 
 mod dtls_sdp_common;
@@ -121,7 +121,8 @@ fn a_wrong_fingerprint_in_the_tagged_section_is_not_rescued_by_the_others() -> R
 /// answerer stays in `stable`.
 #[test]
 fn with_the_hardening_bundled_sections_that_disagree_refuse_the_description() -> Result<()> {
-    let mut world = world(SettingEngineBuilder::new().with_bundled_fingerprints_agreeing(true))?;
+    let mut world =
+        world(SettingEngineBuilder::new().sdp(|s| s.with_bundled_fingerprints_agreeing(true)))?;
     let now = Instant::now();
     let offer = world.peers[0].pc.create_offer(None)?;
     world.peers[0]

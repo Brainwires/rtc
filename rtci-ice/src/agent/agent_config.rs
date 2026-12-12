@@ -151,7 +151,7 @@ pub enum NominationAcceptance {
 /// no more than one transaction per 5 ms" — the "global" Ta of an implementation that runs
 /// several agents). Give the same `Arc` to every agent (through
 /// [`AgentConfig::pacing_group`] or the peer connection's
-/// `SettingEngineBuilder::with_ice_pacing_group`): each starts a connectivity check only when
+/// `IceSettings::with_pacing_group`): each starts a connectivity check only when
 /// none of them has started one in the last 5 ms, on top of its own Ta. An agent without a
 /// group paces alone, by its Ta.
 #[derive(Debug, Default)]
@@ -374,13 +374,13 @@ pub struct AgentConfig {
 
     /// Has no effect, and never had in this sans-I/O agent: the agent opens no TURN connection.
     /// The engine's TURN-over-TLS and TURN-over-DTLS connections (`turns:`) verify the server
-    /// with what `rtci`'s `SettingEngineBuilder::with_turn_tls` gives them (`TurnTlsConfig`:
+    /// with what `rtci`'s `TurnSettings::with_tls` gives them (`TurnTlsConfig`:
     /// trusted roots, a verifier of the application's, or the `webpki-roots`); a server with a
     /// self-signed certificate is accepted by giving that certificate as a root, or a verifier
     /// that accepts it. An application that runs its own TURN client configures that client.
     #[deprecated(
         note = "has no effect: the agent opens no TURN connection; configure TURN TLS/DTLS \
-                verification with rtci's `SettingEngineBuilder::with_turn_tls`"
+                verification with rtci's `TurnSettings::with_tls`"
     )]
     pub insecure_skip_verify: bool,
 

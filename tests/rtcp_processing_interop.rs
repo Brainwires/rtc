@@ -251,7 +251,7 @@ fn create_rtc_peer_config_with_rtcp_forwarder(
 ) -> Result<RTCPeerConnection> {
     let mut builder = SettingEngineBuilder::new();
     if is_answerer {
-        builder = builder.with_answering_dtls_role(RTCDtlsRole::Client);
+        builder = builder.dtls(|s| s.with_answering_role(RTCDtlsRole::Client));
     }
     let setting_engine = builder.build();
 

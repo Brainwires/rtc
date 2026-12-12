@@ -1529,32 +1529,32 @@ pub(crate) struct AddTransceiverSdpParams {
     dtls_role: ConnectionRole,
     ice_gathering_state: RTCIceGatheringState,
     ignore_rid_pause_for_recv: bool,
-    /// `SettingEngineBuilder::with_rid_pause_marks`: `~` is written without RFC 7728.
+    /// `SdpSettings::with_rid_pause_marks`: `~` is written without RFC 7728.
     rid_pause_marks: bool,
     /// The video receive limits (`a=imageattr`, RFC 9429 section 3.6.1): for every codec,
     /// and by MIME type.
     video_receive_limits: Option<RTCVideoResolutionRange>,
     codec_video_receive_limits: Vec<(String, RTCVideoResolutionRange)>,
-    /// `SettingEngineBuilder::with_w3c_simulcast_answer`: an answer's `a=rid` lines have no
+    /// `SdpSettings::with_w3c_simulcast_answer`: an answer's `a=rid` lines have no
     /// restrictions.
     w3c_simulcast_answer: bool,
-    /// `SettingEngineBuilder::with_msid_appdata`: `a=msid` lines carry the track id.
+    /// `SdpSettings::with_msid_appdata`: `a=msid` lines carry the track id.
     msid_appdata: bool,
     write_ssrc_attributes_for_simulcast: bool,
     /// An offer (initial or subsequent) rather than an answer.
     is_offer: bool,
     /// The RTCP mux policy is "require".
     rtcp_mux_only: bool,
-    /// `SettingEngineBuilder::with_rtcp_mux_only_in_subsequent_offers`: a section a subsequent
+    /// `SdpSettings::with_rtcp_mux_only_in_subsequent_offers`: a section a subsequent
     /// offer carries over says `a=rtcp-mux-only` again (RFC 8858 section 4.5).
     rtcp_mux_only_renegotiated: bool,
-    /// `SettingEngineBuilder::with_ecn` with the initiation it prefers, unless ECN is used
+    /// `CongestionSettings::with_ecn` with the initiation it prefers, unless ECN is used
     /// without signalling (`with_ecn_without_signalling`): `a=ecn-capable-rtp` is written.
     ecn: Option<interceptor::EcnInitiation>,
     /// The payload type each format an answer may add (RFC 9429 section 5.3.1) takes, by
     /// (SFrame numbering, kind, the format's own payload type): see `answer_payload_types`.
     answer_payload_types: HashMap<(bool, RtpCodecKind, u8), u8>,
-    /// `SettingEngineBuilder::with_answer_offered_formats_only`: an answer lists only formats
+    /// `SdpSettings::with_answer_offered_formats_only`: an answer lists only formats
     /// the offer has.
     answer_offered_formats_only: bool,
 }
@@ -1639,7 +1639,7 @@ impl RTCPeerConnection {
         } else {
             transceiver.get_codecs(media_engine)
         };
-        // `SettingEngineBuilder::with_answer_offered_formats_only`: the answer lists the
+        // `SdpSettings::with_answer_offered_formats_only`: the answer lists the
         // offered formats only (RFC 9429 section 5.3.1 "MAY include formats that are locally
         // supported but not present in the offer"; libwebrtc's form), also when codec
         // preferences name a format the offer lacks.
@@ -1767,7 +1767,7 @@ impl RTCPeerConnection {
         // section 6). The numbers come from `answer_payload_types`, the same for every section
         // of the answer: a payload type the offer uses for another format is never taken,
         // which in a BUNDLE group would give it two configurations (RFC 9143 section 9.1.1).
-        // `SettingEngineBuilder::with_answer_offered_formats_only` leaves them out.
+        // `SdpSettings::with_answer_offered_formats_only` leaves them out.
         if !is_offer
             && !params.answer_offered_formats_only
             && !transceiver.has_application_codec_preferences()
@@ -2585,7 +2585,7 @@ fn reject_written_section(media: &mut MediaDescription) -> bool {
 /// categories of RFC 8859), which "the offerer MUST NOT include ... in bundle-only 'm='
 /// sections" (RFC 9143 section 7.1.3): they are the offerer-tagged section's.
 ///
-/// With `rtcp_mux` (`SettingEngineBuilder::with_bundle_only_sections_in_browser_form`)
+/// With `rtcp_mux` (`SdpSettings::with_bundle_only_sections_in_browser_form`)
 /// an RTP section keeps one BUNDLE attribute, `a=rtcp-mux`, against RFC 9143 sections 7.1.3 and
 /// 9.3.1.1: Chromium, WebKit and Firefox refuse an offer whose bundle-only RTP section lacks it.
 fn make_bundle_only(media: &mut MediaDescription, rtcp_mux: bool) {
@@ -2919,7 +2919,7 @@ pub(crate) struct PopulateSdpParams {
     /// The RTCP mux policy is "require" (the default): new m= sections of an offer say
     /// `a=rtcp-mux-only`.
     pub(crate) rtcp_mux_only: bool,
-    /// `SettingEngineBuilder::with_rtcp_mux_only_in_subsequent_offers`: under the "require"
+    /// `SdpSettings::with_rtcp_mux_only_in_subsequent_offers`: under the "require"
     /// policy the sections a subsequent offer carries over say `a=rtcp-mux-only` too.
     pub(crate) rtcp_mux_only_renegotiated: bool,
     /// The bundle policy (RFC 9429 section 4.1.1), `Unspecified` being the default,
@@ -2930,15 +2930,15 @@ pub(crate) struct PopulateSdpParams {
     /// (RFC 9429 section 5.2.2: in a subsequent offer "an 'a=bundle-only' line ... MUST NOT
     /// be added").
     pub(crate) initial_offer: bool,
-    /// `SettingEngineBuilder::with_bundle_attributes_repeated(false)`: the form of RFC 9143
+    /// `SdpSettings::with_bundle_attributes_repeated(false)`: the form of RFC 9143
     /// section 7.1.3.
     pub(crate) bundle_attributes_in_tagged_section_only: bool,
-    /// `SettingEngineBuilder::with_bundle_only_sections_in_browser_form`:
+    /// `SdpSettings::with_bundle_only_sections_in_browser_form`:
     /// an initial offer's bundle-only RTP sections say `a=rtcp-mux`, every bundle-only section
     /// says its group's ICE credentials, and when it has a bundle-only section its fingerprints
     /// are at session level too.
     pub(crate) bundle_only_browser_form: bool,
-    /// `SettingEngineBuilder::with_answer_offered_formats_only`: an answer lists only formats
+    /// `SdpSettings::with_answer_offered_formats_only`: an answer lists only formats
     /// the offer has.
     pub(crate) answer_offered_formats_only: bool,
     pub(crate) sctp_max_message_size: usize,
@@ -2951,19 +2951,19 @@ pub(crate) struct PopulateSdpParams {
     /// The video receive limits (`a=imageattr`, RFC 9429 section 3.6.1).
     pub(crate) video_receive_limits: Option<RTCVideoResolutionRange>,
     pub(crate) codec_video_receive_limits: Vec<(String, RTCVideoResolutionRange)>,
-    /// `SettingEngineBuilder::with_w3c_simulcast_answer`.
+    /// `SdpSettings::with_w3c_simulcast_answer`.
     pub(crate) w3c_simulcast_answer: bool,
-    /// `SettingEngineBuilder::with_msid_appdata`.
+    /// `SdpSettings::with_msid_appdata`.
     pub(crate) msid_appdata: bool,
     pub(crate) write_ssrc_attributes_for_simulcast: bool,
     /// The Ta this endpoint proposes (`ice::Agent::proposed_pacing`): `a=ice-pacing` when it is
     /// not the default.
     pub(crate) ice_pacing: Option<std::time::Duration>,
-    /// `SettingEngineBuilder::with_ice_options_in_media_sections`: `a=ice-options` after each
+    /// `SdpSettings::with_ice_options_in_media_sections`: `a=ice-options` after each
     /// section's `a=ice-pwd` instead of at session level.
     pub(crate) ice_options_in_media_sections: bool,
     /// The options of the `a=ice-options` line, in order (empty: no line): `trickle ice2` in an
-    /// offer; in an answer as `SettingEngineBuilder::with_answer_ice_options` says.
+    /// offer; in an answer as `SdpSettings::with_answer_ice_options` says.
     pub(crate) ice_options: Vec<&'static str>,
     /// In an offer, the `a=group:LS` groups of the most recent answer; in an answer, the
     /// offer's (RFC 9429 sections 5.2.2, 5.3.1).
@@ -3405,7 +3405,7 @@ impl RTCPeerConnection {
             d = d.with_property_attribute(ATTR_KEY_ICELITE.to_owned());
         }
         // Offers say `trickle ice2`, lite agents' too. An answer says what
-        // `SettingEngineBuilder::with_answer_ice_options` gives: by default RFC 9429 section
+        // `SdpSettings::with_answer_ice_options` gives: by default RFC 9429 section
         // 5.3.1's form, each of the two only "if such an option was present in the offer",
         // against RFC 8840 section 4.1.3 and RFC 8445 section 10 (`answer_ice_options`;
         // spec-issues row 28). No line for no option (RFC 8839 section 5.6: one or more tags).
@@ -3609,7 +3609,7 @@ impl RTCPeerConnection {
         }
         make_msid_pairs_unique(&mut d);
 
-        // `SettingEngineBuilder::with_bundle_only_sections_in_browser_form`: each bundle-only
+        // `SdpSettings::with_bundle_only_sections_in_browser_form`: each bundle-only
         // section says its group's ICE credentials (the tagged section's), against RFC 9429
         // section 5.2.1 ("Bundle-only "m=" sections MUST NOT contain any ICE credentials") and
         // RFC 9143 section 7.1.3. Firefox compares each m= section's credentials in a later
@@ -3809,7 +3809,7 @@ pub(crate) fn extract_fingerprints(desc: &SessionDescription) -> Result<Vec<RTCD
     fingerprints_in_force(desc, false)
 }
 
-/// The hardening of `SettingEngineBuilder::with_bundled_fingerprints_agreeing`: every bundled
+/// The hardening of `SdpSettings::with_bundled_fingerprints_agreeing`: every bundled
 /// section's fingerprints must agree with the tagged section's, as those of sections outside
 /// the group already must ([`Error::ErrSessionDescriptionConflictingFingerprints`]). Stricter
 /// than RFC 8859 section 4.5, which takes the tagged section's and ignores the others.
@@ -4402,7 +4402,7 @@ pub(crate) fn discard_stray_bundle_only(desc: &mut SessionDescription, answers: 
 ///   line is discarded" (`section_rids`).
 ///
 /// Unless `strict`, white space at the end of a value is not held against it
-/// (`SettingEngineBuilder::with_strict_sdp_attribute_grammar`: webrtc-rs 0.17.x ends an
+/// (`SdpSettings::with_strict_attribute_grammar`: webrtc-rs 0.17.x ends an
 /// `a=rtcp-fb` without parameters with a space, against RFC 4585 section 4.2's
 /// `rtcp-fb-param`; Pion did before v4.1.5).
 ///
@@ -5703,7 +5703,7 @@ fn answer_payload_types(
 }
 
 /// The formats of `codecs` (an answer's, in its order) that `offered` has
-/// (`SettingEngineBuilder::with_answer_offered_formats_only`), matched as a remote description
+/// (`SdpSettings::with_answer_offered_formats_only`), matched as a remote description
 /// is (`RTCRtpTransceiverInternal::match_remote_codecs`): an exact match, or a match by name
 /// for a format whose parameters are not its configuration. A repair format stays only with
 /// what it repairs: an RTX format when the offer has RTX and its `apt` names a kept format, a

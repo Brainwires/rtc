@@ -76,7 +76,7 @@ impl Peer {
     fn new(addr: &str, role: RTCDtlsRole) -> Result<Self> {
         Self::with_settings(
             addr,
-            SettingEngineBuilder::new().with_answering_dtls_role(role),
+            SettingEngineBuilder::new().dtls(|s| s.with_answering_role(role)),
         )
     }
 
@@ -348,8 +348,8 @@ fn the_channels_of_a_rejected_data_section_close_after_the_descriptions_own_even
     let mut a = Peer::with_settings(
         "127.0.0.1:53020",
         SettingEngineBuilder::new()
-            .with_answering_dtls_role(RTCDtlsRole::Client)
-            .with_data_channel_send_before_ack(false),
+            .dtls(|s| s.with_answering_role(RTCDtlsRole::Client))
+            .sctp(|s| s.with_data_channel_send_before_ack(false)),
     )?;
     let mut b = Peer::new("127.0.0.1:53021", RTCDtlsRole::Server)?;
     a.pc.add_transceiver_from_kind(RtpCodecKind::Audio, sendrecv())?;

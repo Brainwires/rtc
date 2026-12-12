@@ -607,7 +607,7 @@ fn supported_versions(hello: &Hello) -> Vec<u16> {
         .expect("supported_versions")
 }
 
-/// `SettingEngineBuilder::with_require_post_quantum_key_exchange` for TURN over TLS: the
+/// `DtlsSettings::with_require_post_quantum_key_exchange` for TURN over TLS: the
 /// engine's configuration (`client_config_with`, as the peer connection builds it for `turns:`
 /// and `stuns:`) offers TLS 1.3 alone, lists the two hybrids alone (X25519MLKEM768 0x11EC, then
 /// SecP384r1MLKEM1024 0x11ED; the other way round when SecP384r1MLKEM1024 is preferred) and

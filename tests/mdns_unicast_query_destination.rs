@@ -35,7 +35,7 @@ fn announced(
         .with_media_engine(media_engine)
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_multicast_dns_mode(rtci::ice::mdns::MulticastDnsMode::QueryAndGather)
+                .mdns(|s| s.with_mode(rtci::ice::mdns::MulticastDnsMode::QueryAndGather))
                 .build(),
         )
         .build(now)?;
@@ -170,7 +170,7 @@ fn first_query_class(unicast_response: bool) -> Result<[u8; 2], Box<dyn std::err
     let mut answerer = RTCPeerConnectionBuilder::new()
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_multicast_dns_unicast_response(unicast_response)
+                .mdns(|s| s.with_unicast_response(unicast_response))
                 .build(),
         )
         .build(now)?;

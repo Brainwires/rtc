@@ -407,7 +407,7 @@ fn an_application_that_gathers_itself_keeps_doing_so() -> Result<()> {
     let mut off = Harness::new(
         &["stun:192.0.2.10:3478"],
         SettingEngineBuilder::new()
-            .with_server_reflexive_gathering(ReflexiveGathering::Application)
+            .ice(|s| s.with_server_reflexive_gathering(ReflexiveGathering::Application))
             .build(),
     )?;
     off.add_host(HOST)?;
@@ -463,7 +463,7 @@ fn a_binding_request_over_tcp_from_the_passive_listener_yields_tcp_candidates() 
     let mut h = Harness::new(
         &["stun:192.0.2.10:3478"],
         SettingEngineBuilder::new()
-            .with_tcp_simultaneous_open(false)
+            .ice(|s| s.with_tcp_simultaneous_open(false))
             .build(),
     )?;
     h.serve_streams = true;
@@ -623,7 +623,7 @@ fn a_failed_binding_connection_moves_on_to_the_servers_next_address() -> Result<
     let mut h = Harness::new(
         &["stun:stun.rtc.test:3478"],
         SettingEngineBuilder::new()
-            .with_tcp_simultaneous_open(false)
+            .ice(|s| s.with_tcp_simultaneous_open(false))
             .build(),
     )?;
     let bound = tcp_probe_started(&mut h, &[first, second])?;
@@ -671,7 +671,7 @@ fn a_binding_connection_that_brings_no_answer_is_reset_and_opened_again() -> Res
     let mut h = Harness::new(
         &["stun:stun.rtc.test:3478"],
         SettingEngineBuilder::new()
-            .with_tcp_simultaneous_open(false)
+            .ice(|s| s.with_tcp_simultaneous_open(false))
             .build(),
     )?;
     let bound = tcp_probe_started(&mut h, &[server])?;
@@ -1025,7 +1025,7 @@ fn learn_the_answering_address(
     let mut h = Harness::new(
         &["stun:stun.rtc.test:3478"],
         SettingEngineBuilder::new()
-            .with_tcp_candidate_gathering(false)
+            .ice(|s| s.with_tcp_candidate_gathering(false))
             .build(),
     )?;
     h.serve_streams = true;
@@ -1146,7 +1146,7 @@ fn nat64_harness() -> Result<Harness> {
     let mut h = Harness::new(
         &["stun:192.0.2.10:3478"],
         SettingEngineBuilder::new()
-            .with_tcp_candidate_gathering(false)
+            .ice(|s| s.with_tcp_candidate_gathering(false))
             .build(),
     )?;
     h.serve_streams = true;

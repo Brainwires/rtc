@@ -245,7 +245,9 @@ fn a_remote_answer_that_does_not_answer_the_offer_changes_nothing() -> Result<()
     );
     // RFC 9429 section 5.11's refusal, the default of every profile but `Chrome` (which a
     // `chrome-defaults` build takes as its default): stated, so the case below holds there too.
-    std::sync::Arc::make_mut(&mut offerer.setting_engine).unoffered_feedback_refused = true;
+    std::sync::Arc::make_mut(&mut offerer.setting_engine)
+        .sdp
+        .unoffered_feedback_refused = true;
     let events = offerer.pipeline_context.event_outs.len();
     let negotiated = (
         offerer.media_engine.negotiated_audio,
@@ -627,7 +629,9 @@ fn an_answer_resets_the_last_created_offer_and_answer() -> Result<()> {
 #[test]
 fn feedback_an_answer_adds_is_not_enabled() -> Result<()> {
     let (mut offerer, answer) = pending_offer()?;
-    std::sync::Arc::make_mut(&mut offerer.setting_engine).unoffered_feedback_refused = false;
+    std::sync::Arc::make_mut(&mut offerer.setting_engine)
+        .sdp
+        .unoffered_feedback_refused = false;
     let video_payload_type = answer
         .lines()
         .find(|l| l.starts_with("m=video"))

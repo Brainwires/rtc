@@ -127,7 +127,7 @@ fn renewing_the_association_delivers_what_is_sent_on_the_old_one_meanwhile() {
         RTCPeerConnectionBuilder::new()
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_dtls_new_association_on_previous_addresses(true)
+                    .dtls(|s| s.with_new_association_on_previous_addresses(true))
                     .build(),
             )
             .build(Instant::now())

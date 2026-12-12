@@ -31,8 +31,8 @@ struct Side {
 impl Side {
     fn new(ip: IpAddr) -> Result<Self> {
         let settings = SettingEngineBuilder::new()
-            .with_multicast_dns_mode(MulticastDnsMode::QueryAndGather)
-            .with_tcp_candidate_gathering(false);
+            .mdns(|s| s.with_mode(MulticastDnsMode::QueryAndGather))
+            .ice(|s| s.with_tcp_candidate_gathering(false));
         let pc = RTCPeerConnectionBuilder::new()
             .with_configuration(RTCConfigurationBuilder::new().build())
             .with_setting_engine(settings.build())

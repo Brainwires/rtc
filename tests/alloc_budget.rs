@@ -188,7 +188,7 @@ impl End {
             .with_configuration(RTCConfigurationBuilder::new().build())
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_answering_dtls_role(role)
+                    .dtls(|s| s.with_answering_role(role))
                     .build(),
             )
             .with_media_engine(media_engine)

@@ -111,14 +111,16 @@ fn with_placeholder_fingerprint(sdp: &str) -> String {
 /// checking; everything else is identical between the two tests.
 async fn handshake_with_mismatched_fingerprint(disable_verification: bool) -> Result<bool> {
     let offer_setting_engine = SettingEngineBuilder::new()
-        .with_answering_dtls_role(RTCDtlsRole::Client)
+        .dtls(|s| s.with_answering_role(RTCDtlsRole::Client))
         .build();
     let mut offer = Peer::new(offer_setting_engine).await?;
 
     // The answerer takes the DTLS server role, mirroring a WebRTC-Direct listener.
     let answer_setting_engine = SettingEngineBuilder::new()
-        .with_answering_dtls_role(RTCDtlsRole::Server)
-        .with_disable_certificate_fingerprint_verification(disable_verification)
+        .dtls(|s| {
+            s.with_answering_role(RTCDtlsRole::Server)
+                .with_disable_certificate_fingerprint_verification(disable_verification)
+        })
         .build();
     let mut answer = Peer::new(answer_setting_engine).await?;
 

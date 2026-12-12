@@ -50,8 +50,8 @@ impl Peer {
             .with_configuration(RTCConfigurationBuilder::new().build())
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_answering_dtls_role(role)
-                    .with_sctp_max_message_size(SctpMaxMessageSize::Unbounded)
+                    .dtls(|s| s.with_answering_role(role))
+                    .sctp(|s| s.with_max_message_size(SctpMaxMessageSize::Unbounded))
                     .build(),
             )
             .build(Instant::now())?;

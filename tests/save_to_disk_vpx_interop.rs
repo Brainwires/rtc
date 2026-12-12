@@ -142,7 +142,7 @@ async fn test_save_to_disk_vpx_webrtc_to_rtc() -> Result<()> {
     log::info!("RTC peer bound to {}", local_addr);
 
     let setting_engine = SettingEngineBuilder::new()
-        .with_answering_dtls_role(RTCDtlsRole::Client)
+        .dtls(|s| s.with_answering_role(RTCDtlsRole::Client))
         .build();
 
     // Create a MediaEngine object to configure the supported codec

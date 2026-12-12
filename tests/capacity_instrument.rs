@@ -170,7 +170,7 @@
 //!   `scripts/capacity-instrument.py`. Two settings no cell name carries are switched for every
 //!   cell of a process by the environment: `RTC_INSTR_AUDIO_RED=1` (both peers register
 //!   redundant audio, after Opus, as browsers offer it) and `RTC_INSTR_RED_ON_LOSS=1` (that, and
-//!   `SettingEngineBuilder::with_audio_redundancy_on_loss(true)`): the same cells and seeds
+//!   `MediaSettings::with_audio_redundancy_on_loss(true)`): the same cells and seeds
 //!   measured with and without them are compared with `scripts/capacity-instrument.py compare`.
 
 mod capacity_common;

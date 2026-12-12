@@ -227,7 +227,7 @@ async fn run(input_sdp_file: String) -> Result<()> {
         // candidates: the PAC timer stands in for it (RFC 8863 section 5; W3C webrtc-pc 5.6.4).
         .with_setting_engine(
             rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder::new()
-                .with_ice_failed_without_end_of_candidates(true)
+                .ice(|s| s.with_failed_without_end_of_candidates(true))
                 .build(),
         )
         .with_configuration(config)

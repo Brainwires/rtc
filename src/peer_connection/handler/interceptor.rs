@@ -185,10 +185,10 @@ pub(crate) struct InterceptorHandlerContext {
     /// The transceiver whose receiver bound a stream for the packet being read
     /// (`InterceptorHandler::ensure_remote_stream_bound`).
     newly_bound: Option<usize>,
-    /// `SettingEngineBuilder::with_source_departure_ends_track`: a remote track whose SSRCs
+    /// `MediaSettings::with_source_departure_ends_track`: a remote track whose SSRCs
     /// have all left (BYE, RTP timeout) ends instead of being muted (RFC 8830 section 3).
     source_departure_ends_track: bool,
-    /// `SettingEngineBuilder::with_rtp_timeout_mutes_track`: a remote source that timed out
+    /// `MediaSettings::with_rtp_timeout_mutes_track`: a remote source that timed out
     /// mutes its track as a BYE does.
     rtp_timeout_mutes_track: bool,
     /// The SSRC an RTCP session reports from while the connection sends no media, as the
@@ -299,19 +299,19 @@ impl InterceptorHandlerContext {
         }
     }
 
-    /// `SettingEngineBuilder::with_source_departure_ends_track`.
+    /// `MediaSettings::with_source_departure_ends_track`.
     pub(crate) fn with_source_departure_ending_tracks(mut self, ends: bool) -> Self {
         self.source_departure_ends_track = ends;
         self
     }
 
-    /// `SettingEngineBuilder::with_rtp_timeout_mutes_track`.
+    /// `MediaSettings::with_rtp_timeout_mutes_track`.
     pub(crate) fn with_rtp_timeout_muting(mut self, mutes: bool) -> Self {
         self.rtp_timeout_mutes_track = mutes;
         self
     }
 
-    /// `SettingEngineBuilder::with_sdes_header_extensions_on_every_packet`.
+    /// `MediaSettings::with_sdes_header_extensions_on_every_packet`.
     pub(crate) fn with_sdes_header_extensions_on_every_packet(mut self, every: bool) -> Self {
         self.sdes_send_policy = super::sdes_send_policy::SdesSendPolicy::new(every);
         self

@@ -167,7 +167,7 @@ fn whip_datachannel_and_ice_restart_patch_etag_rotation() {
     let mut server_pc = RTCPeerConnectionBuilder::new()
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_answering_dtls_role(RTCDtlsRole::Server)
+                .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
                 .build(),
         )
         .build(now)

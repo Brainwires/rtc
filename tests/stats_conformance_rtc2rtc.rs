@@ -74,7 +74,7 @@ struct Setup {
     ccfb: bool,
     /// How long the network takes to deliver a datagram.
     delay: Duration,
-    /// `SettingEngineBuilder::with_data_channel_send_before_ack(false)` on the offerer: an
+    /// `SctpSettings::with_data_channel_send_before_ack(false)` on the offerer: an
     /// in-band channel opens at the peer's DATA_CHANNEL_ACK instead of once its OPEN is sent.
     data_channel_waits_for_ack: bool,
 }
@@ -253,9 +253,11 @@ impl Peer {
             .with_configuration(RTCConfigurationBuilder::new().build())
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_data_channel_send_before_ack(
-                        !(offerer && setup.data_channel_waits_for_ack),
-                    )
+                    .sctp(|s| {
+                        s.with_data_channel_send_before_ack(
+                            !(offerer && setup.data_channel_waits_for_ack),
+                        )
+                    })
                     .build(),
             )
             .with_media_engine(media_engine)

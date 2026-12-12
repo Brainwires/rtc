@@ -87,7 +87,7 @@ pub(crate) struct SrtpHandlerContext {
     /// The newest instant a read or write carried, for the events the contexts raise.
     pub(crate) now: Option<Instant>,
     /// Received RTCP is held to RFC 3550 Appendix A.2 and section 6.4.1
-    /// (`SettingEngineBuilder::with_strict_rtcp_validity`).
+    /// (`MediaSettings::with_strict_rtcp_validity`).
     pub(crate) strict_rtcp_validity: bool,
     /// Reduced-size RTCP was negotiated (RFC 5506): under the strict form a datagram need
     /// not start with an SR or RR.
@@ -718,7 +718,7 @@ impl<'a> SrtpHandler<'a> {
             }
         }
         // The DTLS server's re-keying threshold: a thirty-second of a key's lifetime left
-        // (`SettingEngineBuilder::with_srtp_rekeying_dtls_client_first`), once per key set.
+        // (`SrtpSettings::with_rekeying_dtls_client_first`), once per key set.
         if self.ctx.rekeying_due_unreported() {
             self.ctx.rekeying_due_reported = true;
             events.push(RTCEventInternal::SrtpRekeyingDue);

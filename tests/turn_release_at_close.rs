@@ -66,7 +66,7 @@ fn peer(now: Instant, hosts: &[&str]) -> Result<RTCPeerConnection> {
         )
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_tcp_candidate_gathering(false)
+                .ice(|s| s.with_tcp_candidate_gathering(false))
                 .build(),
         )
         .build(now)?;

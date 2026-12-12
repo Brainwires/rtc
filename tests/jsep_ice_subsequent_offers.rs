@@ -22,7 +22,9 @@ fn full() -> rtci::peer_connection::configuration::setting_engine::SettingEngine
 }
 
 fn lite() -> rtci::peer_connection::configuration::setting_engine::SettingEngine {
-    SettingEngineBuilder::new().with_lite(true).build()
+    SettingEngineBuilder::new()
+        .ice(|s| s.with_lite(true))
+        .build()
 }
 
 /// Each candidate pair of a peer, by its (local, remote) candidate ids: its state, whether it
@@ -288,7 +290,7 @@ fn a_peer_that_does_not_say_ice2_is_handled() -> Result<()> {
 fn a_restart_changes_pinned_credentials_on_both_sides() -> Result<()> {
     let pinned = |ufrag: &str| {
         SettingEngineBuilder::new()
-            .with_ice_credentials(ufrag.to_owned(), format!("{ufrag}passwordpassword1234"))
+            .ice(|s| s.with_credentials(ufrag.to_owned(), format!("{ufrag}passwordpassword1234")))
             .build()
     };
     let mut world = World::new(Peer::new(A, pinned("aaaa"))?, Peer::new(B, pinned("bbbb"))?);

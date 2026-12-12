@@ -302,7 +302,7 @@ impl Peer {
             Self::media_engine(false)?,
             Registry::new(),
             SettingEngineBuilder::new()
-                .with_rtcp_session_omitted(omit_session)
+                .media(|s| s.with_rtcp_session_omitted(omit_session))
                 .build(),
         )
     }

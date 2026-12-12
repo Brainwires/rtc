@@ -39,7 +39,7 @@ use tokio::net::UdpSocket;
 fn peer(answering_dtls_role: Option<RTCDtlsRole>) -> Result<RTCPeerConnection> {
     let mut setting_engine = SettingEngineBuilder::new();
     if let Some(role) = answering_dtls_role {
-        setting_engine = setting_engine.with_answering_dtls_role(role);
+        setting_engine = setting_engine.dtls(|s| s.with_answering_role(role));
     }
     Ok(RTCPeerConnectionBuilder::new()
         .with_configuration(RTCConfigurationBuilder::new().build())

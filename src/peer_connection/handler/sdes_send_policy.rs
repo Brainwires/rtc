@@ -36,7 +36,7 @@
 //! earlier than libwebrtc does. (libwebrtc also stops on its RTX stream once that SSRC is
 //! reported on; here the RTX packets always carry them, a few octets on the repairs only.)
 //!
-//! `SettingEngineBuilder::with_sdes_header_extensions_on_every_packet(true)` keeps the elements
+//! `MediaSettings::with_sdes_header_extensions_on_every_packet(true)` keeps the elements
 //! on every packet (libwebrtc's `always_send_mid_and_rid`).
 
 use bytes::Bytes;
@@ -90,7 +90,7 @@ pub(crate) struct SdesSendPolicy {
 }
 
 impl SdesSendPolicy {
-    /// `every_packet`: `SettingEngineBuilder::with_sdes_header_extensions_on_every_packet`.
+    /// `every_packet`: `MediaSettings::with_sdes_header_extensions_on_every_packet`.
     pub(crate) fn new(every_packet: bool) -> Self {
         Self {
             every_packet,

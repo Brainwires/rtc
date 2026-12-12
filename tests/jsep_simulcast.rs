@@ -337,7 +337,7 @@ fn an_offered_pause_mark_is_answered_only_when_pause_marks_are_written() -> Test
         let mut pc = RTCPeerConnectionBuilder::new()
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_rid_pause_marks(rid_pause_marks)
+                    .sdp(|s| s.with_rid_pause_marks(rid_pause_marks))
                     .build(),
             )
             .with_media_engine(media_engine)
@@ -696,7 +696,7 @@ fn a_simulcast_line_naming_a_rid_outside_the_grammar_refuses_the_description() -
     Ok(())
 }
 
-/// `SettingEngineBuilder::with_published_rid_id_grammar(true)` reads received rid-ids as RFC
+/// `SdpSettings::with_published_rid_id_grammar(true)` reads received rid-ids as RFC
 /// 8851 section 10 was published (`1*(alpha-numeric / "-" / "_")`, any length): the lines the
 /// corrected grammar discards are received, and an `a=simulcast` line naming them is applied.
 #[test]
@@ -708,7 +708,7 @@ fn with_the_published_grammar_dashes_underscores_and_long_rids_are_taken() -> Te
             .with_media_engine(media_engine)
             .with_setting_engine(
                 SettingEngineBuilder::default()
-                    .with_published_rid_id_grammar(true)
+                    .sdp(|s| s.with_published_rid_id_grammar(true))
                     .build(),
             )
             .build(Instant::now())?)
@@ -799,7 +799,7 @@ fn w3c_peer() -> Result<RTCPeerConnection, Box<dyn std::error::Error>> {
         .with_media_engine(media_engine)
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_w3c_simulcast_answer(true)
+                .sdp(|s| s.with_w3c_simulcast_answer(true))
                 .build(),
         )
         .build(Instant::now())?)
@@ -1158,7 +1158,7 @@ fn with_the_setting_a_remote_offer_that_adds_a_rid_is_an_invalid_access_error() 
         .with_media_engine(media_engine)
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_remote_rid_renegotiation_refused(true)
+                .sdp(|s| s.with_remote_rid_renegotiation_refused(true))
                 .build(),
         )
         .build(Instant::now())?;
@@ -1471,7 +1471,7 @@ fn encodings_made_inactive_leave_the_next_offer_alone() -> TestResult {
         .with_media_engine(media_engine)
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_rid_pause_marks(false)
+                .sdp(|s| s.with_rid_pause_marks(false))
                 .build(),
         )
         .build(Instant::now())?;
@@ -1596,7 +1596,7 @@ fn a_rollback_can_return_an_offer_created_sender_to_one_encoding() -> TestResult
         .with_media_engine(media_engine)
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_rollback_resets_offer_created_senders(true)
+                .sdp(|s| s.with_rollback_resets_offer_created_senders(true))
                 .build(),
         )
         .build(Instant::now())?;

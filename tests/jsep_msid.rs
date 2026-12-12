@@ -137,7 +137,7 @@ fn local_msid_lines_carry_the_track_id_unless_it_is_left_out() -> TestResult {
                     .with_media_engine(media_engine)
                     .with_setting_engine(
                         SettingEngineBuilder::new()
-                            .with_msid_appdata(appdata)
+                            .sdp(|s| s.with_msid_appdata(appdata))
                             .build(),
                     )
                     .build(Instant::now())?
@@ -205,7 +205,7 @@ fn a_section_that_drops_its_msid_ends_the_track_only_when_asked() -> TestResult 
             .with_media_engine(media_engine)
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_msid_removal_ends_track(ends)
+                    .media(|s| s.with_msid_removal_ends_track(ends))
                     .build(),
             )
             .build(Instant::now())?)
@@ -496,7 +496,11 @@ fn two_sections_never_carry_the_same_msid_pair() -> TestResult {
             media_engine.register_default_codecs()?;
             media_engine
         })
-        .with_setting_engine(SettingEngineBuilder::new().with_msid_appdata(false).build())
+        .with_setting_engine(
+            SettingEngineBuilder::new()
+                .sdp(|s| s.with_msid_appdata(false))
+                .build(),
+        )
         .build(Instant::now())?;
     pc.add_transceiver_from_track(video_track("same", 0x0101_0101), Some(init()))?;
     pc.add_transceiver_from_track(video_track("same", 0x0202_0202), Some(init()))?;
@@ -533,7 +537,7 @@ fn a_new_msid_appdata_is_a_new_track_only_when_asked() -> TestResult {
             .with_media_engine(media_engine)
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_msid_appdata_change_renews_track(renews)
+                    .media(|s| s.with_msid_appdata_change_renews_track(renews))
                     .build(),
             )
             .build(Instant::now())?)

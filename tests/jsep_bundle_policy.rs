@@ -24,7 +24,7 @@ fn peer(policy: Option<RTCBundlePolicy>) -> Result<RTCPeerConnection, Box<dyn st
     peer_with(policy, true)
 }
 
-/// `max_bundle_alias`: `SettingEngineBuilder::with_max_bundle_as_must_bundle`.
+/// `max_bundle_alias`: `SdpSettings::with_max_bundle_as_must_bundle`.
 fn peer_with(
     policy: Option<RTCBundlePolicy>,
     max_bundle_alias: bool,
@@ -35,7 +35,7 @@ fn peer_with(
         .with_media_engine(media_engine)
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_max_bundle_as_must_bundle(max_bundle_alias)
+                .sdp(|s| s.with_max_bundle_as_must_bundle(max_bundle_alias))
                 .build(),
         );
     if let Some(policy) = policy {

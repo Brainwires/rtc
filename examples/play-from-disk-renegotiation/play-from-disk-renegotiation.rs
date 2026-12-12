@@ -416,10 +416,12 @@ async fn run(
     let local_addr = socket.local_addr()?;
 
     let setting_engine = SettingEngineBuilder::new()
-        .with_answering_dtls_role(if is_client {
-            RTCDtlsRole::Client
-        } else {
-            RTCDtlsRole::Server
+        .dtls(|s| {
+            s.with_answering_role(if is_client {
+                RTCDtlsRole::Client
+            } else {
+                RTCDtlsRole::Server
+            })
         })
         .build();
 

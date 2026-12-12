@@ -78,7 +78,9 @@ fn peer(
             .build(),
         SettingEngineBuilder::new()
             .with_crypto_provider(provider.clone())
-            .with_dtls_cipher_suites(vec![CipherSuiteId::Tls_Ecdhe_Ecdsa_With_Aes_128_Gcm_Sha256])
+            .dtls(|s| {
+                s.with_cipher_suites(vec![CipherSuiteId::Tls_Ecdhe_Ecdsa_With_Aes_128_Gcm_Sha256])
+            })
             .build(),
     )
 }

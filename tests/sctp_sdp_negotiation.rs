@@ -346,7 +346,7 @@ fn the_peers_max_message_size_is_the_send_limit() -> TestResult {
         let pc = RTCPeerConnectionBuilder::new()
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_sctp_max_message_size(SctpMaxMessageSize::Unbounded)
+                    .sctp(|s| s.with_max_message_size(SctpMaxMessageSize::Unbounded))
                     .build(),
             )
             .build(Instant::now())?;
@@ -658,7 +658,7 @@ fn the_offers_proto_matches_the_default_candidate() -> TestResult {
     let mut pc = RTCPeerConnectionBuilder::new()
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_network_types(vec![NetworkType::Udp4, NetworkType::Tcp4])
+                .ice(|s| s.with_network_types(vec![NetworkType::Udp4, NetworkType::Tcp4]))
                 .build(),
         )
         .build(Instant::now())?;
@@ -673,7 +673,7 @@ fn the_offers_proto_matches_the_default_candidate() -> TestResult {
     let mut offerer = RTCPeerConnectionBuilder::new()
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_network_types(vec![NetworkType::Tcp4])
+                .ice(|s| s.with_network_types(vec![NetworkType::Tcp4]))
                 .build(),
         )
         .build(Instant::now())?;
@@ -710,7 +710,7 @@ fn a_tcp_dtls_sctp_offer_says_connection_new_and_never_holdconn() -> TestResult 
         let mut pc = RTCPeerConnectionBuilder::new()
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_network_types(vec![NetworkType::Udp4, NetworkType::Tcp4])
+                    .ice(|s| s.with_network_types(vec![NetworkType::Udp4, NetworkType::Tcp4]))
                     .build(),
             )
             .build(Instant::now())?;

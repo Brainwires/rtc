@@ -110,7 +110,7 @@ impl SimulcastRid {
     }
 
     /// The `a=rid` value with no restrictions: `<id> <direction>` (W3C webrtc-pc
-    /// `createAnswer`, `SettingEngineBuilder::with_w3c_simulcast_answer`).
+    /// `createAnswer`, `SdpSettings::with_w3c_simulcast_answer`).
     pub(crate) fn bare_line(&self, direction: SimulcastDirection) -> String {
         self.line_without_restrictions(direction)
     }

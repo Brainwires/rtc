@@ -51,9 +51,10 @@ fn peer_with(
     resends: Option<u32>,
 ) -> Result<RTCPeerConnection> {
     common::install_crypto_provider();
-    let mut setting_engine = SettingEngineBuilder::new().with_tcp_candidate_gathering(false);
+    let mut setting_engine =
+        SettingEngineBuilder::new().ice(|s| s.with_tcp_candidate_gathering(false));
     if let Some(resends) = resends {
-        setting_engine = setting_engine.with_stun_server_error_resends(resends);
+        setting_engine = setting_engine.ice(|s| s.with_stun_server_error_resends(resends));
     }
     let mut pc = RTCPeerConnectionBuilder::new()
         .with_configuration(

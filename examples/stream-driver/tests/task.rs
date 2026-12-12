@@ -34,7 +34,7 @@ fn side(runtime: &Arc<dyn Runtime>, ip: IpAddr, polite: bool, label: &str) -> Re
     let mut pc = RTCPeerConnectionBuilder::new()
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_tcp_candidate_gathering(false)
+                .ice(|s| s.with_tcp_candidate_gathering(false))
                 .build(),
         )
         .build(runtime.now())?;

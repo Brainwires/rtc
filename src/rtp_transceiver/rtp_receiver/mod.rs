@@ -510,6 +510,7 @@ impl RTCRtpReceiver<'_> {
         if !self
             .peer_connection
             .setting_engine
+            .media
             .unnegotiated_rtcp_feedback
             && !codecs.is_empty()
             && let Some((typ, parameter)) =

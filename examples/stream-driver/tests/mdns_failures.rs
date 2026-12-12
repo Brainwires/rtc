@@ -24,8 +24,8 @@ const STEP: Duration = Duration::from_millis(10);
 
 fn settings(mode: MulticastDnsMode) -> SettingEngineBuilder {
     SettingEngineBuilder::new()
-        .with_multicast_dns_mode(mode)
-        .with_tcp_candidate_gathering(false)
+        .mdns(|s| s.with_mode(mode))
+        .ice(|s| s.with_tcp_candidate_gathering(false))
 }
 
 /// Both groups refuse every send with "no route to host", or let them through again.

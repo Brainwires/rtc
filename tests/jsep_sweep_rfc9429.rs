@@ -323,7 +323,7 @@ fn trailing_white_space_in_a_value_is_refused_only_when_asked() -> TestResult {
             .with_media_engine(media_engine)
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_strict_sdp_attribute_grammar(strict)
+                    .sdp(|s| s.with_strict_attribute_grammar(strict))
                     .build(),
             )
             .build(Instant::now())?)

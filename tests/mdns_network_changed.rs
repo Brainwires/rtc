@@ -60,7 +60,7 @@ fn a_network_change_probes_and_announces_the_names_again() -> Result<()> {
         .with_media_engine(media_engine)
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_multicast_dns_mode(MulticastDnsMode::QueryAndGather)
+                .mdns(|s| s.with_mode(MulticastDnsMode::QueryAndGather))
                 .build(),
         )
         .build(start)?;

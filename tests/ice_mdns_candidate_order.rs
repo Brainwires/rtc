@@ -41,7 +41,7 @@ fn the_mdns_candidate_is_provided_before_the_server_reflexive_one() -> Result<()
         .with_media_engine(media_engine)
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_multicast_dns_mode(MulticastDnsMode::QueryAndGather)
+                .mdns(|s| s.with_mode(MulticastDnsMode::QueryAndGather))
                 .build(),
         )
         .build(start)?;

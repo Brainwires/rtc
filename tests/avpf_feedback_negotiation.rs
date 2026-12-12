@@ -264,7 +264,7 @@ fn application_feedback_the_section_did_not_negotiate_is_refused() -> TestResult
         .with_media_engine(media_engine)
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_unnegotiated_rtcp_feedback(true)
+                .media(|s| s.with_unnegotiated_rtcp_feedback(true))
                 .build(),
         )
         .build(Instant::now())?;

@@ -99,11 +99,11 @@ fn the_defaults_follow_the_compiled_default_profile() {
 fn a_setting_after_the_profile_overrides_it() {
     let after = SettingEngineBuilder::new()
         .with_behaviour_profile(BehaviourProfile::Chrome)
-        .with_sctp_message_size_limit_without_interleaving(true)
-        .with_ice_nomination_acceptance(NominationAcceptance::HighestPriority)
+        .sctp(|s| s.with_message_size_limit_without_interleaving(true))
+        .ice(|i| i.with_nomination_acceptance(NominationAcceptance::HighestPriority))
         .build();
     assert_eq!(
-        after.sctp_message_size_limit_without_interleaving,
+        after.sctp.message_size_limit_without_interleaving,
         Some(true)
     );
     assert_eq!(
@@ -111,7 +111,7 @@ fn a_setting_after_the_profile_overrides_it() {
         NominationAcceptance::HighestPriority
     );
     let before = SettingEngineBuilder::new()
-        .with_ice_nomination_acceptance(NominationAcceptance::HighestPriority)
+        .ice(|i| i.with_nomination_acceptance(NominationAcceptance::HighestPriority))
         .with_behaviour_profile(BehaviourProfile::Chrome)
         .build();
     assert_eq!(
@@ -203,7 +203,7 @@ fn a_default_peer_connection_carries_its_profiles_values() -> crate::Result<()> 
         // Set on the agent once it is made (not an `AgentConfig` field).
         assert_eq!(
             pc.ice_transport().agent.failed_without_end_of_candidates(),
-            pc.setting_engine.ice_failed_without_end_of_candidates,
+            pc.setting_engine.ice.failed_without_end_of_candidates,
             "{profile}"
         );
         // SOFTWARE: the ICE agent's checks and responses and the TURN clients' requests.
@@ -234,13 +234,13 @@ fn a_default_peer_connection_carries_its_profiles_values() -> crate::Result<()> 
         // The DTLS transport starts its handshake by the profile's rule.
         assert_eq!(
             pc.dtls_transport().flight_interval_rule,
-            pc.setting_engine.dtls_flight_interval,
+            pc.setting_engine.dtls.flight_interval,
             "{profile}"
         );
         // The DTLS server runs the cookie exchange by the profile's rule.
         assert_eq!(
             pc.dtls_transport().cookie_exchange,
-            pc.setting_engine.dtls_cookie_exchange,
+            pc.setting_engine.dtls.cookie_exchange,
             "{profile}"
         );
     }
@@ -334,10 +334,39 @@ fn struct_fields(source: &str, owner: &str) -> BTreeSet<String> {
 #[test]
 fn every_setting_is_governed_or_listed_as_left_alone() {
     let mut settings = declared(
-        include_str!("setting_engine.rs"),
+        include_str!("setting_engine/mod.rs"),
         "SettingEngineBuilder",
         &["with_", "without_"],
     );
+    for structural in [
+        "SettingEngineBuilder::with_ice",
+        "SettingEngineBuilder::with_mdns",
+        "SettingEngineBuilder::with_turn",
+        "SettingEngineBuilder::with_dtls",
+        "SettingEngineBuilder::with_srtp",
+        "SettingEngineBuilder::with_sctp",
+        "SettingEngineBuilder::with_sdp",
+        "SettingEngineBuilder::with_media",
+        "SettingEngineBuilder::with_congestion",
+    ] {
+        settings.remove(structural);
+    }
+    for (src, owner) in [
+        (include_str!("setting_engine/ice.rs"), "IceSettings"),
+        (include_str!("setting_engine/mdns.rs"), "MdnsSettings"),
+        (include_str!("setting_engine/turn.rs"), "TurnSettings"),
+        (include_str!("setting_engine/dtls.rs"), "DtlsSettings"),
+        (include_str!("setting_engine/srtp.rs"), "SrtpSettings"),
+        (include_str!("setting_engine/sctp.rs"), "SctpSettings"),
+        (include_str!("setting_engine/sdp.rs"), "SdpSettings"),
+        (include_str!("setting_engine/media.rs"), "MediaSettings"),
+        (
+            include_str!("setting_engine/congestion.rs"),
+            "CongestionSettings",
+        ),
+    ] {
+        settings.extend(declared(src, owner, &["with_", "without_"]));
+    }
     settings.extend(declared(
         include_str!("media_engine.rs"),
         "MediaEngine",

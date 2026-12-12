@@ -127,7 +127,7 @@ fn data_sent_on_the_old_association_while_the_new_one_forms_is_delivered() -> Re
 fn on_the_previous_addresses_data_sent_on_the_old_association_is_delivered() -> Result<()> {
     let opt_out = || -> SettingEngine {
         SettingEngineBuilder::new()
-            .with_dtls_new_association_on_previous_addresses(true)
+            .dtls(|s| s.with_new_association_on_previous_addresses(true))
             .build()
     };
     let mut world = World::new(Peer::new(A, opt_out())?, Peer::new(B, opt_out())?);
@@ -200,7 +200,7 @@ fn without_an_ice_restart_data_sent_on_the_old_association_is_delivered() -> Res
         Peer::new(
             A,
             SettingEngineBuilder::new()
-                .with_dtls_new_association_without_ice_restart(true)
+                .dtls(|s| s.with_new_association_without_ice_restart(true))
                 .build(),
         )?,
         Peer::new(B, SettingEngineBuilder::new().build())?,

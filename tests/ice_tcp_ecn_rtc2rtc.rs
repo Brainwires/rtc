@@ -69,9 +69,11 @@ impl Peer {
             .with_configuration(RTCConfigurationBuilder::new().build())
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_network_types(vec![NetworkType::Tcp4])
-                    .with_ecn(true)
-                    .with_ecn_initiation(EcnInitiation::LeapOfFaith)
+                    .ice(|s| s.with_network_types(vec![NetworkType::Tcp4]))
+                    .congestion(|s| {
+                        s.with_ecn(true)
+                            .with_ecn_initiation(EcnInitiation::LeapOfFaith)
+                    })
                     .build(),
             )
             .with_media_engine(media_engine)

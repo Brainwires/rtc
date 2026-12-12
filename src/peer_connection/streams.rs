@@ -560,9 +560,9 @@ impl RTCPeerConnection {
             let mut inner = Box::new(EngineStreamsInner::new(
                 self.streams.settings,
                 &[],
-                self.setting_engine.turn_tls.clone(),
-                self.setting_engine.prefer_post_quantum_1024,
-                self.setting_engine.require_post_quantum_key_exchange,
+                self.setting_engine.turn.tls.clone(),
+                self.setting_engine.dtls.prefer_post_quantum_1024,
+                self.setting_engine.dtls.require_post_quantum_key_exchange,
             ));
             for transport_id in self.pipeline_context.transports.ids() {
                 for candidate in self
@@ -944,7 +944,7 @@ impl RTCPeerConnection {
         } else {
             NetworkType::Tcp6
         };
-        let types = &self.setting_engine.candidates.ice_network_types;
+        let types = &self.setting_engine.ice.network_types;
         if !accepted || (!types.is_empty() && !types.contains(&network)) {
             return;
         }
@@ -2065,7 +2065,7 @@ mod tests {
         let mut pc = RTCPeerConnectionBuilder::new()
             .with_setting_engine(
                 crate::peer_connection::configuration::setting_engine::SettingEngineBuilder::new()
-                    .with_tcp_candidate_gathering(false)
+                    .ice(|s| s.with_tcp_candidate_gathering(false))
                     .build(),
             )
             .build(Instant::now())
@@ -2139,7 +2139,7 @@ mod tests {
         let mut pc = RTCPeerConnectionBuilder::new()
             .with_setting_engine(
                 crate::peer_connection::configuration::setting_engine::SettingEngineBuilder::new()
-                    .with_unique_transport_credentials(true)
+                    .ice(|s| s.with_unique_transport_credentials(true))
                     .build(),
             )
             .build(now)

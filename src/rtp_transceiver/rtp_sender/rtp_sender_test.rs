@@ -535,7 +535,7 @@ fn test_rtp_sender_send() -> Result<()> {
     let mut sender = new_peer(
         default_media_engine(),
         SettingEngineBuilder::new()
-            .with_answering_dtls_role(RTCDtlsRole::Server)
+            .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
             .build(),
         Some(registry),
         crate::peer_connection::util_test::OFFERER_ADDR,
@@ -586,7 +586,7 @@ fn test_rtp_sender_send_track_removed() -> Result<()> {
     let mut sender = new_peer(
         default_media_engine(),
         SettingEngineBuilder::new()
-            .with_answering_dtls_role(RTCDtlsRole::Server)
+            .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
             .build(),
         Some(registry),
         crate::peer_connection::util_test::OFFERER_ADDR,
@@ -818,7 +818,7 @@ fn test_rtp_sender_rtx() -> Result<()> {
     let mut offerer = new_peer(
         rtx_media_engine()?,
         SettingEngineBuilder::new()
-            .with_answering_dtls_role(RTCDtlsRole::Server)
+            .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
             .build(),
         Some(registry),
         crate::peer_connection::util_test::OFFERER_ADDR,
@@ -901,7 +901,7 @@ fn empty_codec_sender() -> Result<(
     let mut sender = new_peer(
         default_media_engine(),
         SettingEngineBuilder::new()
-            .with_answering_dtls_role(RTCDtlsRole::Server)
+            .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
             .build(),
         Some(registry),
         crate::peer_connection::util_test::OFFERER_ADDR,
@@ -1019,7 +1019,7 @@ fn a_negotiation_without_rtx_binds_no_rtx_ssrc() -> Result<()> {
     let mut sender = new_peer(
         default_media_engine(),
         SettingEngineBuilder::new()
-            .with_answering_dtls_role(RTCDtlsRole::Server)
+            .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
             .build(),
         Some(registry),
         crate::peer_connection::util_test::OFFERER_ADDR,

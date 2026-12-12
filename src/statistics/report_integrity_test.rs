@@ -126,7 +126,7 @@ fn peer(addr: &str, answering_dtls_role: RTCDtlsRole) -> RTCPeerConnection {
     new_peer(
         media_engine,
         SettingEngineBuilder::new()
-            .with_answering_dtls_role(answering_dtls_role)
+            .dtls(|s| s.with_answering_role(answering_dtls_role))
             .build(),
         Some(registry),
         addr,

@@ -58,7 +58,7 @@ fn peer(
 ) -> Result<Peer> {
     let mut setting_engine = SettingEngineBuilder::new().with_crypto_provider(provider.clone());
     if let Some(suites) = suites {
-        setting_engine = setting_engine.with_dtls_cipher_suites(suites);
+        setting_engine = setting_engine.dtls(|s| s.with_cipher_suites(suites));
     }
     Peer::with_configuration(
         addr,

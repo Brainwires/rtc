@@ -51,7 +51,7 @@
 //!
 //! # fn example() -> Result<(), Box<dyn std::error::Error>> {
 //! let setting_engine = SettingEngineBuilder::new()
-//!     .with_sctp_message_size_limit_without_interleaving(false)
+//!     .sctp(|s| s.with_message_size_limit_without_interleaving(false))
 //!     .build();
 //! let pc = RTCPeerConnectionBuilder::new()
 //!     .with_setting_engine(setting_engine)
@@ -400,7 +400,7 @@ impl RTCDataChannel<'_> {
     /// - [`Error::ErrDataChannelNotOpen`] if the channel is not "open" yet (W3C
     ///   InvalidStateError) — wait for the channel's open event before sending. An in-band
     ///   channel this side created opens once its DATA_CHANNEL_OPEN is sent, before the
-    ///   peer's DATA_CHANNEL_ACK (`SettingEngineBuilder::with_data_channel_send_before_ack`,
+    ///   peer's DATA_CHANNEL_ACK (`SctpSettings::with_data_channel_send_before_ack`,
     ///   on by default).
     /// - [`Error::ErrDataChannelClosed`] once the channel is gone.
     /// - [`Error::ErrOutboundPacketTooLarge`] if `data` is larger than the negotiated

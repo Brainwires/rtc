@@ -559,7 +559,7 @@ impl ConfigBuilder {
     /// the configuration fails when the setting cannot be met: the hybrids switched off
     /// ([`Self::with_post_quantum_key_share`]), a provider without ML-KEM, or versions
     /// ([`Self::with_protocol_versions`]) that do not reach DTLS 1.3. The peer connection's
-    /// `SettingEngineBuilder::with_require_post_quantum_key_exchange` is this setting for
+    /// `DtlsSettings::with_require_post_quantum_key_exchange` is this setting for
     /// its DTLS associations.
     pub fn with_require_post_quantum_key_exchange(mut self, require: bool) -> Self {
         self.require_post_quantum_key_exchange = require;

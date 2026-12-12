@@ -73,7 +73,7 @@ const SRFLX_REFRESH: Duration = Duration::from_secs(15);
 const ACTIVE_PORT: u16 = 9;
 
 /// Who gathers server-reflexive candidates. See
-/// `SettingEngineBuilder::with_server_reflexive_gathering`.
+/// `IceSettings::with_server_reflexive_gathering`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub enum ReflexiveGathering {
@@ -477,7 +477,7 @@ impl RTCPeerConnection {
         self.streams
             .inner()
             .is_some_and(|s| s.srflx.servers.any() && s.srflx.mode == ReflexiveGathering::Engine)
-            && !self.setting_engine.candidates.ice_lite
+            && !self.setting_engine.ice.lite
             && self.configuration.ice_transport_policy
                 != crate::peer_connection::configuration::RTCIceTransportPolicy::Relay
             && !self.is_closed()
@@ -1129,7 +1129,7 @@ impl RTCPeerConnection {
     /// Sends what an attempt's client has to send and acts on its events.
     fn pump_srflx_attempt(&mut self, now: Instant, index: usize, attempt: usize) {
         let mut outcome: Option<Outcome> = None;
-        let resends = self.setting_engine.stun_server_error_resends;
+        let resends = self.setting_engine.ice.stun_server_error_resends;
         {
             let inner = self.streams.inner_mut().expect("streams inner initialized");
             let probe = &mut inner.srflx.probes[index];
@@ -1458,7 +1458,7 @@ impl RTCPeerConnection {
         // UDPPort::OnStunBindingRequestSucceeded: the reflected address equal to the local
         // one is discarded only when "mDNS obfuscation is not enabled").
         let hidden_base =
-            self.setting_engine.multicast_dns.mode == ice::mdns::MulticastDnsMode::QueryAndGather;
+            self.setting_engine.mdns.mode == ice::mdns::MulticastDnsMode::QueryAndGather;
         let inner = self.streams.inner_mut().expect("streams inner initialized");
         if (mapped == base && !hidden_base) || inner.srflx.announced.contains(&key) {
             return;
@@ -1921,10 +1921,12 @@ mod tests {
             )
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_tcp_simultaneous_open(false)
-                    .with_turn_tls(TurnTlsConfig {
-                        roots: Some(roots),
-                        ..Default::default()
+                    .ice(|s| s.with_tcp_simultaneous_open(false))
+                    .turn(|s| {
+                        s.with_tls(TurnTlsConfig {
+                            roots: Some(roots),
+                            ..Default::default()
+                        })
                     })
                     .build(),
             )
@@ -2084,10 +2086,11 @@ mod tests {
             )
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_answering_dtls_role(RTCDtlsRole::Server)
-                    .with_tcp_simultaneous_open(false)
-                    // The probes go before the local description, as the test needs.
-                    .with_gathering_before_local_description(true)
+                    .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
+                    .ice(|s| {
+                        s.with_tcp_simultaneous_open(false)
+                            .with_gathering_before_local_description(true)
+                    })
                     .build(),
             )
             .build(now)
@@ -2204,7 +2207,7 @@ mod tests {
         let server: SocketAddr = "192.0.2.10:3478".parse().unwrap();
         let mut setting_engine = SettingEngineBuilder::new();
         if let Some(software) = software {
-            setting_engine = setting_engine.with_ice_software(software);
+            setting_engine = setting_engine.ice(|s| s.with_software(software));
         }
         let mut pc = RTCPeerConnectionBuilder::new()
             .with_configuration(
@@ -2263,10 +2266,12 @@ mod tests {
         let mut pc = RTCPeerConnectionBuilder::new()
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_tcp_simultaneous_open(false)
-                    .with_turn_tls(TurnTlsConfig {
-                        roots: Some(roots),
-                        ..Default::default()
+                    .ice(|s| s.with_tcp_simultaneous_open(false))
+                    .turn(|s| {
+                        s.with_tls(TurnTlsConfig {
+                            roots: Some(roots),
+                            ..Default::default()
+                        })
                     })
                     .build(),
             )

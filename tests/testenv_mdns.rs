@@ -18,8 +18,10 @@ use testenv::{Env, EnvPeer, Gather, negotiate_in_sdp, pump};
 
 fn mdns_pc(mode: MulticastDnsMode) -> RTCPeerConnection {
     let se = SettingEngineBuilder::new()
-        .with_multicast_dns_mode(mode)
-        .with_multicast_dns_timeout(Some(Duration::from_secs(10)))
+        .mdns(|s| {
+            s.with_mode(mode)
+                .with_timeout(Some(Duration::from_secs(10)))
+        })
         .build();
     RTCPeerConnectionBuilder::new()
         .with_setting_engine(se)

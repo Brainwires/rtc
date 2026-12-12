@@ -82,7 +82,7 @@ impl Peer {
             .with_configuration(RTCConfigurationBuilder::new().build())
             .with_media_engine(media_engine)
             .with_setting_engine(
-                settings(SettingEngineBuilder::new().with_answering_dtls_role(role)).build(),
+                settings(SettingEngineBuilder::new().dtls(|s| s.with_answering_role(role))).build(),
             )
             .build(now)?;
         Ok(Self {
@@ -427,7 +427,7 @@ fn a_peer_that_cannot_trickle_is_the_indication_that_no_candidate_is_to_come() -
     Ok(())
 }
 
-/// `SettingEngineBuilder::with_ice_failed_without_end_of_candidates(true)` (the `Chrome`
+/// `IceSettings::with_failed_without_end_of_candidates(true)` (the `Chrome`
 /// profile, libwebrtc's form; RFC 8863 section 5: the PAC timer as the end-of-candidates
 /// fallback): with nothing signalled, a cut link fails both transports once consent has
 /// lapsed and the PAC timer (39.5 s) has expired.
@@ -438,13 +438,13 @@ fn a_cut_link_fails_without_the_end_of_candidates_when_set_to() -> Result<()> {
         "127.0.0.1:51130".parse()?,
         RTCDtlsRole::Client,
         start,
-        |s| s.with_ice_failed_without_end_of_candidates(true),
+        |s| s.ice(|s| s.with_failed_without_end_of_candidates(true)),
     )?;
     let mut answerer = Peer::with_settings(
         "127.0.0.1:51131".parse()?,
         RTCDtlsRole::Server,
         start,
-        |s| s.with_ice_failed_without_end_of_candidates(true),
+        |s| s.ice(|s| s.with_failed_without_end_of_candidates(true)),
     )?;
     offerer.pc.create_data_channel("probe", None)?;
     negotiate(&mut offerer, &mut answerer, start, |sdp| sdp)?;
@@ -1349,7 +1349,7 @@ fn a_remote_candidate_with_grammar_extensions_is_added_and_checked() -> Result<(
 }
 
 /// W3C 4.4.2: "The user agent MAY also choose to prohibit connections to other addresses".
-/// The application's policy (`SettingEngineBuilder::with_remote_address_filter`) is that
+/// The application's policy (`IceSettings::with_remote_address_filter`) is that
 /// choice: a remote candidate whose address it refuses is never checked, one it accepts is.
 #[test]
 fn a_remote_address_the_filter_refuses_is_never_checked() -> Result<()> {
@@ -1360,10 +1360,12 @@ fn a_remote_address_the_filter_refuses_is_never_checked() -> Result<()> {
         answerer.pc = RTCPeerConnectionBuilder::new()
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_answering_dtls_role(RTCDtlsRole::Server)
-                    .with_remote_address_filter(std::sync::Arc::new(|addr: SocketAddr| {
-                        addr.port() != 6002
-                    }))
+                    .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
+                    .ice(|s| {
+                        s.with_remote_address_filter(std::sync::Arc::new(|addr: SocketAddr| {
+                            addr.port() != 6002
+                        }))
+                    })
                     .build(),
             )
             .build(start)?;

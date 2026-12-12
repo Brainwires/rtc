@@ -14,7 +14,7 @@
 //!   `RTCTransportStats.tlsGroup`, `RTCStatsReport::tls_group`): `X25519MLKEM768` in DTLS 1.3
 //!   with every built-in provider and across them, the ECDHE curve (`secp256r1`) in DTLS 1.2;
 //!   `SecP384r1MLKEM1024` when the DTLS client prefers it
-//!   (`SettingEngineBuilder::with_prefer_post_quantum_1024`).
+//!   (`DtlsSettings::with_prefer_post_quantum_1024`).
 
 mod dtls_sdp_common;
 
@@ -36,10 +36,10 @@ fn peer(
 ) -> Result<Peer> {
     let mut setting_engine = SettingEngineBuilder::new();
     if let Some(suites) = suites {
-        setting_engine = setting_engine.with_dtls_cipher_suites(suites);
+        setting_engine = setting_engine.dtls(|s| s.with_cipher_suites(suites));
     }
     if let Some(role) = answering_role {
-        setting_engine = setting_engine.with_answering_dtls_role(role);
+        setting_engine = setting_engine.dtls(|s| s.with_answering_role(role));
     }
     Peer::new(addr, setting_engine.build())
 }
@@ -84,7 +84,7 @@ fn peer_on(
 ) -> Result<Peer> {
     let mut setting_engine = SettingEngineBuilder::new().with_crypto_provider(provider.clone());
     if let Some(suites) = suites {
-        setting_engine = setting_engine.with_dtls_cipher_suites(suites);
+        setting_engine = setting_engine.dtls(|s| s.with_cipher_suites(suites));
     }
     Peer::new(addr, setting_engine.build())
 }
@@ -133,7 +133,7 @@ fn each_side_reports_the_key_exchange_group() -> Result<()> {
     Ok(())
 }
 
-/// `SettingEngineBuilder::with_prefer_post_quantum_1024`: SecP384r1MLKEM1024 (RFC 10024,
+/// `DtlsSettings::with_prefer_post_quantum_1024`: SecP384r1MLKEM1024 (RFC 10024,
 /// 0x11ED) is listed by every engine (second, without a key share, by default), and the
 /// setting puts it first with its share and X25519MLKEM768's second. The DTLS server takes the
 /// first of the client's groups it has a key share for, so the DTLS client's setting decides:
@@ -165,14 +165,16 @@ fn the_dtls_clients_post_quantum_preference_decides_the_group() -> Result<()> {
                 Peer::new(
                     "10.0.0.1:5000",
                     SettingEngineBuilder::new()
-                        .with_prefer_post_quantum_1024(offerer_prefers)
+                        .dtls(|s| s.with_prefer_post_quantum_1024(offerer_prefers))
                         .build(),
                 )?,
                 Peer::new(
                     "10.0.0.2:5000",
                     SettingEngineBuilder::new()
-                        .with_answering_dtls_role(answering_role)
-                        .with_prefer_post_quantum_1024(answerer_prefers)
+                        .dtls(|s| {
+                            s.with_answering_role(answering_role)
+                                .with_prefer_post_quantum_1024(answerer_prefers)
+                        })
                         .build(),
                 )?,
             );

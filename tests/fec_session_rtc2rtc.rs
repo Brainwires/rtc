@@ -255,8 +255,8 @@ impl Peer {
             .with_configuration(RTCConfigurationBuilder::new().build())
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_unique_transport_credentials(true)
-                    .with_separate_fec_sessions(accept)
+                    .ice(|s| s.with_unique_transport_credentials(true))
+                    .sdp(|s| s.with_separate_fec_sessions(accept))
                     .build(),
             )
             .with_media_engine(media_engine)

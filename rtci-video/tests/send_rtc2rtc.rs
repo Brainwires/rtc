@@ -236,7 +236,7 @@ fn build_pc(
         .set_session_bitrate_limit(Some(MAX_BPS));
     let mut settings = SettingEngineBuilder::new().with_crypto_provider(provider);
     if let Some(limits) = receive_limits {
-        settings = settings.with_video_receive_limits(limits);
+        settings = settings.sdp(|s| s.with_video_receive_limits(limits));
     }
     let mut pc = RTCPeerConnectionBuilder::new()
         .with_configuration(RTCConfigurationBuilder::new().build())
@@ -357,7 +357,7 @@ impl Call {
     }
 
     /// The call with, besides, the receiver's video receive limits (its `a=imageattr recv`
-    /// lines, `SettingEngineBuilder::with_video_receive_limits`; `None`: no line).
+    /// lines, `SdpSettings::with_video_receive_limits`; `None`: no line).
     fn with_options(
         link: Link,
         seed: u64,

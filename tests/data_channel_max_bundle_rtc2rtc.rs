@@ -44,7 +44,7 @@ fn peer(
     }
     Peer::with_configuration(
         addr.parse()?,
-        SettingEngineBuilder::new().with_answering_dtls_role(answering_role),
+        SettingEngineBuilder::new().dtls(|s| s.with_answering_role(answering_role)),
         configuration.build(),
         now,
     )

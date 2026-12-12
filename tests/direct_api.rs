@@ -761,7 +761,7 @@ fn direct_api_ecn_ccfb_marks_ect1() -> TestResult {
         .with_interceptor_registry(reg_a)
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_ecn_marking(rtci::interceptor::EcnMarking::L4s)
+                .congestion(|s| s.with_ecn_marking(rtci::interceptor::EcnMarking::L4s))
                 .build(),
         )
         .build(now)?;

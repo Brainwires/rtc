@@ -3,7 +3,7 @@
 //! problem and MUST result in an error." (RFC 4585 section 4.2: "The answerer MUST NOT add
 //! feedback parameters to the media description".)
 //!
-//! That is the default (`SettingEngineBuilder::with_unoffered_feedback_refused(true)`, in the
+//! That is the default (`SdpSettings::with_unoffered_feedback_refused(true)`, in the
 //! `Rfc`, `StrictRfc` and `Performance` behaviour profiles): `set_remote_description` refuses
 //! such an answer and the offer stays pending. The `Chrome` profile sets it `false`, libwebrtc's
 //! form (pc/sdp_offer_answer.cc @ a222406d checks no feedback in a remote answer): the answer is
@@ -28,7 +28,7 @@ fn peer(
     media_engine.register_default_codecs()?;
     let setting_engine = SettingEngineBuilder::new().with_behaviour_profile(profile);
     let setting_engine = match refused {
-        Some(refused) => setting_engine.with_unoffered_feedback_refused(refused),
+        Some(refused) => setting_engine.sdp(|s| s.with_unoffered_feedback_refused(refused)),
         None => setting_engine,
     };
     Ok(RTCPeerConnectionBuilder::new()

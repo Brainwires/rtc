@@ -376,7 +376,7 @@ async fn main() -> Result<()> {
                             println!("Bound to {}", local);
 
                             let setting_engine = SettingEngineBuilder::new()
-                                .with_answering_dtls_role(RTCDtlsRole::Client)
+                                .dtls(|s| s.with_answering_role(RTCDtlsRole::Client))
                                 .build();
 
                             let config = RTCConfigurationBuilder::new()

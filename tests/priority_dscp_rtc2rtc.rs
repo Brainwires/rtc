@@ -75,8 +75,8 @@ impl Peer {
             addr,
             now,
             SettingEngineBuilder::new()
-                .with_answering_dtls_role(role)
-                .with_dscp_marking(marking),
+                .dtls(|s| s.with_answering_role(role))
+                .congestion(|s| s.with_dscp_marking(marking)),
         )
     }
 
@@ -364,7 +364,7 @@ fn rtp_dscp(pc: &RTCPeerConnection, ssrc: u32) -> u8 {
 
 /// RFC 8837 section 5: "Non-browser implementations of WebRTC MAY use the AF3x DSCP values
 /// for video that is known not to be interactive". With
-/// `SettingEngineBuilder::with_non_interactive_video(true)` a video encoding at `high` is
+/// `CongestionSettings::with_non_interactive_video(true)` a video encoding at `high` is
 /// marked AF31 (26) and at `medium` AF32 (28); by default the same encodings are interactive
 /// video, AF41 (34) and AF42 (36). Audio is not video: EF (46) either way.
 #[test]
@@ -376,7 +376,7 @@ fn non_interactive_video_is_marked_af3x_by_setting() -> Result<()> {
             .with_media_engine(media_engine)
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_non_interactive_video(non_interactive)
+                    .congestion(|s| s.with_non_interactive_video(non_interactive))
                     .build(),
             )
             .build(Instant::now())?;
@@ -605,11 +605,11 @@ fn dtls_datagrams_go_unfragmented_while_sctp_discovers_the_path_mtu() -> Result<
     for discovery in [true, false] {
         let now = Instant::now();
         let settings = |role| {
-            let settings = SettingEngineBuilder::new().with_answering_dtls_role(role);
+            let settings = SettingEngineBuilder::new().dtls(|s| s.with_answering_role(role));
             if discovery {
                 settings
             } else {
-                settings.with_sctp_path_mtu_discovery(None)
+                settings.sctp(|s| s.with_path_mtu_discovery(None))
             }
         };
         let mut caller = Peer::with_settings(

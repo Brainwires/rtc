@@ -123,9 +123,10 @@ fn connected(
     // 8842 section 3.1 alone, which a peer connection accepts only with this setting (RFC
     // 9429 sections 5.8.3 and 5.11 ask for an ICE restart with it).
     let engine = |role: RTCDtlsRole| {
-        SettingEngineBuilder::new()
-            .with_answering_dtls_role(role)
-            .with_dtls_new_association_without_ice_restart(true)
+        SettingEngineBuilder::new().dtls(|s| {
+            s.with_answering_role(role)
+                .with_new_association_without_ice_restart(true)
+        })
     };
     let offerer_role = match answerer_role {
         RTCDtlsRole::Client => RTCDtlsRole::Server,
@@ -356,8 +357,8 @@ const PWD: &str = "successorpasswordsuccesso";
 /// that is closed, and the one that takes its place.
 fn offerer_engine() -> SettingEngineBuilder {
     SettingEngineBuilder::new()
-        .with_ice_credentials(UFRAG.to_owned(), PWD.to_owned())
-        .with_answering_dtls_role(RTCDtlsRole::Server)
+        .ice(|s| s.with_credentials(UFRAG.to_owned(), PWD.to_owned()))
+        .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
 }
 
 /// The peer closes its peer connection: its DTLS `close_notify` ends the SCTP association
@@ -378,7 +379,7 @@ fn after_the_peer_closed_dtls_the_channels_are_closed_and_a_new_association_is_i
             A,
             offerer_engine(),
             B,
-            SettingEngineBuilder::new().with_answering_dtls_role(answerer_role),
+            SettingEngineBuilder::new().dtls(|s| s.with_answering_role(answerer_role)),
         )?;
         let first = pair.open_channel("first")?;
         let first_remote = pair.answerer.opened()[0];

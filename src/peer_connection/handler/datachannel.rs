@@ -75,7 +75,7 @@ pub(crate) struct DataChannelHandler<'a> {
     /// reports one.
     max_channels: Option<u16>,
     /// Whether an in-band channel this side dialed is announced open once its
-    /// DATA_CHANNEL_OPEN has been written (`SettingEngineBuilder::with_data_channel_send_before_ack`,
+    /// DATA_CHANNEL_OPEN has been written (`SctpSettings::with_data_channel_send_before_ack`,
     /// on by default), rather than when the DATA_CHANNEL_ACK arrives.
     open_on_open_sent: bool,
 }
@@ -823,7 +823,7 @@ impl<'a>
                             format!(
                                 "the peer's incomplete messages would exceed the inbound \
                                  reassembly limit of {limit} bytes \
-                                 (SettingEngineBuilder::with_sctp_inbound_reassembly_limit)"
+                                 (SctpSettings::with_inbound_reassembly_limit)"
                             ),
                         ),
                     );
@@ -1621,7 +1621,9 @@ mod tests {
         assert_eq!(error.error_detail, RTCErrorDetailType::DataChannelFailure);
         assert!(
             error.message.contains("65536")
-                && error.message.contains("with_sctp_inbound_reassembly_limit"),
+                && error
+                    .message
+                    .contains("SctpSettings::with_inbound_reassembly_limit"),
             "{}",
             error.message
         );

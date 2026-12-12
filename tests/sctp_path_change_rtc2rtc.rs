@@ -37,8 +37,8 @@ const DELAY: Duration = Duration::from_millis(20);
 /// the addresses trickled after it.
 fn settings() -> SettingEngineBuilder {
     SettingEngineBuilder::new()
-        .with_sctp_path_mtu_discovery(None)
-        .with_discard_local_candidates_during_ice_restart(true)
+        .sctp(|s| s.with_path_mtu_discovery(None))
+        .ice(|s| s.with_discard_local_candidates_during_ice_restart(true))
 }
 
 /// The offerer's congestion window.

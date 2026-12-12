@@ -123,7 +123,7 @@ pub struct InboundRtpStreamAccumulator {
 
     // ECN (RFC 3168) and RFC 8888 congestion control feedback
     /// The application's socket layer reports each datagram's ECN codepoint, so the ECN
-    /// counts below are measured (`SettingEngineBuilder::with_ecn`).
+    /// counts below are measured (`CongestionSettings::with_ecn`).
     pub ecn: bool,
     /// RTP packets received with ECT(1).
     pub packets_received_with_ect1: u64,

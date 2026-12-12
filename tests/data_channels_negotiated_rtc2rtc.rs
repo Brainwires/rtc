@@ -51,7 +51,7 @@ impl PeerRunner {
         let offer_local_addr = offer_socket.local_addr()?;
 
         let offer_setting_engine = SettingEngineBuilder::new()
-            .with_answering_dtls_role(RTCDtlsRole::Server)
+            .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
             .build();
 
         let offer_config = RTCConfigurationBuilder::new()
@@ -84,7 +84,7 @@ impl PeerRunner {
         let answer_local_addr = answer_socket.local_addr()?;
 
         let answer_setting_engine = SettingEngineBuilder::new()
-            .with_answering_dtls_role(RTCDtlsRole::Client)
+            .dtls(|s| s.with_answering_role(RTCDtlsRole::Client))
             .build();
 
         let answer_config = RTCConfigurationBuilder::new()

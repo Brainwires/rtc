@@ -298,7 +298,7 @@ fn peer_with_explicit_rollback_only() -> Result<RTCPeerConnection, Box<dyn std::
         .with_media_engine(media_engine)
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_implicit_rollback(false)
+                .sdp(|s| s.with_implicit_rollback(false))
                 .build(),
         )
         .build(Instant::now())?)
@@ -308,7 +308,7 @@ fn peer_with_explicit_rollback_only() -> Result<RTCPeerConnection, Box<dyn std::
 /// local offer is pending
 /// rolls the local offer back and is applied, in one call; that is the default. RFC 9429
 /// sections 5.6 and 5.7 leave the rollback to the application, which is
-/// `SettingEngineBuilder::with_implicit_rollback(false)`: the offer is then refused until
+/// `SdpSettings::with_implicit_rollback(false)`: the offer is then refused until
 /// the application has rolled its own back.
 #[test]
 fn a_remote_offer_over_a_local_offer_rolls_it_back_unless_rollback_is_left_to_the_application()
@@ -418,7 +418,7 @@ fn a_rollback_with_contents_is_refused_unless_they_are_to_be_ignored() -> TestRe
         .with_media_engine(media_engine)
         .with_setting_engine(
             SettingEngineBuilder::new()
-                .with_rollback_content_ignored(true)
+                .sdp(|s| s.with_rollback_content_ignored(true))
                 .build(),
         )
         .build(now)?;

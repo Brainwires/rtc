@@ -89,7 +89,10 @@ impl RTCPeerConnection {
         let (track, send_encodings, codec_preferences) =
             self.normalize_sender_track(track, send_encodings)?;
 
-        let resets_offer_created = self.setting_engine.rollback_resets_offer_created_senders;
+        let resets_offer_created = self
+            .setting_engine
+            .sdp
+            .rollback_resets_offer_created_senders;
         let transceiver = &mut self.rtp_transceivers[id];
         if transceiver.get_codec_preferences().is_empty() && !codec_preferences.is_empty() {
             transceiver.set_codec_preferences(codec_preferences, &self.media_engine)?;

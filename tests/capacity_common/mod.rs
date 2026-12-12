@@ -235,7 +235,7 @@ pub struct Setup {
     /// answered, sent only by a rule that asks for it ([`Setup::red_on_loss`]). From the
     /// environment: `RTC_INSTR_AUDIO_RED=1`, or implied by `RTC_INSTR_RED_ON_LOSS=1`.
     pub audio_red: bool,
-    /// `SettingEngineBuilder::with_audio_redundancy_on_loss(true)` in both peers (RFC 8854
+    /// `MediaSettings::with_audio_redundancy_on_loss(true)` in both peers (RFC 8854
     /// sections 7 and 8: a stream that negotiated RED goes in RED while its receiver reports
     /// 0.5% loss or more), with [`Setup::audio_red`]. From the environment:
     /// `RTC_INSTR_RED_ON_LOSS=1`. The measurement of audit row RFC8854-7-3: the same cells and
@@ -297,9 +297,9 @@ impl StartOrder {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Perturbation {
     None,
-    /// `SettingEngineBuilder::with_ice_software(None)`: no SOFTWARE attribute.
+    /// `IceSettings::with_software(None)`: no SOFTWARE attribute.
     NoSoftware,
-    /// `SettingEngineBuilder::with_ice_software(Some(text))`.
+    /// `IceSettings::with_software(Some(text))`.
     Software(&'static str),
     /// This many 64-bit values drawn from the seeded crypto provider and dropped first.
     Draws(u32),
@@ -1017,10 +1017,12 @@ impl Peer {
     ) -> Result<Self> {
         let setting_engine = SettingEngineBuilder::new()
             .with_crypto_provider(provider)
-            .with_audio_redundancy_on_loss(setup.red_on_loss);
+            .media(|s| s.with_audio_redundancy_on_loss(setup.red_on_loss));
         let setting_engine = match setup.perturbation {
-            Perturbation::NoSoftware => setting_engine.with_ice_software(None),
-            Perturbation::Software(text) => setting_engine.with_ice_software(Some(text.to_owned())),
+            Perturbation::NoSoftware => setting_engine.ice(|s| s.with_software(None)),
+            Perturbation::Software(text) => {
+                setting_engine.ice(|s| s.with_software(Some(text.to_owned())))
+            }
             Perturbation::None | Perturbation::Draws(_) => setting_engine,
         };
         let mut pc = RTCPeerConnectionBuilder::new()

@@ -109,7 +109,7 @@ fn an_inactive_encoding_is_a_paused_rid_only_when_pause_marks_are_written() -> T
         let mut pc = RTCPeerConnectionBuilder::new()
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_rid_pause_marks(rid_pause_marks)
+                    .sdp(|s| s.with_rid_pause_marks(rid_pause_marks))
                     .build(),
             )
             .with_media_engine(media_engine)

@@ -44,7 +44,7 @@ fn build_pc_with(
     always_negotiate_data_channels: bool,
 ) -> rtci::peer_connection::RTCPeerConnection {
     let se = SettingEngineBuilder::new()
-        .with_answering_dtls_role(dtls_role)
+        .dtls(|s| s.with_answering_role(dtls_role))
         .build();
     let mut pc = RTCPeerConnectionBuilder::new()
         .with_configuration(

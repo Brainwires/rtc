@@ -62,7 +62,7 @@ fn ephemeral_port() -> u16 {
 
 fn build_pc(dtls_role: RTCDtlsRole, port: u16) -> rtci::peer_connection::RTCPeerConnection {
     let se = SettingEngineBuilder::new()
-        .with_answering_dtls_role(dtls_role)
+        .dtls(|s| s.with_answering_role(dtls_role))
         .build();
 
     let config = RTCConfigurationBuilder::new()

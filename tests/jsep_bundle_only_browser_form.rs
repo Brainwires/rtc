@@ -1,6 +1,6 @@
 //! The bundle-only sections of an initial offer (RFC 9143 sections 6, 7.1.3, 7.2 and 9.3.1.1)
 //! in the RFC form, the default, and in the form browsers accept,
-//! `SettingEngineBuilder::with_bundle_only_sections_in_browser_form(true)`
+//! `SdpSettings::with_bundle_only_sections_in_browser_form(true)`
 //! (the `Chrome` profile): `a=rtcp-mux` in each bundle-only RTP section, the group's ICE
 //! credentials in each bundle-only section and the fingerprints at session level as well.
 //! Chromium, WebKit and Firefox refuse the RFC form (browser matrix, test-env run 45900172027);
@@ -26,7 +26,7 @@ fn peer(
 ) -> Result<RTCPeerConnection, Box<dyn std::error::Error>> {
     let mut settings = SettingEngineBuilder::new();
     if let Some(on) = browser_form {
-        settings = settings.with_bundle_only_sections_in_browser_form(on);
+        settings = settings.sdp(|s| s.with_bundle_only_sections_in_browser_form(on));
     }
     build(policy, settings)
 }

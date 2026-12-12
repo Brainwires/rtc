@@ -384,11 +384,11 @@ async fn main() -> Result<()> {
                             local_addr = Some(SocketAddr::new(candidate_ip, tcp_local.port()));
 
                             let setting_engine = SettingEngineBuilder::new()
-                                .with_answering_dtls_role(RTCDtlsRole::Client)
-                                .with_network_types(vec![
+                                .dtls(|s| s.with_answering_role(RTCDtlsRole::Client))
+                                .ice(|s| s.with_network_types(vec![
                                     ice::network_type::NetworkType::Tcp4,
                                     ice::network_type::NetworkType::Tcp6,
-                                ])
+                                ]))
                                 .build();
 
                             let config = RTCConfigurationBuilder::new()

@@ -290,7 +290,7 @@ impl IceTransport {
     ///
     /// `None` until ICE has a pair to send on: the nominated one, or, before the nomination,
     /// the valid pair data goes on (RFC 8445 section 12.1,
-    /// `SettingEngineBuilder::with_ice_data_before_nomination`, on by default).
+    /// `IceSettings::with_data_before_nomination`, on by default).
     pub(crate) fn get_selected_candidate_pair(&self) -> Option<RTCIceCandidatePair> {
         let (local, remote) = self.agent.get_selected_candidate_pair()?;
         Some(self.exposed_pair(local, remote))

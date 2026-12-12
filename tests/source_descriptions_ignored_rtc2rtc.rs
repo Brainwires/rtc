@@ -115,7 +115,7 @@ impl Peer {
             .with_media_engine(media_engine)
             .with_setting_engine(
                 SettingEngineBuilder::new()
-                    .with_write_ssrc_attributes_for_simulcast(true)
+                    .sdp(|s| s.with_write_ssrc_attributes_for_simulcast(true))
                     .build(),
             )
             .with_interceptor_registry(registry)

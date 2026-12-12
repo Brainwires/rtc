@@ -1,5 +1,5 @@
 //! RFC 8446 appendix C.3: "It is RECOMMENDED that implementations implement "deterministic
-//! ECDSA" as specified in [RFC6979]." `SettingEngineBuilder::with_deterministic_ecdsa` (on in
+//! ECDSA" as specified in [RFC6979]." `DtlsSettings::with_deterministic_ecdsa` (on in
 //! the `StrictRfc` profile, built with the `ecdsa-rfc6979` cargo feature) has the peer
 //! connection's ECDSA certificate key sign its handshakes by RFC 6979. Between two engines in
 //! memory on a virtual clock: the signatures each side makes that way are the ones the other
@@ -30,9 +30,9 @@ fn peers_that_sign_by_rfc_6979_connect_over_dtls_1_3_and_1_2() -> Result<()> {
                 let builder = if strict_profile {
                     SettingEngineBuilder::new().with_behaviour_profile(BehaviourProfile::StrictRfc)
                 } else {
-                    SettingEngineBuilder::new().with_deterministic_ecdsa(true)
+                    SettingEngineBuilder::new().dtls(|s| s.with_deterministic_ecdsa(true))
                 };
-                builder.with_dtls_cipher_suites(suites.clone())
+                builder.dtls(|s| s.with_cipher_suites(suites.clone()))
             };
             let mut pair = Pair::with_setting_engines(
                 "127.0.0.1:50010",

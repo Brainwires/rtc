@@ -98,18 +98,22 @@ async fn large_message_is_delivered_when_it_exceeds_the_receive_buffer() -> Resu
     // its behaviour is special-cased for this test.
     let mut offer_pc = peer(
         SettingEngineBuilder::new()
-            .with_answering_dtls_role(RTCDtlsRole::Server)
-            .with_sctp_max_message_size(SctpMaxMessageSize::Bounded(
-                SctpMaxMessageSize::MAX_MESSAGE_SIZE,
-            )),
+            .dtls(|s| s.with_answering_role(RTCDtlsRole::Server))
+            .sctp(|s| {
+                s.with_max_message_size(SctpMaxMessageSize::Bounded(
+                    SctpMaxMessageSize::MAX_MESSAGE_SIZE,
+                ))
+            }),
     )?;
     let mut answer_pc = peer(
         SettingEngineBuilder::new()
-            .with_answering_dtls_role(RTCDtlsRole::Client)
-            .with_sctp_max_message_size(SctpMaxMessageSize::Bounded(
-                SctpMaxMessageSize::MAX_MESSAGE_SIZE,
-            ))
-            .with_sctp_max_receive_buffer_size(RECV_BUFFER),
+            .dtls(|s| s.with_answering_role(RTCDtlsRole::Client))
+            .sctp(|s| {
+                s.with_max_message_size(SctpMaxMessageSize::Bounded(
+                    SctpMaxMessageSize::MAX_MESSAGE_SIZE,
+                ))
+                .with_max_receive_buffer_size(RECV_BUFFER)
+            }),
     )?;
 
     for (pc, addr) in [

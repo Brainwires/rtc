@@ -1,7 +1,7 @@
 //! Each video section of a remote offer is answered from its own formats (RFC 9429, Section
 //! 5.10), not from the codecs the first video section happened to negotiate.
 //!
-//! `SettingEngineBuilder::with_disable_media_engine_multiple_codecs` documents `false`, every
+//! `MediaSettings::with_disable_media_engine_multiple_codecs` documents `false`, every
 //! section negotiating its codecs, as the default; until it was wired the media engine latched
 //! on the first video section and a second one that offered only VP9 had nothing to answer
 //! with.

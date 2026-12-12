@@ -259,7 +259,7 @@ fn with_timeout_muting_a_timed_out_source_mutes_its_track() {
 }
 
 /// RFC 8830 section 3: "a MediaStreamTrack ... has ended when all of its SSRCs have ended
-/// (BYE, timeout)". The form of `SettingEngineBuilder::with_source_departure_ends_track(true)`:
+/// (BYE, timeout)". The form of `MediaSettings::with_source_departure_ends_track(true)`:
 /// a BYE or a timeout of the track's SSRC ends it (`OnClose`, ended) instead of muting it, and
 /// another source's changes nothing. The default, W3C webrtc 9.3's muting, is the tests above.
 #[test]

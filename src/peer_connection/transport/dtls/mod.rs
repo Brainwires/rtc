@@ -85,7 +85,7 @@ impl PreviousAssociation {
 /// 1.2 the `dtls` crate's defaults without the AES-256-CBC-SHA suites. Browsers negotiate GCM,
 /// and the CBC suites' MAC-then-encrypt record handling is the part of DTLS with a history of padding
 /// and length bugs (rtc#96 was one). An application that needs CBC can still list it with
-/// `SettingEngineBuilder::with_dtls_cipher_suites`.
+/// `DtlsSettings::with_cipher_suites`.
 pub(crate) fn webrtc_default_cipher_suites() -> Vec<CipherSuiteId> {
     vec![
         CipherSuiteId::Tls_Aes_128_Gcm_Sha256,
@@ -116,7 +116,7 @@ pub(crate) fn same_fingerprints(a: &[RTCDtlsFingerprint], b: &[RTCDtlsFingerprin
 /// the 32-bit tag only where its two conditions hold (forgery of a packet does no harm worth
 /// more than 2^-32, and the payload's integrity is not needed), which the engine cannot know
 /// of any session; an application that knows sets it with
-/// `SettingEngineBuilder::with_srtp_protection_profiles`.
+/// `SrtpSettings::with_protection_profiles`.
 pub(crate) fn default_srtp_protection_profiles() -> Vec<SrtpProtectionProfile> {
     vec![
         SrtpProtectionProfile::Srtp_Aead_Aes_256_Gcm,
@@ -166,7 +166,7 @@ pub(crate) struct DtlsTransportCold {
     pub(crate) failure: Option<Box<crate::peer_connection::rtc_error::RTCError>>,
     /// The SRTP key lifetime the setting engine sets, if any (`DtlsHandler::key_lifetime`).
     pub(crate) srtp_key_lifetime: Option<srtp::keying::KeyLifetime>,
-    /// `SettingEngineBuilder::with_dtls_connection_id`: the length of the connection id this
+    /// `DtlsSettings::with_connection_id`: the length of the connection id this
     /// side asks the peer to send (RFC 9146, RFC 9147 section 9); `None` keeps the DTLS
     /// crate's default (the extension, asking for none).
     pub(crate) connection_id_length: Option<usize>,
@@ -186,7 +186,7 @@ pub(crate) struct DtlsTransportCold {
     /// flight, or the first handshake datagram the server read. `None` once it completed.
     pub(crate) handshake_began: Option<std::time::Instant>,
     /// The peer connection's DTLS session (RFC 5764 section 3), shared by its transports;
-    /// `None` unless `SettingEngineBuilder::with_dtls_session_resumption` turns it on.
+    /// `None` unless `DtlsSettings::with_session_resumption` turns it on.
     pub(crate) resumption: Option<Arc<resumption::DtlsSessionGroup>>,
     pub(crate) srtp_protection_profiles: Vec<SrtpProtectionProfile>,
     /// Empty means "use the WebRTC default set", [`webrtc_default_cipher_suites`].
@@ -229,7 +229,7 @@ pub(crate) struct DtlsTransport {
     /// description's fingerprints: the transport's failure is then `fingerprint-failure`
     /// rather than `dtls-failure` (W3C webrtc-pc section 5.5).
     pub(crate) fingerprint_mismatch: Arc<std::sync::atomic::AtomicBool>,
-    /// ALPN with the RFC 8833 identifiers (`SettingEngineBuilder::with_dtls_alpn`).
+    /// ALPN with the RFC 8833 identifiers (`DtlsSettings::with_alpn`).
     pub(crate) alpn: bool,
     /// The application protocol the association's handshake selected (RFC 7301).
     pub(crate) application_protocol: DtlsAlpn,
@@ -277,19 +277,19 @@ pub(crate) struct DtlsTransport {
     /// times the round trip time ICE measured (RFC 9147 section 5.8.2).
     pub(crate) flight_interval: Option<std::time::Duration>,
     /// How the client's first retransmission timer is chosen
-    /// (`SettingEngineBuilder::with_dtls_flight_interval`).
+    /// (`DtlsSettings::with_flight_interval`).
     pub(crate) flight_interval_rule:
         crate::peer_connection::configuration::setting_engine::DtlsFlightInterval,
     /// Whether this side, as the DTLS server, runs the cookie exchange (HelloVerifyRequest in
     /// DTLS 1.2, a HelloRetryRequest with a cookie in DTLS 1.3) before it answers a
-    /// ClientHello (`SettingEngineBuilder::with_dtls_cookie_exchange`). Off by default: the
+    /// ClientHello (`DtlsSettings::with_cookie_exchange`). Off by default: the
     /// association runs over ICE, which has checked the client's address already.
     pub(crate) cookie_exchange: bool,
     /// Whether DTLS 1.3 prefers SecP384r1MLKEM1024 to X25519MLKEM768, offering its key share
-    /// first (`SettingEngineBuilder::with_prefer_post_quantum_1024`). Off by default.
+    /// first (`DtlsSettings::with_prefer_post_quantum_1024`). Off by default.
     pub(crate) prefer_post_quantum_1024: bool,
     /// Whether a handshake that negotiates no hybrid post-quantum group fails
-    /// (`SettingEngineBuilder::with_require_post_quantum_key_exchange`). Off by default.
+    /// (`DtlsSettings::with_require_post_quantum_key_exchange`). Off by default.
     pub(crate) require_post_quantum_key_exchange: bool,
     /// The time a re-keying of this transport needs, measured on the handshake of the
     /// current association: its duration (its round trips and flights, and any
@@ -302,13 +302,13 @@ pub(crate) struct DtlsTransport {
     // From SettingEngine
     pub(crate) answering_dtls_role: RTCDtlsRole,
     /// Offer `use_srtp` on every association, as browsers do, and not only on one that carries
-    /// SRTP media (`SettingEngineBuilder::with_dtls_use_srtp_on_every_association`).
+    /// SRTP media (`DtlsSettings::with_use_srtp_on_every_association`).
     pub(crate) use_srtp_always: bool,
     /// Whether the handshake config of the current association offers (as the client) or
     /// accepts (as the server) `use_srtp`.
     pub(crate) srtp_configured: bool,
     /// As the server, answer `use_srtp` with the first of this transport's profiles the client
-    /// offered (`SettingEngineBuilder::with_dtls_srtp_server_preference`).
+    /// offered (`SrtpSettings::with_dtls_srtp_server_preference`).
     pub(crate) srtp_server_preference: bool,
     pub(crate) allow_insecure_verification_algorithm: bool,
     pub(crate) disable_certificate_fingerprint_verification: bool,
@@ -390,7 +390,7 @@ pub(crate) enum SrtpRekeying {
     /// client's re-keying offer (`DtlsTransport::srtp_rekeying_deferred_until`, at most
     /// `SRTP_REKEYING_SERVER_WAIT` and an eighth of the time the keys have left), or until a
     /// thirty-second of the lifetime is left if that comes first
-    /// (`SettingEngineBuilder::with_srtp_rekeying_dtls_client_first`).
+    /// (`SrtpSettings::with_rekeying_dtls_client_first`).
     Deferred,
     /// A new association is wanted: asked for as soon as none is being negotiated or
     /// established.
@@ -623,7 +623,7 @@ impl DtlsTransport {
     }
 
     /// RFC 8446 appendix C.3: the certificates' ECDSA keys sign by RFC 6979
-    /// (`SettingEngineBuilder::with_deterministic_ecdsa`). Each key keeps its public key and
+    /// (`DtlsSettings::with_deterministic_ecdsa`). Each key keeps its public key and
     /// its PKCS#8 form; one with no ECDSA scheme is left as it is.
     pub(crate) fn sign_ecdsa_deterministically(&mut self) -> Result<()> {
         for certificate in &mut self.certificates {
@@ -633,7 +633,7 @@ impl DtlsTransport {
                 Ok(None) => {}
                 Err(error) => {
                     return Err(Error::UnsupportedCryptoOperation(format!(
-                        "SettingEngineBuilder::with_deterministic_ecdsa(true): {error}"
+                        "DtlsSettings::with_deterministic_ecdsa(true): {error}"
                     )));
                 }
             }
@@ -1502,7 +1502,7 @@ mod tests {
     }
 
     /// RFC 8446 appendix C.3 (deterministic ECDSA, RFC 6979), the `StrictRfc` form of
-    /// `SettingEngineBuilder::with_deterministic_ecdsa`: the transport's generated P-256 key
+    /// `DtlsSettings::with_deterministic_ecdsa`: the transport's generated P-256 key
     /// signs a handshake message the same way each time once the setting is applied, with
     /// the signature RFC 6979 gives for its scalar, which the provider verifies; the key's
     /// public key (and so the certificate's fingerprint) is unchanged. By default the
@@ -2572,7 +2572,7 @@ mod tests {
     }
 
     /// The same with the connection's DTLS session on
-    /// (`SettingEngineBuilder::with_dtls_session_resumption(true)`) and the transports taking
+    /// (`DtlsSettings::with_session_resumption(true)`) and the transports taking
     /// part in it (two of each role): the peer connection resumes in DTLS 1.3 only, so a DTLS
     /// 1.2 handshake neither asks for, gives nor accepts a session id or ticket.
     #[test]

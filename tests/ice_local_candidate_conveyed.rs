@@ -42,7 +42,7 @@ fn negotiated(pair_before_conveyed: bool) -> Result<World> {
         Peer::new(
             A,
             SettingEngineBuilder::new()
-                .with_ice_pairing_before_candidates_are_conveyed(pair_before_conveyed)
+                .ice(|s| s.with_pairing_before_candidates_are_conveyed(pair_before_conveyed))
                 .build(),
         )?,
         Peer::new(B, SettingEngineBuilder::new().build())?,

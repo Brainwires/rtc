@@ -178,7 +178,7 @@ pub(crate) fn format_fingerprint(digest: &[u8]) -> String {
 /// The value must be colon-separated bytes of two hex digits each, and for a hash function
 /// RFC 8122 defines, as many bytes as its digest has. The hex digits are upper-case (`UHEX`);
 /// `accept_lowercase` also reads lower-case ones, as browsers do
-/// (`SettingEngineBuilder::with_lowercase_fingerprints_accepted`). A fingerprint of a hash
+/// (`DtlsSettings::with_lowercase_fingerprints_accepted`). A fingerprint of a hash
 /// function this endpoint does not know is kept, syntax-checked, and never matches a
 /// certificate.
 pub(crate) fn parse_fingerprint_attribute(
