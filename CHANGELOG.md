@@ -51,6 +51,74 @@ merged"; the first definition of a label is the one that counts. -->
 
 ## [Unreleased]
 
+Pre-1.0 API stabilisation work targeting `0.9.0` (roadmap issue `#110`,
+[docs/stability.md](docs/stability.md)). See the full before/after upgrade guide in
+[docs/migration-0.9.md](docs/migration-0.9.md).
+
+### Breaking changes
+
+- **Workspace version bump (`0.9.0-dev`):** Bumped all workspace crates to `0.9.0-dev` for the
+  coordinated pre-1.0 breaking release (`#110`).
+- **Typed per-crate `#[non_exhaustive]` errors & removal of `Error::Other*` (`#110`):**
+  - Replaced `rtci_shared::error::Error` across `rtci`'s public API with top-level `rtci::Error`
+    and `rtci::Result<T>` (`src/error.rs`, re-exported at crate root), wrapping every subcrate
+    error via `#[from]` alongside typed PeerConnection / JSEP / W3C DOM-error variants.
+  - Added focused `#[non_exhaustive]` `pub enum Error` + `pub type Result<T>` with `thiserror` and
+    `#[source]` / `#[from]` chains in all 14 Tier-1 protocol crates (`rtci-sframe`, `rtci-rtp`,
+    `rtci-rtcp`, `rtci-sdp`, `rtci-mdns`, `rtci-stun`, `rtci-sctp`, `rtci-dtls`, `rtci-turn`,
+    `rtci-ice`, `rtci-datachannel`, `rtci-media`, `rtci-srtp`, `rtci-interceptor`), slimmed
+    `rtci-shared::Error` from 750 variants to 12 core wire/buffer/framing/time/I/O variants,
+    added `rtci-shared::stream::StreamError`, added `type Error` to `Marshal` / `Unmarshal`, and
+    updated `rtci-interceptor-derive` to emit `type Error = rtci_interceptor::Error`.
+  - Unified Tier-2 companion crate error enums (`rtci-stream-driver::SessionError` + new
+    `ShardError`, `rtci-sfu::Error`, `rtci-video`, `rtci-audio`, `rtci-capture`, `rtci-whip`) on
+    `#[non_exhaustive]` and `#[from] rtci::Error`.
+  - Eliminated all `Error::Other*` catch-all variants and call sites across the entire workspace
+    and added CI guard `scripts/check-no-other-errors.py`.
+- **`SettingEngineBuilder` grouped typed sub-configurations (`#110`):**
+  - Deleted the 3 previously `#[deprecated]` no-op methods (`with_include_loopback_candidate`,
+    `with_disable_media_engine_copy`, `with_receive_mtu`) and encapsulated the 6 legacy
+    raw-pub-field structs (`Timeout`, `DataChannel`, `MulticastDNS`, `Candidates`, `IceBehaviour`,
+    `ReplayProtection`).
+  - Grouped all 159 active settings into 9 `#[derive(Clone)]` sub-configuration structs
+    (`IceSettings`, `MdnsSettings`, `TurnSettings`, `DtlsSettings`, `SrtpSettings`,
+    `SctpSettings`, `SdpSettings`, `MediaSettings`, `CongestionSettings`), configured via
+    profile-preserving closure overlays (`.ice(|ice| ...)`, etc.) or wholesale `.with_<group>(...)`
+    setters, alongside 4 top-level `SettingEngineBuilder` methods (`with_behaviour_profile`,
+    `with_crypto_provider`, `with_wall_clock`, `with_document_origin`) and
+    `SettingEngine::builder()`.
+- **`#[non_exhaustive]` enum & struct sweep (`#110`):**
+  - Completed the workspace `#[non_exhaustive]` audit across all 26 published crates (**320**
+    `#[non_exhaustive]` `pub enum`s, **51** documented exhaustive exceptions in
+    [docs/semver.md](docs/semver.md)) and marked **95** evolving `pub struct`s `#[non_exhaustive]`
+    (all 19 W3C `RTCStats` structs, all 9 `RTCPeerConnectionEvent` payload structs, and extensible
+    options/config structs such as `RTCDataChannelInit`, `RTCRtpTransceiverInit`,
+    `RTCOfferOptions`, `RTCAnswerOptions`, `TurnTlsConfig`, and Tier-2 `*Config`/`*Stats` structs)
+    with ergonomic `Default` + `new()` / `with_*` constructors.
+- **Eliminated 0.x third-party leaks & sealed internal traits (`#110`):**
+  - Replaced re-exported `rcgen::CertificateParams` and `RTCCertificate::from_key_pair` with
+    crate-owned `RTCCertificateParams`.
+  - Added DER/PEM root-certificate builders (`with_root_cert_der`, `with_root_certs_pem`,
+    `with_webpki_roots`) as the primary `TurnTlsConfig` API (keeping `with_rustls_roots` /
+    `with_rustls_verifier` escape hatches and preserving `rtci_dtls::rustls_provider` as the
+    supported `rustls` interop surface).
+  - Replaced `socket2::SockRef<'_>` in `rtci-stream-driver::sockets` with `&impl AsFd` /
+    `&impl AsSocket`.
+  - Demoted `rtci_rtp::BytesMutExt` and `rtci_sctp::BytesSource` to `pub(crate)`, sealed
+    workspace-only traits (`CipherSuite`, `ReplayDetector`, `TypedAttribute`, `FromBytes`,
+    `ToByteBufferRef`), and marked `rtci_crypto` internal test hooks `#[doc(hidden)]`.
+- **`rtci-c` C ABI v1 hardening (`#110`):**
+  - Added `RTCI_ABI_VERSION` (`1`), `rtci_abi_version()`, `RTCI_ERR_PANIC = 8` (`catch_unwind`
+    panic safety on every `extern "C"` entry point), and forward-compatible `struct_size` +
+    `reserved[4]` fields on `RtciEvent`; regenerated `rtci-c/include/rtci.h`.
+
+### Documentation
+
+- Added [docs/migration-0.9.md](docs/migration-0.9.md) covering every `0.8` → `0.9` breaking
+  change with before/after Rust and C examples.
+- Synced [docs/semver.md](docs/semver.md), [docs/stability.md](docs/stability.md), and
+  [docs/behaviour-profiles.md](docs/behaviour-profiles.md) to the `0.9.0` API surface.
+
 ## [0.8.3] - 2026-12-12
 
 Non-breaking additive & bug-fix workspace release unifying all 26 published crates at `0.8.3` (following the targeted `rtci`/`rtci-dtls` `0.8.1` and `rtci-video` `0.8.1`–`0.8.2` point releases on crates.io).

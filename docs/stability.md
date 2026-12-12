@@ -278,8 +278,9 @@ Completed in `0.9.0`:
 
 ### 5. Pre-1.0 Release Candidate & Verification Gate
 
-- [ ] Publish a migration guide covering the error-type, `SettingEngineBuilder`, and
-      `#[non_exhaustive]` changes.
+- [x] Publish a migration guide covering the error-type, `SettingEngineBuilder`,
+      `#[non_exhaustive]`, leaked-dependency, and `rtci-c` ABI changes
+      ([docs/migration-0.9.md](migration-0.9.md)).
 - [ ] Cut `1.0.0-rc.1` and validate against downstream consumers (including `ParolNet` and
       `ReachMyDevice`) and the full interop, fuzz, and key-erasure release gates.
 - [ ] Confirm **three consecutive semver-clean minor releases** (`cargo-semver-checks` clean) prior
