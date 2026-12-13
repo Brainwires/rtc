@@ -58,6 +58,10 @@ jobs:
         run: |
           cargo generate-lockfile
           cargo cyclonedx --format json --spec-version 1.5 --override-filename rtci-sbom
+          if [ ! -f rtci-sbom.cdx.json ] && [ -f rtci-sbom.json ]; then
+            mv rtci-sbom.json rtci-sbom.cdx.json
+          fi
+          ls -la rtci-sbom* || true
           test -f rtci-sbom.cdx.json
           git archive --format=tar.gz \
             --prefix="rtci-${GITHUB_REF_NAME}/" \
