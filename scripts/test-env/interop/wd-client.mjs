@@ -14,6 +14,10 @@ export const WEBDRIVER_TARGETS = new Set([
   "firefox-android",
 ]);
 
+function log(msg) {
+  process.stderr.write(`[wd-client ${new Date().toISOString()}] ${msg}\n`);
+}
+
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -70,55 +74,85 @@ function compareVersionsDesc(a, b) {
   return 0;
 }
 
-/**
- * Selects and boots an available iPhone simulator via `xcrun simctl`.
- * Honours `RTC_INTEROP_IOS_UDID` when set; otherwise picks a booted iPhone or the newest
- * available iOS runtime's iPhone simulator.
- */
-export function bootIosSimulator() {
-  const raw = execFileSync("xcrun", ["simctl", "list", "devices", "available", "-j"], {
+function collectIosDevices(simctlArgs) {
+  const raw = execFileSync("xcrun", simctlArgs, {
     encoding: "utf8",
     timeout: 30_000,
     stdio: ["ignore", "pipe", "pipe"],
   });
   const parsed = JSON.parse(raw);
   const devicesByRuntime = parsed.devices || {};
-  const candidates = [];
-  for (const [runtime, list] of Object.entries(devicesByRuntime)) {
+  const list = [];
+  for (const [runtime, devices] of Object.entries(devicesByRuntime)) {
     if (!/SimRuntime\.iOS-/i.test(runtime)) continue;
     const iosVersion = parseIosRuntimeVersion(runtime);
-    for (const dev of list || []) {
+    for (const dev of devices || []) {
       if (dev.isAvailable === false) continue;
-      candidates.push({ ...dev, runtime, iosVersion });
+      list.push({ ...dev, runtime, iosVersion });
     }
   }
+  return list;
+}
+
+/**
+ * Selects and boots an available iPhone simulator via `xcrun simctl`.
+ * Checks already-booted devices first (`simctl list devices booted -j`), honours
+ * `RTC_INTEROP_IOS_UDID` when set, otherwise boots the newest available iPhone simulator
+ * and waits for `bootstatus -b` and `launchctl` readiness.
+ */
+export function bootIosSimulator() {
   const forcedUdid = process.env.RTC_INTEROP_IOS_UDID;
   let chosen = null;
-  if (forcedUdid) {
-    chosen = candidates.find((d) => d.udid === forcedUdid);
-    if (!chosen) {
-      throw new Error(
-        `RTC_INTEROP_IOS_UDID=${forcedUdid} not found among available iOS simulators ` +
-          `(${candidates.map((d) => `${d.name} [${d.udid}]`).join(", ") || "none"})`,
-      );
+
+  log("safari-ios: checking already-booted simulators");
+  try {
+    const booted = collectIosDevices(["simctl", "list", "devices", "booted", "-j"]);
+    if (forcedUdid) {
+      chosen = booted.find((d) => d.udid === forcedUdid) || null;
+    } else {
+      const bootedIphones = booted.filter((d) => /iPhone/i.test(d.name));
+      bootedIphones.sort((a, b) => compareVersionsDesc(a.iosVersion, b.iosVersion));
+      chosen = bootedIphones[0] || booted[0] || null;
     }
-  } else {
-    const iphones = candidates.filter((d) => /iPhone/i.test(d.name));
-    iphones.sort((a, b) => {
-      if ((a.state === "Booted") !== (b.state === "Booted")) return a.state === "Booted" ? -1 : 1;
-      const v = compareVersionsDesc(a.iosVersion, b.iosVersion);
-      if (v !== 0) return v;
-      return b.name.localeCompare(a.name);
-    });
-    chosen = iphones[0] || candidates[0] || null;
+    if (chosen) {
+      log(`safari-ios: reusing booted simulator ${chosen.name} (${chosen.udid}, iOS ${chosen.iosVersion})`);
+    }
+  } catch (e) {
+    log(`safari-ios: booted-device query failed (${e?.message || e}), falling back to available list`);
   }
+
+  if (!chosen) {
+    log("safari-ios: listing available simulators");
+    const candidates = collectIosDevices(["simctl", "list", "devices", "available", "-j"]);
+    if (forcedUdid) {
+      chosen = candidates.find((d) => d.udid === forcedUdid);
+      if (!chosen) {
+        throw new Error(
+          `RTC_INTEROP_IOS_UDID=${forcedUdid} not found among available iOS simulators ` +
+            `(${candidates.map((d) => `${d.name} [${d.udid}]`).join(", ") || "none"})`,
+        );
+      }
+    } else {
+      const iphones = candidates.filter((d) => /iPhone/i.test(d.name));
+      iphones.sort((a, b) => {
+        if ((a.state === "Booted") !== (b.state === "Booted")) return a.state === "Booted" ? -1 : 1;
+        const v = compareVersionsDesc(a.iosVersion, b.iosVersion);
+        if (v !== 0) return v;
+        return b.name.localeCompare(a.name);
+      });
+      chosen = iphones[0] || candidates[0] || null;
+    }
+  }
+
   if (!chosen) {
     throw new Error(
       "No available iPhone iOS Simulator found via `xcrun simctl list devices available -j`. " +
         "Install an iOS Simulator runtime in Xcode or set RTC_INTEROP_IOS_UDID.",
     );
   }
+
   if (chosen.state !== "Booted") {
+    log(`safari-ios: booting ${chosen.name} (${chosen.udid}, iOS ${chosen.iosVersion})`);
     try {
       execFileSync("xcrun", ["simctl", "boot", chosen.udid], {
         stdio: ["ignore", "pipe", "pipe"],
@@ -129,10 +163,18 @@ export function bootIosSimulator() {
       if (!/Unable to boot device in current state: Booted/i.test(msg)) throw e;
     }
   }
+
+  log(`safari-ios: waiting for simctl bootstatus -b on ${chosen.udid}`);
   execFileSync("xcrun", ["simctl", "bootstatus", chosen.udid, "-b"], {
     stdio: ["ignore", "pipe", "pipe"],
-    timeout: 120_000,
+    timeout: 90_000,
   });
+
+  // Verify launchd inside the simulator is responsive before handing off to safaridriver.
+  log(`safari-ios: probing simulator launchctl readiness on ${chosen.udid}`);
+  const launchdOk = execText("xcrun", ["simctl", "spawn", chosen.udid, "launchctl", "print", "system"], 15_000);
+  log(`safari-ios: simulator ready (launchctl output ${launchdOk.length} bytes)`);
+
   return { udid: chosen.udid, name: chosen.name, iosVersion: chosen.iosVersion };
 }
 
@@ -158,7 +200,7 @@ async function waitForDriver(baseUrl, proc, getLogs, timeoutMs = 15_000) {
       throw new Error(`WebDriver process exited early (code ${proc.exitCode}): ${getLogs()}`);
     }
     try {
-      const res = await fetch(`${baseUrl}/status`);
+      const res = await fetch(`${baseUrl}/status`, { signal: AbortSignal.timeout(3_000) });
       if (res.ok) return;
     } catch {}
     await sleep(100);
@@ -166,12 +208,23 @@ async function waitForDriver(baseUrl, proc, getLogs, timeoutMs = 15_000) {
   throw new Error(`Timed out waiting for WebDriver at ${baseUrl}/status: ${getLogs()}`);
 }
 
-async function wdFetch(baseUrl, method, path, body) {
-  const res = await fetch(`${baseUrl}${path}`, {
-    method,
-    headers: body !== undefined ? { "Content-Type": "application/json; charset=utf-8" } : undefined,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+async function wdFetch(baseUrl, method, path, body, timeoutMs = 15_000) {
+  let res;
+  try {
+    res = await fetch(`${baseUrl}${path}`, {
+      method,
+      headers: body !== undefined ? { "Content-Type": "application/json; charset=utf-8" } : undefined,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (err) {
+    if (err?.name === "TimeoutError" || err?.name === "AbortError") {
+      const te = new Error(`WebDriver ${method} ${path} timed out after ${timeoutMs}ms`);
+      te.isTimeout = true;
+      throw te;
+    }
+    throw err;
+  }
   const text = await res.text();
   let json = null;
   try {
@@ -290,6 +343,7 @@ export async function openWebDriverSession(target, opts = {}) {
   const cfg = driverConfigFor(target, port);
 
   let logs = "";
+  log(`${target}: spawning ${cfg.cmd} ${cfg.args.join(" ")}`);
   const proc = spawn(cfg.cmd, cfg.args, { stdio: ["ignore", "pipe", "pipe"] });
   proc.stdout?.on("data", (chunk) => { logs += chunk.toString(); });
   proc.stderr?.on("data", (chunk) => { logs += chunk.toString(); });
@@ -297,38 +351,72 @@ export async function openWebDriverSession(target, opts = {}) {
   let sessionId = null;
   try {
     await waitForDriver(baseUrl, proc, () => logs);
+    log(`${target}: driver listening on ${baseUrl}, creating session`);
     let created = null;
     let lastErr = null;
-    for (const capabilities of cfg.capabilitiesList) {
+    for (let i = 0; i < cfg.capabilitiesList.length; i++) {
+      const capabilities = cfg.capabilitiesList[i];
       try {
-        created = await wdFetch(baseUrl, "POST", "/session", { capabilities });
+        log(`${target}: POST /session (attempt ${i + 1}/${cfg.capabilitiesList.length})`);
+        created = await wdFetch(baseUrl, "POST", "/session", { capabilities }, 60_000);
         break;
       } catch (err) {
         lastErr = err;
+        log(`${target}: POST /session attempt ${i + 1} failed: ${err?.message || err}`);
+        // Do not burn another 60s retrying alternate capabilities if the driver hung/timed out.
+        if (err?.isTimeout) break;
       }
     }
     if (!created) {
-      throw new Error(`${lastErr?.message || "Failed to create WebDriver session"}\n${cfg.hint}\nDriver logs: ${logs}`);
+      throw new Error(
+        `${lastErr?.message || "Failed to create WebDriver session"}\n${cfg.hint}\n` +
+          `Driver logs: ${logs.trim() || "(empty)"}`,
+      );
     }
     sessionId = created.sessionId;
     const capabilities = created.capabilities || {};
     const statedVersion = cfg.formatVersion(capabilities);
+    log(`${target}: session ${sessionId} created — ${statedVersion}`);
 
-    await wdFetch(baseUrl, "POST", `/session/${sessionId}/timeouts`, {
-      script: opts.scriptTimeoutMs ?? 45_000,
-      pageLoad: opts.pageLoadTimeoutMs ?? 30_000,
-    });
+    await wdFetch(
+      baseUrl,
+      "POST",
+      `/session/${sessionId}/timeouts`,
+      {
+        script: opts.scriptTimeoutMs ?? 45_000,
+        pageLoad: opts.pageLoadTimeoutMs ?? 30_000,
+      },
+      15_000,
+    );
 
-    const navigate = (url) => wdFetch(baseUrl, "POST", `/session/${sessionId}/url`, { url });
+    if (target === "safari-macos") {
+      // Keep the Safari window visible and sized on headless macOS VMs so timers and
+      // canvas.captureStream() are not background-throttled.
+      await wdFetch(
+        baseUrl,
+        "POST",
+        `/session/${sessionId}/window/rect`,
+        { x: 0, y: 0, width: 1280, height: 900 },
+        15_000,
+      ).catch((e) => log(`${target}: window/rect ignored (${e?.message || e})`));
+      await wdFetch(baseUrl, "POST", `/session/${sessionId}/window/maximize`, {}, 15_000).catch((e) =>
+        log(`${target}: window/maximize ignored (${e?.message || e})`),
+      );
+    }
+
+    const navigate = (url) => wdFetch(baseUrl, "POST", `/session/${sessionId}/url`, { url }, 30_000);
 
     const clickSelector = async (selector) => {
-      const elem = await wdFetch(baseUrl, "POST", `/session/${sessionId}/element`, {
-        using: "css selector",
-        value: selector,
-      });
+      const elem = await wdFetch(
+        baseUrl,
+        "POST",
+        `/session/${sessionId}/element`,
+        { using: "css selector", value: selector },
+        15_000,
+      );
       const elemId = elem?.[W3C_ELEMENT_KEY] || elem?.ELEMENT;
       if (!elemId) throw new Error(`WebDriver element lookup returned no element ID for ${selector}`);
-      await wdFetch(baseUrl, "POST", `/session/${sessionId}/element/${elemId}/click`, {});
+      await wdFetch(baseUrl, "POST", `/session/${sessionId}/element/${elemId}/click`, {}, 15_000);
     };
 
     const executeAsync = async (fn, arg) => {
@@ -348,7 +436,13 @@ export async function openWebDriverSession(target, opts = {}) {
           );
       `;
       const args = arg === undefined ? [] : [arg];
-      const out = await wdFetch(baseUrl, "POST", `/session/${sessionId}/execute/async`, { script, args });
+      const out = await wdFetch(
+        baseUrl,
+        "POST",
+        `/session/${sessionId}/execute/async`,
+        { script, args },
+        50_000,
+      );
       if (out && typeof out === "object" && "__wdOk" in out) {
         if (out.__wdOk) return out.value;
         const err = new Error(out.message || "Browser script rejected");
@@ -360,8 +454,9 @@ export async function openWebDriverSession(target, opts = {}) {
 
     const close = async () => {
       if (sessionId) {
+        log(`${target}: closing session ${sessionId}`);
         try {
-          await wdFetch(baseUrl, "DELETE", `/session/${sessionId}`);
+          await wdFetch(baseUrl, "DELETE", `/session/${sessionId}`, undefined, 10_000);
         } catch {}
         sessionId = null;
       }
@@ -382,7 +477,7 @@ export async function openWebDriverSession(target, opts = {}) {
   } catch (err) {
     if (sessionId) {
       try {
-        await wdFetch(baseUrl, "DELETE", `/session/${sessionId}`);
+        await wdFetch(baseUrl, "DELETE", `/session/${sessionId}`, undefined, 10_000);
       } catch {}
     }
     await stopProcess(proc);

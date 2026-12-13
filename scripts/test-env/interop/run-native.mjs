@@ -7,6 +7,7 @@
 // `interop-gate.txt` in `target/test-env/` (matching the Linux Docker shard layout).
 import { createWriteStream, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import net from "node:net";
+import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -16,6 +17,26 @@ import { startHttpHarness } from "./http-harness.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "../../..");
 const EXE = process.platform === "win32" ? ".exe" : "";
+
+// Selects the host's first non-loopback IPv4 address (preferring primary NICs over virtual
+// tunnels/bridges, skipping APIPA 169.254.x.x), falling back to 127.0.0.1 only if none exists.
+// Windows Edge ignores 127.0.0.1 loopback ICE candidates by default, so ICE and TURN bind to
+// the host's non-loopback IPv4 while HTTP/WS stay on 127.0.0.1 (localhost Secure Context).
+function detectHostIpv4() {
+  if (process.env.RTC_INTEROP_ICE_IP) return process.env.RTC_INTEROP_ICE_IP;
+  const ifaces = os.networkInterfaces();
+  const candidates = [];
+  for (const [name, addrs] of Object.entries(ifaces)) {
+    for (const a of addrs || []) {
+      if (a.family !== "IPv4" || a.internal) continue;
+      if (/^169\.254\./.test(a.address)) continue;
+      const lowPriority = /^(utun|awdl|llw|bridge|docker|br-|veth|lo|vEthernet \(WSL|vEthernet \(Default Switch)/i.test(name);
+      candidates.push({ name, address: a.address, rank: lowPriority ? 1 : 0 });
+    }
+  }
+  candidates.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+  return candidates[0]?.address || "127.0.0.1";
+}
 
 function parseArgs(argv) {
   const opts = {
@@ -134,25 +155,29 @@ async function main() {
   if (!existsSync(peerBin)) throw new Error(`Missing interop-peer binary: ${peerBin}`);
   if (!existsSync(turnBin)) throw new Error(`Missing turn-server binary: ${turnBin}`);
 
+  const hostIp = detectHostIpv4();
+  const allowedPeerRange = hostIp === "127.0.0.1" ? "127.0.0.0/8" : `${hostIp}/32`;
+  console.log(`Using ICE/TURN host IP ${hostIp} (WS signaling on 127.0.0.1:${opts.wsPort})`);
+
   const peerLog = path.join(opts.artifactsDir, `interop-peer-${target}.log`);
   const turnLog = path.join(opts.artifactsDir, `rtci-turn-${target}.log`);
 
   const peer = spawnLogged(
     peerBin,
-    ["--listen", `127.0.0.1:${opts.wsPort}`, "--ice-ip", "127.0.0.1"],
+    ["--listen", `127.0.0.1:${opts.wsPort}`, "--ice-ip", hostIp],
     peerLog,
     { ...process.env, RUST_LOG: process.env.RUST_LOG || "info" },
   );
   const turn = spawnLogged(
     turnBin,
     [
-      "--listening-ip", "127.0.0.1",
-      "--relay-ip", "127.0.0.1",
+      "--listening-ip", hostIp,
+      "--relay-ip", hostIp,
       "--listening-port", String(opts.turnPort),
       "--no-tls",
       "--realm", "rtc.test",
       "--user", "test:test",
-      "--allowed-peer-ip", "127.0.0.0/8",
+      "--allowed-peer-ip", allowedPeerRange,
       "--min-port", "45000",
       "--max-port", "49151",
     ],
@@ -175,8 +200,8 @@ async function main() {
   let exitCode = 0;
   try {
     await waitForPort("127.0.0.1", opts.wsPort, peer.proc, "interop-peer");
-    await waitForPort("127.0.0.1", opts.turnPort, turn.proc, "turn-server");
-    console.log(`interop-peer (127.0.0.1:${opts.wsPort}) and turn-server (127.0.0.1:${opts.turnPort}) are ready`);
+    await waitForPort(hostIp, opts.turnPort, turn.proc, "turn-server");
+    console.log(`interop-peer (ws://127.0.0.1:${opts.wsPort}, ice=${hostIp}) and turn-server (${hostIp}:${opts.turnPort}) are ready`);
 
     if (opts.smokeOnly) {
       const harness = await startHttpHarness();
@@ -206,8 +231,10 @@ async function main() {
     const pwEnv = {
       ...process.env,
       RTC_INTEROP_WS: `ws://127.0.0.1:${opts.wsPort}`,
-      RTC_TESTENV_RTCI_TURN_UDP: `127.0.0.1:${opts.turnPort}`,
-      RTC_TESTENV_RTCI_TURN_TCP: `127.0.0.1:${opts.turnPort}`,
+      RTC_INTEROP_TURN_HOST: hostIp,
+      RTC_INTEROP_TURN_PORT: String(opts.turnPort),
+      RTC_TESTENV_RTCI_TURN_UDP: `${hostIp}:${opts.turnPort}`,
+      RTC_TESTENV_RTCI_TURN_TCP: `${hostIp}:${opts.turnPort}`,
       RTC_TESTENV_TURN_USER: "test",
       RTC_TESTENV_TURN_PASS: "test",
       RTC_INTEROP_JSON: resultsJson,

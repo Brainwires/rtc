@@ -260,7 +260,7 @@ jobs:
        github.event.pull_request.head.repo.full_name == github.repository) &&
       !cancelled() &&
       contains(format(' {0} ', inputs.stages || 'unit env interop'), ' interop ')
-    timeout-minutes: 45
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -281,9 +281,20 @@ jobs:
           cd scripts/test-env/interop
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci
 
-      - name: Enable safaridriver
+      - name: Enable safaridriver and Safari mock capture devices
         shell: bash
-        run: sudo safaridriver --enable
+        run: |
+          set -euo pipefail
+          sudo safaridriver --enable
+          defaults write com.apple.Safari WebKitMockCaptureDevicesEnabled -bool true
+          defaults write com.apple.Safari com.apple.Safari.ContentPageGroupIdentifier.WebKit2MockCaptureDevicesEnabled -bool true
+          defaults write com.apple.Safari WebKitMediaCaptureRequiresSecureConnection -bool false
+          if [ "${{ matrix.shard }}" = "safari-macos" ]; then
+            osascript -e 'tell application "Safari" to activate' || true
+          else
+            xcrun simctl list runtimes || true
+            xcrun simctl list devices available || true
+          fi
 
       - name: Build interop-peer and turn-server
         shell: bash
@@ -330,7 +341,7 @@ jobs:
        github.event.pull_request.head.repo.full_name == github.repository) &&
       !cancelled() &&
       contains(format(' {0} ', inputs.stages || 'unit env interop'), ' interop ')
-    timeout-minutes: 45
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:

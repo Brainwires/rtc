@@ -13,6 +13,14 @@ import { naBrowser, naEnv, skipUnlessCodec } from "./na.mjs";
 
 const ENGINE_BY_NAME = { chromium, firefox, webkit };
 
+const MATRIX_TURN_UDP = process.env.RTC_INTEROP_TURN_HOST
+  ? {
+      urls: `turn:${process.env.RTC_INTEROP_TURN_HOST}:${process.env.RTC_INTEROP_TURN_PORT || 3482}?transport=udp`,
+      username: process.env.RTC_TESTENV_TURN_USER || "test",
+      credential: process.env.RTC_TESTENV_TURN_PASS || "test",
+    }
+  : RTCI_TURN_UDP;
+
 function osLabel() {
   if (process.platform === "win32") return `Windows ${os.release()}`;
   if (process.platform === "darwin") return `macOS ${os.release()}`;
@@ -89,15 +97,17 @@ const test = baseTest.extend({
 
     if (matrixBackend.kind === "webdriver") {
       const { wd, harness, version } = matrixBackend;
+      const useMockCapture = project === "safari-macos" || project === "safari-ios";
       const resetPage = async () => {
         await wd.navigate(harness.url);
-        await wd.executeAsync(async () => {
+        await wd.executeAsync(async (mockCapture) => {
           const end = Date.now() + 10_000;
           while (!window.Interop && Date.now() < end) {
             await new Promise((r) => setTimeout(r, 50));
           }
           if (!window.Interop) throw new Error("peer.js did not initialize window.Interop");
-        });
+          window.__useMockCapture = Boolean(mockCapture);
+        }, useMockCapture);
         await wd.clickSelector("#unlock");
       };
       const driver = {
@@ -196,7 +206,8 @@ test("matrix: DTLS and SRTP are negotiated", async ({ driver }) => {
         : null;
     const s = await Interop.open(ws, videoCodec ? { media: "reflect", video: videoCodec } : {});
     if (videoCodec) {
-      const tr = s.pc.addTransceiver(Interop.canvasStream().getVideoTracks()[0], { direction: "sendrecv" });
+      const src = await Interop.videoSource(320, 240);
+      const tr = s.pc.addTransceiver(src.stream.getVideoTracks()[0], { direction: "sendrecv" });
       Interop.prefer(tr, "video", `video/${videoCodec}`);
     } else {
       s.pc.createDataChannel("dtls");
@@ -244,8 +255,10 @@ test("matrix: DTLS key exchange group, Rust offers", async ({ driver }) => {
 test("matrix: reflect audio Opus", async ({ driver }) => {
   const r = await driver.evalPage(async (ws) => {
     Interop.unlockAudio();
+    const src = await Interop.audioSource();
+    const track = src.stream.getAudioTracks()[0];
     const s = await Interop.open(ws, { media: "reflect", audio: true });
-    const tr = s.pc.addTransceiver(Interop.audioStream().getAudioTracks()[0], { direction: "sendrecv" });
+    const tr = s.pc.addTransceiver(track, { direction: "sendrecv" });
     if (Interop.hasCodec("audio", "audio/opus", "receiver")) {
       Interop.prefer(tr, "audio", "audio/opus");
     }
@@ -257,6 +270,14 @@ test("matrix: reflect audio Opus", async ({ driver }) => {
       return x && x.packetsReceived > 50 && x;
     }, 20000, "50 audio packets").catch(async (e) => ({ error: String(e), last: await Interop.inbound(s.pc, "audio") }));
     const report = await s.report().catch((e) => ({ error: String(e) }));
+    const outbound = (await Interop.codecView(s.pc, "audio")).sending;
+    const diag = {
+      source: src.source,
+      visibilityState: document.visibilityState,
+      audioCtx: Interop.audioContextInfo(),
+      track: { readyState: track?.readyState, muted: track?.muted, label: track?.label },
+      outbound,
+    };
     const payloadTypes = (sdp) => {
       const section = sdp.split(/\r?\nm=/).find((m) => /^(m=)?audio /.test(m)) || "";
       const pt = (name) => (section.match(new RegExp(`a=rtpmap:(\\d+) ${name}/`, "i")) || [])[1];
@@ -265,7 +286,8 @@ test("matrix: reflect audio Opus", async ({ driver }) => {
     const offer = payloadTypes(s.pc.localDescription.sdp);
     const answer = payloadTypes(s.pc.remoteDescription.sdp);
     s.close();
-    return { ...rtp, wire: report.wireRtp, offer, answer };
+    src.stream.getTracks().forEach((t) => t.stop());
+    return { ...rtp, wire: report.wireRtp, offer, answer, diag };
   }, WS);
 
   test.info().annotations.push({
@@ -288,8 +310,10 @@ for (const codec of ["VP8", "H264", "H265"]) {
     await skipUnlessCodec(driver, "video", `video/${codec}`, "receiver");
     const r = await driver.evalPage(
       async ([ws, codecName]) => {
+        const src = await Interop.videoSource(320, 240);
+        const track = src.stream.getVideoTracks()[0];
         const s = await Interop.open(ws, { media: "reflect", video: codecName });
-        const tr = s.pc.addTransceiver(Interop.canvasStream().getVideoTracks()[0], { direction: "sendrecv" });
+        const tr = s.pc.addTransceiver(track, { direction: "sendrecv" });
         Interop.prefer(tr, "video", `video/${codecName}`);
         s.pc.ontrack = (e) => Interop.sink(new MediaStream([e.track]));
         await s.negotiate();
@@ -303,8 +327,15 @@ for (const codec of ["VP8", "H264", "H265"]) {
         const notInAnswer = Interop.receivedOutside(report, s.pc.remoteDescription.sdp);
         const answerVideo = Interop.codecLines(s.pc.remoteDescription.sdp, "video");
         const sending = (await Interop.codecView(s.pc)).sending;
+        const diag = {
+          source: src.source,
+          settings: src.settings,
+          visibilityState: document.visibilityState,
+          track: { readyState: track?.readyState, muted: track?.muted, label: track?.label },
+        };
         s.close();
-        return { rtp, report, offPt, notInAnswer, answerVideo, sending };
+        src.stream.getTracks().forEach((t) => t.stop());
+        return { rtp, report, offPt, notInAnswer, answerVideo, sending, diag };
       },
       [WS, codec],
     );
@@ -317,6 +348,7 @@ for (const codec of ["VP8", "H264", "H265"]) {
         answer: r.answerVideo,
         received: r.report?.wireRtp?.received,
         sending: r.sending,
+        diag: r.diag,
       })}`,
     ).toEqual([]);
     expect(r.rtp.error, JSON.stringify(r)).toBeUndefined();
@@ -328,8 +360,9 @@ for (const codec of ["VP8", "H264", "H265"]) {
 test("matrix: simulcast: three RIDs reach Rust", async ({ driver }) => {
   await skipUnlessCodec(driver, "video", "video/VP8", "sender");
   const r = await driver.evalPage(async (ws) => {
+    const src = await Interop.videoSource(1280, 720);
+    const track = src.stream.getVideoTracks()[0];
     const s = await Interop.open(ws, { media: "count" });
-    const track = Interop.canvasStream(1280, 720).getVideoTracks()[0];
     const tr = s.pc.addTransceiver(track, {
       direction: "sendonly",
       sendEncodings: [
@@ -375,8 +408,15 @@ test("matrix: simulcast: three RIDs reach Rust", async ({ driver }) => {
     });
     const offer = s.pc.localDescription.sdp;
     const answer = s.pc.remoteDescription.sdp;
+    const diag = {
+      source: src.source,
+      settings: src.settings,
+      visibilityState: document.visibilityState,
+      track: { readyState: track?.readyState, muted: track?.muted, label: track?.label },
+    };
     s.close();
-    return { report, sent, acceptedRids, offeredRids, degradation, availableOutgoingBitrate, offer, answer };
+    src.stream.getTracks().forEach((t) => t.stop());
+    return { report, sent, acceptedRids, offeredRids, degradation, availableOutgoingBitrate, offer, answer, diag };
   }, WS);
 
   naBrowser(
@@ -407,7 +447,7 @@ test("matrix: simulcast: three RIDs reach Rust", async ({ driver }) => {
   expect(
     quiet,
     `layers the browser sent 20 packets or fewer on: ${JSON.stringify(r.sent)}, ` +
-      `availableOutgoingBitrate ${r.availableOutgoingBitrate}, degradationPreference ${r.degradation}`,
+      `availableOutgoingBitrate ${r.availableOutgoingBitrate}, degradationPreference ${r.degradation}, diag ${JSON.stringify(r.diag)}`,
   ).toEqual([]);
   const rids = Object.keys(r.report.rtp).filter((k) => r.report.rtp[k] > 20).map((k) => k.split(":")[1]);
   expect(new Set(rids), JSON.stringify(r)).toEqual(new Set(["q", "h", "f"]));
@@ -455,7 +495,7 @@ test("matrix: relay only through rtci-turn", async ({ driver }) => {
       s.close();
       return { echoed: e.got.length, local: sel?.local, candidates: s.localCandidates, errors: s.errors };
     },
-    [WS, RTCI_TURN_UDP],
+    [WS, MATRIX_TURN_UDP],
   );
 
   expect(r.errors).toEqual([]);

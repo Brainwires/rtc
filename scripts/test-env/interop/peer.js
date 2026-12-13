@@ -19,9 +19,12 @@
     const c = document.createElement("canvas");
     c.width = width;
     c.height = height;
+    c.style.width = `${width}px`;
+    c.style.height = `${height}px`;
     document.body.appendChild(c);
     const g = c.getContext("2d");
     let n = 0;
+    let stream = null;
     const draw = () => {
       n++;
       g.fillStyle = `hsl(${(n * 7) % 360} 80% 50%)`;
@@ -29,12 +32,41 @@
       g.fillStyle = "#fff";
       g.font = "40px sans-serif";
       g.fillText(String(n), 20 + (n % 200), 120);
+      const vt = stream && stream.getVideoTracks()[0];
+      if (vt && typeof vt.requestFrame === "function") {
+        try {
+          vt.requestFrame();
+        } catch {}
+      }
     };
     // Paint one initial frame synchronously before captureStream() so Safari / WebKit
     // immediately has a valid video frame on the track.
     draw();
-    setInterval(draw, 33);
-    return c.captureStream(30);
+    stream = c.captureStream(30);
+    // Drive frames with both setInterval and requestAnimationFrame so Safari / WebKit
+    // keeps pushing frames even if one timer source is throttled.
+    const timer = setInterval(() => {
+      const vt = stream.getVideoTracks()[0];
+      if (vt && vt.readyState === "ended") {
+        clearInterval(timer);
+        return;
+      }
+      draw();
+    }, 33);
+    if (typeof requestAnimationFrame === "function") {
+      let lastRaf = 0;
+      const tick = (ts) => {
+        const vt = stream.getVideoTracks()[0];
+        if (vt && vt.readyState === "ended") return;
+        if (ts - lastRaf >= 30) {
+          lastRaf = ts;
+          draw();
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }
+    return stream;
   }
 
   let sharedAudioCtx = null;
@@ -51,6 +83,12 @@
     return sharedAudioCtx;
   }
 
+  function audioContextInfo() {
+    return sharedAudioCtx
+      ? { state: sharedAudioCtx.state, currentTime: sharedAudioCtx.currentTime, sampleRate: sharedAudioCtx.sampleRate }
+      : null;
+  }
+
   function audioStream() {
     const ctx = unlockAudio() || new (window.AudioContext || window.webkitAudioContext)();
     const osc = ctx.createOscillator();
@@ -60,6 +98,57 @@
     osc.start();
     if (ctx.state === "suspended") ctx.resume().catch(() => {});
     return dst.stream;
+  }
+
+  // Prefer native mock capture via getUserMedia when enabled (e.g. Safari on headless macOS
+  // VMs with WebKitMockCaptureDevicesEnabled), with a short timeout fallback to synthetic
+  // canvasStream() / audioStream() so we never hang on a permission dialog.
+  async function tryGetUserMedia(constraints, timeoutMs = 3000) {
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+      return null;
+    }
+    try {
+      const stream = await Promise.race([
+        navigator.mediaDevices.getUserMedia(constraints),
+        sleep(timeoutMs).then(() => null),
+      ]);
+      if (!stream) return null;
+      const tracks = stream.getTracks();
+      if (!tracks.length || tracks.every((t) => t.readyState === "ended")) return null;
+      return stream;
+    } catch {
+      return null;
+    }
+  }
+
+  async function videoSource(width = 320, height = 240) {
+    if (window.__useMockCapture) {
+      const gum = await tryGetUserMedia({
+        video: { width: { ideal: width }, height: { ideal: height }, frameRate: { ideal: 30 } },
+        audio: false,
+      });
+      if (gum) {
+        const vt = gum.getVideoTracks()[0];
+        const settings = vt && typeof vt.getSettings === "function" ? vt.getSettings() : {};
+        // For high-res simulcast (>= 960px), ensure mock camera delivers enough width, else
+        // fall back to canvasStream(width, height).
+        if (!width || width < 960 || !settings.width || settings.width >= 960) {
+          return { stream: gum, source: "getUserMedia", settings };
+        }
+        gum.getTracks().forEach((t) => t.stop());
+      }
+    }
+    return { stream: canvasStream(width, height), source: "canvas", settings: { width, height } };
+  }
+
+  async function audioSource() {
+    if (window.__useMockCapture) {
+      const gum = await tryGetUserMedia({ audio: true, video: false });
+      if (gum) {
+        return { stream: gum, source: "getUserMedia" };
+      }
+    }
+    return { stream: audioStream(), source: "AudioContext" };
   }
 
   function hasCodec(kind, mime, dir = "sender") {
@@ -447,6 +536,9 @@
     v.muted = true;
     v.autoplay = true;
     v.playsInline = true;
+    v.setAttribute("muted", "");
+    v.setAttribute("autoplay", "");
+    v.setAttribute("playsinline", "");
     v.srcObject = stream;
     document.body.appendChild(v);
     v.play().catch(() => {});
@@ -498,8 +590,8 @@
   }
 
   window.Interop = {
-    open, echo, until, sleep, canvasStream, unlockAudio, audioStream, hasCodec, prefer, inbound, transport, sink,
-    attachTransform, selectedPair, wrongFingerprint, mlines, transportLines, sdpPayloadTypes, receivedOutside,
-    codecLines, codecView, defaultCodecLines, bundleLayout,
+    open, echo, until, sleep, canvasStream, unlockAudio, audioContextInfo, audioStream, videoSource, audioSource,
+    hasCodec, prefer, inbound, transport, sink, attachTransform, selectedPair, wrongFingerprint, mlines,
+    transportLines, sdpPayloadTypes, receivedOutside, codecLines, codecView, defaultCodecLines, bundleLayout,
   };
 })();
