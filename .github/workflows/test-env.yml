@@ -310,11 +310,32 @@ jobs:
             });
           ')
           echo "Selected iOS Simulator UDID=$UDID"
+          wait_ready() {
+            local max_s=$1
+            local elapsed=0
+            while [ "$elapsed" -lt "$max_s" ]; do
+              if xcrun simctl list devices booted | grep -Fq "$UDID" \
+                && xcrun simctl spawn "$UDID" launchctl print system >/dev/null 2>&1 \
+                && xcrun simctl launch "$UDID" com.apple.mobilesafari >/dev/null 2>&1; then
+                echo "iOS Simulator $UDID ready (launchd + Mobile Safari) after ${elapsed}s"
+                return 0
+              fi
+              echo "Waiting for iOS Simulator $UDID (${elapsed}s/${max_s}s)..."
+              sleep 5
+              elapsed=$((elapsed + 5))
+            done
+            return 1
+          }
           xcrun simctl boot "$UDID" || true
-          time xcrun simctl bootstatus "$UDID" -b
+          if ! wait_ready 120; then
+            echo "iOS Simulator $UDID stalled after 120s; shutting down and rebooting once"
+            xcrun simctl shutdown "$UDID" || true
+            sleep 2
+            xcrun simctl boot "$UDID" || true
+            wait_ready 120
+          fi
           xcrun simctl list devices booted | grep -F "$UDID"
           echo "RTC_INTEROP_IOS_UDID=$UDID" >> "$GITHUB_ENV"
-          xcrun simctl launch "$UDID" com.apple.mobilesafari || true
           sleep 3
 
       - name: Build interop-peer and turn-server

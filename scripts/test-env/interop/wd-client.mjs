@@ -159,6 +159,17 @@ export function selectIosSimulator() {
 export function bootIosSimulator() {
   const chosen = selectIosSimulator();
 
+  if (chosen.state === "Booted") {
+    const launchdOk = execText("xcrun", ["simctl", "spawn", chosen.udid, "launchctl", "print", "system"], 15_000);
+    if (launchdOk.length > 0) {
+      log(
+        `safari-ios: simulator ${chosen.udid} already booted & responsive ` +
+          `(launchctl output ${launchdOk.length} bytes); skipping bootstatus`,
+      );
+      return { udid: chosen.udid, name: chosen.name, iosVersion: chosen.iosVersion };
+    }
+  }
+
   if (chosen.state !== "Booted") {
     log(`safari-ios: booting ${chosen.name} (${chosen.udid}, iOS ${chosen.iosVersion})`);
     try {

@@ -25,8 +25,11 @@
     const c = document.createElement("canvas");
     c.width = width;
     c.height = height;
-    c.style.width = `${width}px`;
-    c.style.height = `${height}px`;
+    const safariMode = Boolean(window.__useMockCapture);
+    if (safariMode) {
+      c.style.width = `${width}px`;
+      c.style.height = `${height}px`;
+    }
     document.body.appendChild(c);
     const g = c.getContext("2d");
     let n = 0;
@@ -38,19 +41,19 @@
       g.fillStyle = "#fff";
       g.font = "40px sans-serif";
       g.fillText(String(n), 20 + (n % 200), 120);
-      const vt = stream && stream.getVideoTracks()[0];
-      if (vt && typeof vt.requestFrame === "function") {
-        try {
-          vt.requestFrame();
-        } catch {}
+      if (safariMode) {
+        const vt = stream && stream.getVideoTracks()[0];
+        if (vt && typeof vt.requestFrame === "function") {
+          try {
+            vt.requestFrame();
+          } catch {}
+        }
       }
     };
     // Paint one initial frame synchronously before captureStream() so Safari / WebKit
     // immediately has a valid video frame on the track.
     draw();
     stream = c.captureStream(30);
-    // Drive frames with both setInterval and requestAnimationFrame so Safari / WebKit
-    // keeps pushing frames even if one timer source is throttled.
     const timer = setInterval(() => {
       const vt = stream.getVideoTracks()[0];
       if (vt && vt.readyState === "ended") {
@@ -59,7 +62,10 @@
       }
       draw();
     }, 33);
-    if (typeof requestAnimationFrame === "function") {
+    // Only drive a companion requestAnimationFrame loop on Safari (where setInterval can be
+    // throttled on headless macOS VMs). Non-Safari browsers (especially Chromium netem
+    // jitter-buffer pacing tests) must keep a single steady 33 ms cadence.
+    if (safariMode && typeof requestAnimationFrame === "function") {
       let lastRaf = 0;
       const tick = (ts) => {
         const vt = stream.getVideoTracks()[0];
