@@ -52,6 +52,21 @@ merged"; the first definition of a label is the one that counts. -->
 
 ## [Unreleased]
 
+### Added (`rtci-video` 0.9.1)
+
+- **Apple VideoToolbox H.264 profile & quality-floor controls (`videotoolbox`):**
+  - Added `VideoToolboxH264Profile` (`ConstrainedBaseline`, `Main`, `High`) and
+    `#[non_exhaustive]` `VideoToolboxEncoderConfig` with ergonomic builders
+    (`with_input_format`, `with_h264_profile`, `with_max_frame_qp`, `with_quality`,
+    `with_prioritize_encoding_speed_over_quality`), plus `VideoToolboxEncoder::with_config` and
+    live `VideoToolboxEncoder::set_max_frame_qp` (no session restart).
+  - Resolved optional macOS CF symbols (`kVTProfileLevel_H264_Main_AutoLevel`,
+    `kVTProfileLevel_H264_High_AutoLevel`, `kVTCompressionPropertyKey_MaxAllowedFrameQP`,
+    `kVTCompressionPropertyKey_Quality`, and
+    `kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality`) with graceful fallback on
+    older macOS versions while keeping `VideoToolboxEncoder::new` and
+    `VideoToolboxEncoder::with_input_format` 100% backwards-compatible (`ConstrainedBaseline`).
+
 ## [0.9.0] - 2026-12-13
 
 Pre-1.0 API stabilisation release (`#110`, [docs/stability.md](docs/stability.md)), NSA CNSA 2.0 /
