@@ -12,16 +12,29 @@
 import { readFileSync } from "node:fs";
 
 const summary = JSON.parse(readFileSync(process.argv[2], "utf8"));
-const browsers = [
-  ...(process.env.RTC_INTEROP_BROWSERS ?? "chromium,firefox,webkit").split(","),
-  ...(process.env.RTC_INTEROP_PEERS || "").split(","),
-  ...(process.env.RTC_INTEROP_SFUS || "").split(","),
-].filter(Boolean);
+const browserTargets = (process.env.RTC_INTEROP_BROWSERS ?? "chromium,firefox,webkit")
+  .split(",")
+  .filter(Boolean);
+const peerTargets = (process.env.RTC_INTEROP_PEERS || "").split(",").filter(Boolean);
+const sfuTargets = (process.env.RTC_INTEROP_SFUS || "").split(",").filter(Boolean);
+const browsers = [...browserTargets, ...peerTargets, ...sfuTargets];
 const problems = [];
 const cells = summary.cells || [];
+const browserVersions = summary.browserVersions || {};
 if (cells.length === 0) problems.push("the summary has no cells: the matrix did not run");
 for (const b of browsers) {
   if (!cells.some((c) => c.browser === b)) problems.push(`${b}: ran no test`);
+}
+// Roadmap #105: every gated browser column must declare a non-empty exact version string.
+for (const b of browserTargets) {
+  const ver = browserVersions[b];
+  if (!ver || !String(ver).trim()) {
+    problems.push(`${b}: missing stated browser-version`);
+  }
+}
+if (browserTargets.length) {
+  const listed = browserTargets.map((b) => `${b}=${browserVersions[b] || "<missing>"}`).join(", ");
+  console.log(`browser versions: ${listed}`);
 }
 // xfail: a known gap, an expected failure with its cited verdict (matrix.mjs).
 const ok = new Set(["pass", "na-browser", "na-env", "na-peer", "xfail"]);

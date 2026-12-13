@@ -3,7 +3,13 @@
 // offers only when asked with "request-offer").
 (() => {
   window.__interopDescriptions = window.__interopDescriptions || [];
+  window.__interopActiveStreams = window.__interopActiveStreams || [];
+  window.__interopActiveSessions = window.__interopActiveSessions || [];
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const trackStream = (stream) => {
+    if (stream) window.__interopActiveStreams.push(stream);
+    return stream;
+  };
 
   async function until(fn, ms, what) {
     const end = Date.now() + ms;
@@ -19,29 +25,142 @@
     const c = document.createElement("canvas");
     c.width = width;
     c.height = height;
+    const safariMode = Boolean(window.__useMockCapture);
+    if (safariMode) {
+      c.style.width = `${width}px`;
+      c.style.height = `${height}px`;
+    }
     document.body.appendChild(c);
     const g = c.getContext("2d");
     let n = 0;
-    setInterval(() => {
+    let stream = null;
+    const draw = () => {
       n++;
       g.fillStyle = `hsl(${(n * 7) % 360} 80% 50%)`;
       g.fillRect(0, 0, width, height);
       g.fillStyle = "#fff";
       g.font = "40px sans-serif";
       g.fillText(String(n), 20 + (n % 200), 120);
+      if (safariMode) {
+        const vt = stream && stream.getVideoTracks()[0];
+        if (vt && typeof vt.requestFrame === "function") {
+          try {
+            vt.requestFrame();
+          } catch {}
+        }
+      }
+    };
+    // Paint one initial frame synchronously before captureStream() so Safari / WebKit
+    // immediately has a valid video frame on the track.
+    draw();
+    stream = c.captureStream(30);
+    const timer = setInterval(() => {
+      const vt = stream.getVideoTracks()[0];
+      if (vt && vt.readyState === "ended") {
+        clearInterval(timer);
+        return;
+      }
+      draw();
     }, 33);
-    return c.captureStream(30);
+    // Only drive a companion requestAnimationFrame loop on Safari (where setInterval can be
+    // throttled on headless macOS VMs). Non-Safari browsers (especially Chromium netem
+    // jitter-buffer pacing tests) must keep a single steady 33 ms cadence.
+    if (safariMode && typeof requestAnimationFrame === "function") {
+      let lastRaf = 0;
+      const tick = (ts) => {
+        const vt = stream.getVideoTracks()[0];
+        if (vt && vt.readyState === "ended") return;
+        if (ts - lastRaf >= 30) {
+          lastRaf = ts;
+          draw();
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }
+    return trackStream(stream);
+  }
+
+  let sharedAudioCtx = null;
+
+  function unlockAudio() {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    if (!sharedAudioCtx || sharedAudioCtx.state === "closed") {
+      sharedAudioCtx = new Ctx();
+    }
+    if (sharedAudioCtx.state === "suspended") {
+      sharedAudioCtx.resume().catch(() => {});
+    }
+    return sharedAudioCtx;
+  }
+
+  function audioContextInfo() {
+    return sharedAudioCtx
+      ? { state: sharedAudioCtx.state, currentTime: sharedAudioCtx.currentTime, sampleRate: sharedAudioCtx.sampleRate }
+      : null;
   }
 
   function audioStream() {
-    const ctx = new AudioContext();
+    const ctx = unlockAudio() || new (window.AudioContext || window.webkitAudioContext)();
     const osc = ctx.createOscillator();
     osc.frequency.value = 440;
     const dst = ctx.createMediaStreamDestination();
     osc.connect(dst);
     osc.start();
-    ctx.resume();
-    return dst.stream;
+    if (ctx.state === "suspended") ctx.resume().catch(() => {});
+    return trackStream(dst.stream);
+  }
+
+  // Prefer native mock capture via getUserMedia when enabled (e.g. Safari on headless macOS
+  // VMs with WebKitMockCaptureDevicesEnabled), with a short timeout fallback to synthetic
+  // canvasStream() / audioStream() so we never hang on a permission dialog.
+  async function tryGetUserMedia(constraints, timeoutMs = 3000) {
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+      return null;
+    }
+    try {
+      const stream = await Promise.race([
+        navigator.mediaDevices.getUserMedia(constraints),
+        sleep(timeoutMs).then(() => null),
+      ]);
+      if (!stream) return null;
+      const tracks = stream.getTracks();
+      if (!tracks.length || tracks.every((t) => t.readyState === "ended")) return null;
+      return stream;
+    } catch {
+      return null;
+    }
+  }
+
+  async function videoSource(width = 320, height = 240) {
+    if (window.__useMockCapture) {
+      const gum = await tryGetUserMedia({
+        video: { width: { ideal: width }, height: { ideal: height }, frameRate: { ideal: 30 } },
+        audio: false,
+      });
+      if (gum) {
+        const vt = gum.getVideoTracks()[0];
+        const settings = vt && typeof vt.getSettings === "function" ? vt.getSettings() : {};
+        // For high-res simulcast (>= 960px), ensure mock camera delivers enough width, else
+        // fall back to canvasStream(width, height).
+        if (!width || width < 960 || !settings.width || settings.width >= 960) {
+          return { stream: trackStream(gum), source: "getUserMedia", settings };
+        }
+        gum.getTracks().forEach((t) => t.stop());
+      }
+    }
+    return { stream: canvasStream(width, height), source: "canvas", settings: { width, height } };
+  }
+
+  async function audioSource() {
+    if (window.__useMockCapture) {
+      const gum = await tryGetUserMedia({ audio: true, video: false });
+      if (gum) {
+        return { stream: trackStream(gum), source: "getUserMedia" };
+      }
+    }
+    return { stream: audioStream(), source: "AudioContext" };
   }
 
   function hasCodec(kind, mime, dir = "sender") {
@@ -223,9 +342,12 @@
       return s.reports[s.reports.length - 1];
     };
     s.close = () => {
-      pc.close();
-      ws.close();
+      try { pc.close(); } catch {}
+      try { ws.close(); } catch {}
+      const idx = window.__interopActiveSessions.indexOf(s);
+      if (idx >= 0) window.__interopActiveSessions.splice(idx, 1);
     };
+    window.__interopActiveSessions.push(s);
     return s;
   }
 
@@ -425,10 +547,25 @@
   }
 
   function sink(stream) {
-    const v = document.createElement(stream.getVideoTracks().length ? "video" : "audio");
+    const isVideo = stream.getVideoTracks().length > 0;
+    const v = document.createElement(isVideo ? "video" : "audio");
     v.muted = true;
     v.autoplay = true;
     v.playsInline = true;
+    v.setAttribute("muted", "");
+    v.setAttribute("autoplay", "");
+    v.setAttribute("playsinline", "");
+    if (isVideo) {
+      // Explicit visible non-zero layout geometry so iOS WebKit / Mobile Safari does not
+      // treat the remote <video> as 0x0 or offscreen and stall VideoToolbox decoding.
+      v.width = 160;
+      v.height = 120;
+      v.style.width = "160px";
+      v.style.height = "120px";
+      v.style.position = "fixed";
+      v.style.top = "0";
+      v.style.left = "0";
+    }
     v.srcObject = stream;
     document.body.appendChild(v);
     v.play().catch(() => {});
@@ -464,9 +601,24 @@
     return null;
   }
 
+  const bindUnlock = () => {
+    const btn = document.getElementById("unlock");
+    if (btn && !btn.__interopUnlockBound) {
+      btn.__interopUnlockBound = true;
+      btn.addEventListener("click", () => {
+        unlockAudio();
+      });
+    }
+  };
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bindUnlock, { once: true });
+  } else {
+    bindUnlock();
+  }
+
   window.Interop = {
-    open, echo, until, sleep, canvasStream, audioStream, hasCodec, prefer, inbound, transport, sink, attachTransform,
-    selectedPair, wrongFingerprint, mlines, transportLines, sdpPayloadTypes, receivedOutside, codecLines,
-    codecView, defaultCodecLines, bundleLayout,
+    open, echo, until, sleep, canvasStream, unlockAudio, audioContextInfo, audioStream, videoSource, audioSource,
+    hasCodec, prefer, inbound, transport, sink, attachTransform, selectedPair, wrongFingerprint, mlines,
+    transportLines, sdpPayloadTypes, receivedOutside, codecLines, codecView, defaultCodecLines, bundleLayout,
   };
 })();

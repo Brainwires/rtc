@@ -18,11 +18,13 @@ const FIREFOX_ENV = {
   MOZ_LOG_FILE: `${ARTIFACTS}/firefox-moz.log`,
 };
 
+const WORKERS = process.env.RTC_INTEROP_WORKERS ? Number(process.env.RTC_INTEROP_WORKERS) : 3;
+
 export default defineConfig({
   testDir: ".",
   testMatch: /.*\.spec\.mjs/,
   timeout: 60_000,
-  workers: 3,
+  workers: WORKERS,
   fullyParallel: false,
   retries: 0,
   reporter: [["list"], ["json", { outputFile: process.env.RTC_INTEROP_JSON || "results.json" }]],
@@ -79,6 +81,46 @@ export default defineConfig({
     },
     { name: "firefox-mdns", testMatch: /mdns\.spec\.mjs/, use: { browserName: "firefox" } },
     { name: "webkit-mdns", testMatch: /mdns\.spec\.mjs/, use: { browserName: "webkit" } },
+    // Native cross-platform browser targets running browser-matrix.spec.mjs (Roadmap #105).
+    // WebDriver targets (safari-macos, safari-ios, chrome-android, firefox-android) run with
+    // workers: 1 via run-native.mjs (RTC_INTEROP_WORKERS=1) and fullyParallel: false.
+    {
+      name: "edge-windows",
+      testMatch: /browser-matrix\.spec\.mjs/,
+      use: {
+        browserName: "chromium",
+        channel: "msedge",
+        launchOptions: {
+          args: [
+            "--use-fake-ui-for-media-stream",
+            "--use-fake-device-for-media-stream",
+            "--autoplay-policy=no-user-gesture-required",
+            "--disable-features=WebRtcHideLocalIpsWithMdns",
+            "--allow-loopback-in-peer-connection",
+          ],
+        },
+      },
+    },
+    {
+      name: "safari-macos",
+      testMatch: /browser-matrix\.spec\.mjs/,
+      timeout: 90_000,
+    },
+    {
+      name: "safari-ios",
+      testMatch: /browser-matrix\.spec\.mjs/,
+      timeout: 120_000,
+    },
+    {
+      name: "chrome-android",
+      testMatch: /browser-matrix\.spec\.mjs/,
+      timeout: 120_000,
+    },
+    {
+      name: "firefox-android",
+      testMatch: /browser-matrix\.spec\.mjs/,
+      timeout: 120_000,
+    },
     // A peer cell starts its peer program and the Rust side's session; 90 s covers the
     // longest plan (60 s) and both start-ups.
     ...peerList().map((p) => ({ name: p.name, testMatch: /peers\.spec\.mjs/, timeout: 90_000 })),
