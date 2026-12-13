@@ -290,7 +290,8 @@ jobs:
           defaults write com.apple.Safari com.apple.Safari.ContentPageGroupIdentifier.WebKit2MockCaptureDevicesEnabled -bool true
           defaults write com.apple.Safari WebKitMediaCaptureRequiresSecureConnection -bool false
           if [ "${{ matrix.shard }}" = "safari-macos" ]; then
-            osascript -e 'tell application "Safari" to activate' || true
+            # Ensure no non-automated Safari instance is running before safaridriver attaches.
+            pkill -x Safari || true
           else
             xcrun simctl list runtimes || true
             xcrun simctl list devices available || true

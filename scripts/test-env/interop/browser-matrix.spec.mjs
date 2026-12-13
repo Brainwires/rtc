@@ -50,11 +50,23 @@ const test = baseTest.extend({
       const harness = await startHttpHarness();
       try {
         if (WEBDRIVER_TARGETS.has(project)) {
-          const wd = await openWebDriverSession(project);
+          let wd = null;
+          let initError = null;
           try {
-            await use({ kind: "webdriver", wd, harness, version: wd.version() });
+            wd = await openWebDriverSession(project, { harness });
+          } catch (err) {
+            // Cache fatal session-creation errors at worker scope so subsequent tests in the
+            // same file fail immediately instead of respawning workers and waiting 10x60s.
+            initError = err;
+          }
+          try {
+            if (initError) {
+              await use({ kind: "error", error: initError, harness, version: "" });
+            } else {
+              await use({ kind: "webdriver", wd, harness, version: wd.version() });
+            }
           } finally {
-            await wd.close();
+            if (wd) await wd.close();
           }
           return;
         }
@@ -93,12 +105,19 @@ const test = baseTest.extend({
 
   driver: async ({ matrixBackend }, use, testInfo) => {
     const project = testInfo.project.name;
+    if (matrixBackend.kind === "error") {
+      throw matrixBackend.error;
+    }
     testInfo.annotations.push({ type: "browser-version", description: matrixBackend.version });
 
     if (matrixBackend.kind === "webdriver") {
       const { wd, harness, version } = matrixBackend;
       const useMockCapture = project === "safari-macos" || project === "safari-ios";
       const resetPage = async () => {
+        if (wd.isHttpBridge) {
+          await wd.resetPage();
+          return;
+        }
         await wd.navigate(harness.url);
         await wd.executeAsync(async (mockCapture) => {
           const end = Date.now() + 10_000;
@@ -205,8 +224,9 @@ test("matrix: DTLS and SRTP are negotiated", async ({ driver }) => {
         ? "H264"
         : null;
     const s = await Interop.open(ws, videoCodec ? { media: "reflect", video: videoCodec } : {});
+    let src = null;
     if (videoCodec) {
-      const src = await Interop.videoSource(320, 240);
+      src = await Interop.videoSource(320, 240);
       const tr = s.pc.addTransceiver(src.stream.getVideoTracks()[0], { direction: "sendrecv" });
       Interop.prefer(tr, "video", `video/${videoCodec}`);
     } else {
@@ -218,6 +238,7 @@ test("matrix: DTLS and SRTP are negotiated", async ({ driver }) => {
     const t = await Interop.transport(s.pc);
     const report = await s.report();
     s.close();
+    if (src) src.stream.getTracks().forEach((x) => x.stop());
     return { t, report };
   }, WS);
 

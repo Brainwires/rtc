@@ -334,10 +334,69 @@ function driverConfigFor(target, port) {
 }
 
 /**
- * Spawns the W3C WebDriver server for `target`, opens a session, sets timeouts, and returns
- * a handle with `{ sessionId, capabilities, version, navigate, clickSelector, executeAsync, close }`.
+ * Opens Mobile Safari inside a booted iOS Simulator using `xcrun simctl openurl` and drives
+ * it over `http-harness.mjs`'s `/ios-bridge.html` long-poll HTTP RPC channel (bypassing
+ * `safaridriver` Simulator remote-automation prompts that block headless CI runners).
+ */
+async function openIosSimulatorBridge(harness) {
+  if (!harness?.iosBridge) {
+    throw new Error("safari-ios requires an http-harness instance with iosBridge");
+  }
+  const sim = bootIosSimulator();
+  const bridgeUrl = harness.iosBridge.url;
+
+  const openUrl = () => {
+    log(`safari-ios: opening ${bridgeUrl} on ${sim.name} (${sim.udid})`);
+    execFileSync("xcrun", ["simctl", "openurl", sim.udid, bridgeUrl], {
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: 30_000,
+    });
+  };
+
+  openUrl();
+  let ready;
+  try {
+    ready = await harness.iosBridge.waitForReady(15_000);
+  } catch {
+    log("safari-ios: first openurl did not check in within 15s; retrying simctl openurl");
+    openUrl();
+    ready = await harness.iosBridge.waitForReady(30_000);
+  }
+
+  const ua = String(ready?.userAgent || "");
+  const verMatch = ua.match(/Version\/([^\s]+)/);
+  const safariVer = verMatch ? verMatch[1] : sim.iosVersion;
+  const statedVersion = `Safari ${safariVer} (iOS ${sim.iosVersion} Simulator, ${sim.name})`;
+  log(`safari-ios: Mobile Safari bridge ready — ${statedVersion} (UA: ${ua})`);
+
+  const close = async () => {
+    log(`safari-ios: terminating Mobile Safari on ${sim.udid}`);
+    execText("xcrun", ["simctl", "terminate", sim.udid, "com.apple.mobilesafari"], 10_000);
+  };
+
+  return {
+    target: "safari-ios",
+    isHttpBridge: true,
+    sessionId: sim.udid,
+    capabilities: { userAgent: ua, platform: ready?.platform || "iOS", udid: sim.udid },
+    version: () => statedVersion,
+    resetPage: () => harness.iosBridge.resetPage(15_000),
+    navigate: () => harness.iosBridge.resetPage(15_000),
+    clickSelector: async () => {},
+    executeAsync: (fn, arg) => harness.iosBridge.evalPage(fn, arg, 50_000),
+    close,
+    driverLogs: () => "",
+  };
+}
+
+/**
+ * Spawns the W3C WebDriver server for `target` (or opens the `simctl openurl` HTTP bridge
+ * for `safari-ios`), opens a session, sets timeouts, and returns a unified handle.
  */
 export async function openWebDriverSession(target, opts = {}) {
+  if (target === "safari-ios") {
+    return openIosSimulatorBridge(opts.harness);
+  }
   const port = await findFreePort();
   const baseUrl = `http://127.0.0.1:${port}`;
   const cfg = driverConfigFor(target, port);
@@ -390,8 +449,9 @@ export async function openWebDriverSession(target, opts = {}) {
     );
 
     if (target === "safari-macos") {
-      // Keep the Safari window visible and sized on headless macOS VMs so timers and
-      // canvas.captureStream() are not background-throttled.
+      // Keep the Safari window visible, foregrounded, and sized on headless macOS VMs so
+      // timers and canvas.captureStream() are not background-throttled. Only activate Safari
+      // AFTER safaridriver has created its session (pre-launching Safari blocks safaridriver).
       await wdFetch(
         baseUrl,
         "POST",
@@ -402,6 +462,7 @@ export async function openWebDriverSession(target, opts = {}) {
       await wdFetch(baseUrl, "POST", `/session/${sessionId}/window/maximize`, {}, 15_000).catch((e) =>
         log(`${target}: window/maximize ignored (${e?.message || e})`),
       );
+      execText("osascript", ["-e", 'tell application "Safari" to activate'], 5_000);
     }
 
     const navigate = (url) => wdFetch(baseUrl, "POST", `/session/${sessionId}/url`, { url }, 30_000);

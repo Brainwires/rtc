@@ -3,7 +3,12 @@
 // offers only when asked with "request-offer").
 (() => {
   window.__interopDescriptions = window.__interopDescriptions || [];
+  window.__interopActiveStreams = window.__interopActiveStreams || [];
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const trackStream = (stream) => {
+    if (stream) window.__interopActiveStreams.push(stream);
+    return stream;
+  };
 
   async function until(fn, ms, what) {
     const end = Date.now() + ms;
@@ -66,7 +71,7 @@
       };
       requestAnimationFrame(tick);
     }
-    return stream;
+    return trackStream(stream);
   }
 
   let sharedAudioCtx = null;
@@ -97,7 +102,7 @@
     osc.connect(dst);
     osc.start();
     if (ctx.state === "suspended") ctx.resume().catch(() => {});
-    return dst.stream;
+    return trackStream(dst.stream);
   }
 
   // Prefer native mock capture via getUserMedia when enabled (e.g. Safari on headless macOS
@@ -133,7 +138,7 @@
         // For high-res simulcast (>= 960px), ensure mock camera delivers enough width, else
         // fall back to canvasStream(width, height).
         if (!width || width < 960 || !settings.width || settings.width >= 960) {
-          return { stream: gum, source: "getUserMedia", settings };
+          return { stream: trackStream(gum), source: "getUserMedia", settings };
         }
         gum.getTracks().forEach((t) => t.stop());
       }
@@ -145,7 +150,7 @@
     if (window.__useMockCapture) {
       const gum = await tryGetUserMedia({ audio: true, video: false });
       if (gum) {
-        return { stream: gum, source: "getUserMedia" };
+        return { stream: trackStream(gum), source: "getUserMedia" };
       }
     }
     return { stream: audioStream(), source: "AudioContext" };
