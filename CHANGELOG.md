@@ -11,7 +11,8 @@ the released sections below stay byte for byte what their tags have
 definitions at the end of the file belong to the upstream entries under "Upstream changes
 merged"; the first definition of a label is the one that counts. -->
 
-[Unreleased]: https://github.com/Brainwires/rtci/compare/v0.8.3...HEAD
+[Unreleased]: https://github.com/Brainwires/rtci/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/Brainwires/rtci/compare/v0.8.3...v0.9.0
 [0.8.3]: https://github.com/Brainwires/rtci/compare/v0.8.0...v0.8.3
 [0.8.0]: https://github.com/Brainwires/rtci/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/Brainwires/rtci/compare/v0.6.13...v0.7.0
@@ -51,13 +52,16 @@ merged"; the first definition of a label is the one that counts. -->
 
 ## [Unreleased]
 
-Pre-1.0 API stabilisation work targeting `0.9.0` (roadmap issue `#110`,
-[docs/stability.md](docs/stability.md)). See the full before/after upgrade guide in
+## [0.9.0] - 2026-12-13
+
+Pre-1.0 API stabilisation release (`#110`, [docs/stability.md](docs/stability.md)), NSA CNSA 2.0 /
+FIPS 140-3 / FIPS 204 `ML-DSA-87` DTLS 1.3 authentication, and external SFU & native libwebrtc
+field interop (`#108`). See the full before/after upgrade guide in
 [docs/migration-0.9.md](docs/migration-0.9.md).
 
 ### Breaking changes
 
-- **Workspace version bump (`0.9.0-dev`):** Bumped all workspace crates to `0.9.0-dev` for the
+- **Workspace version bump (`0.9.0`):** Bumped all 26 published workspace crates to `0.9.0` for the
   coordinated pre-1.0 breaking release (`#110`).
 - **Typed per-crate `#[non_exhaustive]` errors & removal of `Error::Other*` (`#110`):**
   - Replaced `rtci_shared::error::Error` across `rtci`'s public API with top-level `rtci::Error`
@@ -145,6 +149,9 @@ Pre-1.0 API stabilisation work targeting `0.9.0` (roadmap issue `#110`,
   - Updated `.github/workflows/release.yml` with SHA-pinned `cargo-cyclonedx` (`rtci-sbom.cdx.json`),
     deterministic source archive + `SHA256SUMS`, `actions/attest-build-provenance`, and
     `actions/attest-sbom`.
+- **Native libwebrtc & External SFU Field Interop (`#108`):**
+  - Added native `libwebrtc` peer and external SFU interop suites (`mediasoup`, `Janus`, `LiveKit`)
+    under `scripts/test-env/peers/` and `scripts/test-env/interop/sfu-servers.spec.mjs`.
 
 ### Documentation
 

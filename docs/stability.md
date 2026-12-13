@@ -15,7 +15,7 @@ For the per-enum `#[non_exhaustive]` decision rule and workspace inventory, see
 This workspace adheres to [Semantic Versioning 2.0.0](https://semver.org/) and follows Cargo's
 compatibility rules for `0.x` vs `1.x`.
 
-### Pre-1.0 (`0.x`, current line: `0.9.0-dev`)
+### Pre-1.0 (`0.x`, current line: `0.9.0`)
 
 - **Patch releases (`0.X.Y`)** are strictly backwards-compatible: bug fixes, performance
   improvements, and additive API changes (new methods, new types, new variants on
@@ -66,7 +66,7 @@ Pre-release versions follow increasing stability:
 
 ## Workspace Crate Stability Tiers
 
-As of `0.9.0-dev`, the workspace contains **33** packages: **26** published to crates.io (all
+As of `0.9.0`, the workspace contains **33** packages: **26** published to crates.io (all
 sharing the workspace version, including `rtci-c`) and **7** unpublished packages
 (`publish = false`), alongside standalone fuzz, benchmark, and interop-peer packages outside the
 workspace.
