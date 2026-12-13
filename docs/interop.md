@@ -9,7 +9,10 @@ n/a. The claims these cells prove are rows of [conformance/w6.md](conformance/w6
 
 | Peer | Kind | Version | Licence | Upstream | Where it runs |
 |---|---|---|---|---|---|
-| Chromium, Firefox, WebKit | browsers | the Playwright 1.64.1 image's builds: Chromium 156.0.8078.4, Firefox 157.0, WebKit 27.2 (Linux) | - | [playwright](https://github.com/microsoft/playwright) | `interop/*.spec.mjs`, headless |
+| Chromium, Firefox, WebKit | browsers (Linux) | Playwright 1.64.1 image builds: Chromium 156.0.8078.80, Firefox 157.0, WebKit 27.2 (Linux x64) | - | [playwright](https://github.com/microsoft/playwright) | `interop/*.spec.mjs`, headless |
+| Safari (macOS) | native browser (macOS) | Safari 27.2 (macOS 15.8.3) | - | Apple WebKit / Safari (`safaridriver`) | `interop/browser-matrix.spec.mjs` (`interop (safari-macos)` shard) |
+| Safari (iOS Simulator) | native mobile browser (iOS) | Safari 26.2 (iOS 26.2 Simulator, iPhone SE 3rd gen) | - | Apple WebKit / Mobile Safari (`simctl` HTTP bridge) | `interop/browser-matrix.spec.mjs` (`interop (safari-ios)` shard) |
+| Microsoft Edge (Windows) | native browser (Windows) | Microsoft Edge 158.0.0.0 (Windows 10.0.26100) | - | Microsoft Edge (Chromium / Playwright `msedge` channel) | `interop/browser-matrix.spec.mjs` (`interop (edge-windows)` shard) |
 | webrtc-rs `webrtc` | Rust, the pre-sans-I/O line (its own DTLS, SCTP, ICE) | 0.17.3 | MIT OR Apache-2.0 | [webrtc-rs/webrtc](https://github.com/webrtc-rs/webrtc) | `tests/*_interop.rs`, in-process, every platform CI tests |
 | Pion (`pion`) | Go; its own ICE, DTLS, SCTP, SRTP, RTP and interceptors | `github.com/pion/webrtc/v4` v4.2.29 (pion/ice v4.4.9, pion/dtls v3.1.16, pion/sctp v1.12.1, pion/srtp v3.1.3, pion/interceptor v0.1.51; `peers/pion/image/go.sum`), Go 1.27.4 | MIT | [pion/webrtc](https://github.com/pion/webrtc) | `peers/pion`, in the test image, built offline from the image's module cache |
 | str0m (`str0m`) | Rust, sans-I/O; its own ICE agent (`is`), DTLS (`dimpl`, 1.2 and 1.3), SCTP (`sctp-proto`), SRTP | str0m 0.26.0, `rust-crypto` backend (dimpl 0.9.0, str0m-rust-crypto 0.7.0, is 0.12.1, sctp-proto 0.10.9; `peers/str0m/Cargo.lock`) | MIT OR Apache-2.0 | [algesten/str0m](https://github.com/algesten/str0m) | `peers/str0m`, a crate outside the workspace, built `--locked` in the test image |
@@ -50,26 +53,57 @@ RFC text.
 
 ## Matrix
 
-The matrix of the release gate run for 0.6.10 (the full CI run a release candidate must pass): test-env run
-[47885015906](https://github.com/Brainwires/rtci/actions/runs/47885015906) on the 0.6.10 candidate branch at
-`619f98b6` (2026-12-07), as its `interop gate` job wrote it (`scripts/test-env/interop/matrix.mjs`,
-the `test-env-gate-1` artifact's `interop-matrix.md`), unedited.
+The matrix of the 0.9.0 / #105 6-browser cross-platform gate run: test-env run
+[49103154304](https://github.com/Brainwires/rtci/actions/runs/49103154304) on `475d3764`
+(2026-12-13, merged as `788db97c`), as its `interop gate` job wrote it
+(`scripts/test-env/interop/matrix.mjs`, the `test-env-gate-2` artifact's `interop-matrix.md`),
+unedited.
 
-- Browsers: Playwright 1.64.1 on Linux (the test image `mcr.microsoft.com/playwright:v1.64.1-noble`):
-  Chromium 156.0.8078.4, Firefox 157.0, WebKit 27.2 (Playwright's builds, headless). A `-mdns`
-  column is the same browser on a LAN with its candidates hidden behind mDNS names
-  (`interop/mdns.spec.mjs`); `-` is a test that project does not run.
-- Peers: the versions in [The peers](#the-peers). A cell named "(peer offers)" has the peer make
-  the offer, "(Rust offers)" has Rust make it.
-- Not covered: Safari on Apple platforms, mobile browsers, H.264 with Firefox.
+- Cross-platform browsers (6 real browser targets with stated exact versions recorded on every run):
+  - Linux (`mcr.microsoft.com/playwright:v1.64.1-noble`): Chromium 156.0.8078.80, Firefox 157.0, WebKit 27.2.
+  - macOS (`macos-15`, native `safaridriver`): Safari 27.2 (macOS 15.8.3).
+  - iOS (`macos-15`, iOS 26.2 Simulator Mobile Safari): Safari 26.2 (iOS 26.2 Simulator, iPhone SE 3rd generation).
+  - Windows (`windows-latest`, native Microsoft Edge): Microsoft Edge 158.0.0.0 (Windows 10.0.26100).
+  - A `-mdns` column is the same Linux browser on a LAN with its candidates hidden behind mDNS names
+    (`interop/mdns.spec.mjs`); `-` is a test that project does not run.
+- Peers: all 6 independent stacks in [The peers](#the-peers) (`aiortc`, `gstreamer`, `libdatachannel`, `libwebrtc`, `pion`, `str0m`).
+- External SFUs: `mediasoup`, `janus`, `livekit`.
+- Optional Android targets (`chrome-android`, `firefox-android`): supported by `scripts/test-env/interop/run-native.mjs` and the manual `interop-android` dispatch stage when an Android emulator/device is attached.
 
 To refresh it for a release, take the `interop-matrix.md` of that release's test-env run (its
 `test-env-gate-<attempt>` artifact) and replace the tables below.
 
-### Browsers (run 47885015906)
+### Browser versions
+
+| browser | version |
+|---|---|
+| chromium | Chromium 156.0.8078.80 (Linux 7.0.0-1020-azure x64) |
+| edge-windows | Microsoft Edge 158.0.0.0 (Windows 10.0.26100) |
+| firefox | Firefox 157.0 (Linux 7.0.0-1020-azure x64) |
+| safari-ios | Safari 26.2 (iOS 26.2 Simulator, iPhone SE (3rd generation)) |
+| safari-macos | Safari 27.2 (macOS 15.8.3) |
+| webkit | WebKit 27.2 (Linux 7.0.0-1018-aws x64) |
+
+### Cross-platform browsers
+
+| test | chromium | edge-windows | firefox | safari-ios | safari-macos | webkit |
+|---|---|---|---|---|---|---|
+| matrix: data channel ordered | pass | pass | pass | pass | pass | pass |
+| matrix: DTLS and SRTP are negotiated | pass (DTLS 1.3, X25519MLKEM768, rtci client) | pass (DTLS 1.3, X25519MLKEM768, rtci client) | pass (DTLS 1.3, X25519MLKEM768, rtci client) | pass (DTLS 1.2, secp256r1, rtci client) | pass (DTLS 1.3, secp256r1, rtci client) | pass (DTLS 1.3, secp256r1, rtci client) |
+| matrix: DTLS key exchange group, Rust offers | pass (DTLS 1.3, X25519MLKEM768, rtci server) | pass (DTLS 1.3, X25519MLKEM768, rtci server) | pass (DTLS 1.3, X25519MLKEM768, rtci server) | pass (DTLS 1.2, x25519, rtci server) | pass (DTLS 1.3, x25519, rtci server) | pass (DTLS 1.3, x25519, rtci server) |
+| matrix: reflect audio Opus | pass | pass | pass | na-env (headless iOS Simulator keeps AudioContext suspended without a UIKit touch gesture and has no microphone capture) | pass | pass |
+| matrix: reflect video VP8 | pass | pass | pass | pass | pass | pass |
+| matrix: reflect video H264 | pass | pass | na-env (the test image's firefox has no video/H264 encoder) | pass | pass | pass |
+| matrix: reflect video H265 | na-browser (this browser has no video/H265 encoder) | na-browser (this browser has no video/H265 encoder) | na-browser (this browser has no video/H265 encoder) | na-env (iOS Simulator received reflected H.265 RTP packets from rtci but assembled/decoded 0 frames (no HEVC decode in headless Simulator VM)) | pass | na-browser (this browser has no video/H265 encoder) |
+| matrix: simulcast: three RIDs reach Rust | pass | pass | pass | pass | pass | na-browser (the browser encodes layer q at 1280 px wide, not a quarter of the 1280 px input: its encoder does not do simulcast (one stream from the full frame,  |
+| matrix: ICE restart keeps the data channel | pass | pass | pass | pass | pass | pass |
+| matrix: relay only through rtci-turn | pass | pass | pass | pass | pass | pass |
+
+### Browsers
 
 | test | chromium | chromium-mdns | firefox | firefox-mdns | webkit | webkit-mdns |
 |---|---|---|---|---|---|---|
+| C API (rtci-c): browser data channel text and binary echo | pass | - | pass | - | pass | - |
 | chrome profile: data channel ordered | pass | - | pass | - | pass | - |
 | chrome profile: audio and video both ways | pass | - | pass | - | pass | - |
 | chrome profile: renegotiation, Rust offers a new channel | pass | - | pass | - | pass | - |
@@ -80,6 +114,8 @@ To refresh it for a release, take the `interop-matrix.md` of that release's test
 | ULPFEC in RED from the browser: its FEC rebuilds video netem drops, without NACK, counted by Rust | pass | - | pass | - | pass | - |
 | ULPFEC in RED to the browser: the browser rebuilds the media packets Rust's sender lost, without NACK | pass | - | pass | - | pass | - |
 | relay only: the browser reaches Rust through coturn | pass | - | pass | - | pass | - |
+| relay only: the browser reaches Rust through rtci-turn | pass | - | pass | - | pass | - |
+| relay only (TCP): the browser reaches Rust through rtci-turn | pass | - | pass | - | pass | - |
 | ICE-TCP: the browser's active candidate reaches Rust's passive one | na-browser (this browser gathered no TCP candidate [its icecandidate events:) | - | pass | - | na-browser (this browser gathered no TCP candidate [its icecandidate events:) | - |
 | ICE-TCP: built into the engine with UDP blocked, the browser reaches an engine-gathered TCP candidate | na-browser (this browser gathered no TCP candidate [its icecandidate events:) | - | pass | - | na-browser (this browser gathered no TCP candidate [its icecandidate events:) | - |
 | Rust offers media, the browser answers and decodes it | pass | - | pass | - | pass | - |
@@ -106,12 +142,18 @@ To refresh it for a release, take the `interop-matrix.md` of that release's test
 | simulcast with RTX: every layer is repaired under netem | pass | - | pass | - | na-browser (the browser encodes layer q at 1280 px wide, not a quarter of the 1280 px input: its encoder does not do simulcast (one stream from the full frame,  | - |
 | getStats: RTP counters agree with the Rust side's | pass | - | pass | - | pass | - |
 | a codec of another clock rate mid-stream: one SSRC, the default | pass | - | pass | - | pass | - |
-| a codec of another clock rate mid-stream, an SSRC per clock rate (with_ssrc_per_clock_rate(true)): the browser follows Rust to each new SSRC | na-browser (libwebrtc keeps the track on the signalled SSRC and stops counting when Rust moves to a new SSRC for another clock rate [observed: Opus on SSRC 2954 | - | pass | - | na-browser (libwebrtc keeps the track on the signalled SSRC and stops counting when Rust moves to a new SSRC for another clock rate [observed: Opus on SSRC 6767 | - |
+| a codec of another clock rate mid-stream, an SSRC per clock rate (with_ssrc_per_clock_rate(true)): the browser follows Rust to each new SSRC | na-browser (libwebrtc keeps the track on the signalled SSRC and stops counting when Rust moves to a new SSRC for another clock rate [observed: Opus on SSRC 1028 | - | pass | - | na-browser (libwebrtc keeps the track on the signalled SSRC and stops counting when Rust moves to a new SSRC for another clock rate [observed: Opus on SSRC 2065 | - |
 | a codec of another clock rate mid-stream, the browser offering: one SSRC, the default | pass | - | pass | - | pass | - |
-| a codec of another clock rate mid-stream, the browser offering, an SSRC per clock rate (with_ssrc_per_clock_rate(true)): it follows Rust to each new SSRC | na-browser (libwebrtc keeps the track on the signalled SSRC and stops counting when Rust moves to a new SSRC for another clock rate [observed: Opus on SSRC 3804 | - | pass | - | na-browser (libwebrtc keeps the track on the signalled SSRC and stops counting when Rust moves to a new SSRC for another clock rate [observed: Opus on SSRC 3015 | - |
+| a codec of another clock rate mid-stream, the browser offering, an SSRC per clock rate (with_ssrc_per_clock_rate(true)): it follows Rust to each new SSRC | na-browser (libwebrtc keeps the track on the signalled SSRC and stops counting when Rust moves to a new SSRC for another clock rate [observed: Opus on SSRC 3979 | - | pass | - | na-browser (libwebrtc keeps the track on the signalled SSRC and stops counting when Rust moves to a new SSRC for another clock rate [observed: Opus on SSRC 5826 | - |
 | loss recovery with the browser's SSRCs unsignalled: RTX is associated by its payload type | pass | - | pass | - | pass | - |
 | SCTP: a gap filled through a closed receive window, the default: taken with nothing dropped | pass | - | pass | - | pass | - |
 | SCTP: a gap filled through a closed receive window, with_sctp_zero_window_renege(true): the browser sends the reneged chunk again | na-browser (the browser's SCTP stack (dcSCTP: libwebrtc's, Firefox's since 146, Mozilla bug 1997590) never sends again a chunk a Gap Ack Block acknowledged, so  | - | na-browser (the browser's SCTP stack (dcSCTP: libwebrtc's, Firefox's since 146, Mozilla bug 1997590) never sends again a chunk a Gap Ack Block acknowledged, so  | - | na-browser (the browser's SCTP stack (dcSCTP: libwebrtc's, Firefox's since 146, Mozilla bug 1997590) never sends again a chunk a Gap Ack Block acknowledged, so  | - |
+| video receive pipeline matches Chromium-to-Chromium freeze count and jitter-buffer delay within 10% under netem | pass | - | na-browser (ReceiveConfig::chrome() parity cell compares rtci-video against Chromium-to-Chromium libwebrtc on the same netem trace) | - | na-browser (ReceiveConfig::chrome() parity cell compares rtci-video against Chromium-to-Chromium libwebrtc on the same netem trace) | - |
+| audio NetEQ: Opus at 5% loss and 100 ms jitter with concealment measured | pass | - | pass | - | pass | - |
+| SFU simulcast: two subscribers on differently capped links receive different layers and switch without >1s freeze | pass | - | na-browser (SFU 3-layer simulcast bandwidth-capped layer-switching cell requires Chromium's VP8 simulcast + video-layers-allocation00 + TWCC stack) | - | na-browser (SFU 3-layer simulcast bandwidth-capped layer-switching cell requires Chromium's VP8 simulcast + video-layers-allocation00 + TWCC stack) | - |
+| WHIP ingest and WHEP playback | pass | - | pass | - | pass | - |
+| rtci sends 3-layer simulcast that browser decodes and switches between | pass | - | na-browser (3-layer simulcast resolution-switching verification with requestVideoFrameCallback targets Chromium) | - | na-browser (3-layer simulcast resolution-switching verification with requestVideoFrameCallback targets Chromium) | - |
+| rtci sends L3T3 SVC VP9 that browser decodes and switches between | pass | - | na-browser (VP9 L3T3 SVC + AOM Dependency Descriptor verification targets Chromium) | - | na-browser (VP9 L3T3 SVC + AOM Dependency Descriptor verification targets Chromium) | - |
 | data channel ordered | pass | - | pass | - | pass | - |
 | data channel unordered | pass | - | pass | - | pass | - |
 | data channel unreliable (maxRetransmits 0) | pass | - | pass | - | pass | - |
@@ -120,7 +162,8 @@ To refresh it for a release, take the `interop-matrix.md` of that release's test
 | renegotiation: the browser adds a channel | pass | - | pass | - | pass | - |
 | renegotiation: Rust offers a new channel | pass | - | pass | - | pass | - |
 | ICE restart keeps the data channel | pass | - | pass | - | pass | - |
-| DTLS and SRTP are negotiated | pass | - | pass | - | pass | - |
+| DTLS and SRTP are negotiated | pass (DTLS 1.3, X25519MLKEM768, rtci client) | - | pass (DTLS 1.3, X25519MLKEM768, rtci client) | - | pass (DTLS 1.3, secp256r1, rtci client) | - |
+| DTLS key exchange group, Rust offers | pass (DTLS 1.3, X25519MLKEM768, rtci server) | - | pass (DTLS 1.3, X25519MLKEM768, rtci server) | - | pass (DTLS 1.3, x25519, rtci server) | - |
 | reflect video VP8 | pass | - | pass | - | pass | - |
 | reflect video VP9 | pass | - | pass | - | pass | - |
 | reflect video H264 | pass | - | na-env (the test image's firefox has no video/H264 encoder) | - | pass | - |
@@ -144,62 +187,94 @@ To refresh it for a release, take the `interop-matrix.md` of that release's test
 | mDNS-hidden browser candidates resolve on the Rust side | - | pass | - | pass | - | na-env (the test image runs no Avahi daemon, which WebKitGTK / WPE register their mDNS candidate names with) |
 | mDNS-hidden browser candidates resolve on the Rust side by query, with no announcement | - | pass | - | pass | - | na-env (the test image runs no Avahi daemon, which WebKitGTK / WPE register their mDNS candidate names with) |
 
-### Peers (run 47885015906)
+### Peers
 
-| test | aiortc | pion | str0m |
+| test | aiortc | gstreamer | libdatachannel | libwebrtc | pion | str0m |
+|---|---|---|---|---|---|---|
+| data channel ordered (peer offers) | pass | pass | pass | pass | pass | pass |
+| data channel ordered (Rust offers) | pass | pass | pass | pass | pass | pass |
+| data channel unordered (peer offers) | pass | pass | pass | pass | pass | pass |
+| data channel unordered (Rust offers) | pass | pass | pass | pass | pass | pass |
+| data channel unreliable (maxRetransmits 0) (peer offers) | pass | pass | pass | pass | pass | pass |
+| data channel unreliable (maxRetransmits 0) (Rust offers) | pass | pass | pass | pass | pass | pass |
+| data channel partial reliability (maxPacketLifeTime 3000 ms) (peer offers) | pass | pass | pass | pass | pass | pass |
+| data channel partial reliability (maxPacketLifeTime 3000 ms) (Rust offers) | pass | pass | pass | pass | pass | pass |
+| data channel 64 KiB binary messages (peer offers) | pass | pass | pass | pass | pass | pass |
+| data channel 64 KiB binary messages (Rust offers) | pass | pass | pass | pass | pass | pass |
+| data channel 256 KiB message (peer offers) | pass | na-peer (this peer states a max-message-size of 65536) | pass | pass | pass | pass |
+| data channel 256 KiB message (Rust offers) | pass | na-peer (this peer states a max-message-size of 65536) | pass | pass | pass | pass |
+| data channel negotiated (id 5) (peer offers) | pass | pass | pass | pass | pass | pass |
+| data channel negotiated (id 5) (Rust offers) | pass | pass | pass | pass | pass | pass |
+| renegotiation: the peer adds a channel | pass | pass | pass | pass | pass | pass |
+| renegotiation: Rust offers a new channel | pass | na-peer (GStreamer webrtcbin 1.24.2 answers a=setup:active on a renegotiation offer even when already DTLS server (passive), violating RFC 8842 section 5.3 and  | pass | pass | pass | pass |
+| audio Opus both ways (peer offers, Rust reflects) | pass | pass | pass | pass | pass | pass |
+| audio Opus both ways (Rust offers and streams its fixture) | pass | pass | pass | pass | pass | pass |
+| video VP8 both ways (peer offers, Rust reflects) | pass | pass | pass | pass | pass | pass |
+| video VP8 both ways (Rust offers and streams its fixture) | pass | pass | pass | pass | pass | pass |
+| video VP9 both ways (peer offers, Rust reflects) | na-peer (aiortc has no VP9 codec) | pass | pass | pass | pass | pass |
+| video VP9 both ways (Rust offers and streams its fixture) | na-peer (aiortc has no VP9 codec) | pass | pass | pass | pass | pass |
+| video H264 both ways (peer offers, Rust reflects) | pass | pass | pass | pass | pass | pass |
+| video H264 both ways (Rust offers and streams its fixture) | pass | pass | pass | pass | pass | pass |
+| RTCP: SR and RR both ways, PLI and FIR from the peer, transport-cc feedback from Rust | pass | pass | pass | na-peer (libwebrtc's public RTCPeerConnection / RtpReceiver API does not expose a method to manually trigger RTCP PLI or FIR feedback on demand (VideoReceiveStr | pass | pass |
+| loss recovery: NACK and RTX repair the peer's video under netem (peer offers) | pass | pass | pass | pass | pass | pass |
+| loss recovery: Rust repairs its video to the peer under netem (Rust offers) | pass | pass | na-peer (libdatachannel has RtcpNackResponder for sender-side retransmission and RTX wrapping, but no receiver-side NACK generator to request retransmissions on | pass | pass | pass |
+| non-trickle: every candidate in the description (peer offers) | pass | pass | pass | pass | pass | pass |
+| non-trickle: every candidate in the description (Rust offers) | pass | pass | pass | pass | pass | pass |
+| trickle: candidates sent as they are gathered (peer offers) | na-peer (aiortc gathers every candidate while it applies a local description and emits no icecandidate events: its descriptions carry all its candidates, none i | pass | pass | pass | pass | pass |
+| ICE restart by the peer keeps the data channel | na-peer (aiortc has no ICE restart) | na-peer (GStreamer webrtcbin 1.24.2 does not implement ICE restart and reuses the existing libnice credentials on both local and remote restart offers) | na-peer (libdatachannel's ICE agent (libjuice) does not support ICE restart) | pass | pass | pass |
+| ICE restart by Rust keeps the data channel | na-peer (aiortc has no ICE restart) | na-peer (GStreamer webrtcbin 1.24.2 does not implement ICE restart and reuses the existing libnice credentials on both local and remote restart offers) | na-peer (libdatachannel's ICE agent (libjuice) does not support ICE restart) | pass | pass | pass |
+| relay only through coturn over UDP (peer offers) | pass | pass | na-peer (libdatachannel's TransportPolicy::Relay only filters non-relay candidates from onLocalCandidate and is never passed to libjuice, which still gathers ho | pass | pass | na-peer (str0m has no TURN client: address discovery, STUN and TURN are left to the application) |
+| relay only through coturn over TCP (peer offers) | pass | pass | na-peer (libjuice supports TURN relays over UDP only, not TURN over TCP) | pass | pass | na-peer (str0m has no TURN client: address discovery, STUN and TURN are left to the application) |
+| relay only through coturn over TLS (peer offers) | pass | pass | na-peer (libjuice supports TURN relays over UDP only, not TURN over TLS) | na-peer (webrtc-sdk/libwebrtc does not expose PeerConnectionDependencies::tls_cert_verifier, so BoringSSL verifies TURN-over-TLS certificates only against its c | pass | na-peer (str0m has no TURN client: address discovery, STUN and TURN are left to the application) |
+| ICE-TCP: the peer's active candidate reaches Rust's passive one | na-peer (aioice gathers UDP host, server-reflexive and relayed candidates only: TCP is only its way to a TURN server) | pass | na-peer (libjuice's ICE-TCP write path drops/fails connections on EAGAIN under bulk DataChannel bursts and cannot report selected passive remote TCP candidates) | pass | na-peer (Pion's ICE agent gathers TCP candidates only through a TCPMux, as passive ones: it has no active TCP candidate to reach a passive one) | pass |
+| ICE-TCP: built into the engine with UDP blocked, the peer reaches an engine-gathered TCP candidate | na-peer (aioice gathers UDP host, server-reflexive and relayed candidates only: TCP is only its way to a TURN server) | pass | na-peer (libjuice's ICE-TCP write path drops/fails connections on EAGAIN under bulk DataChannel bursts and cannot report selected passive remote TCP candidates) | pass | pass | pass |
+| mDNS-hidden peer candidates resolve on the Rust side | na-peer (aioice resolves a remote .local candidate but never hides its own host candidates behind an mDNS name) | na-peer (libnice 0.1.21 / GStreamer webrtcbin 1.24.2 gathers host candidates with interface IP addresses directly and does not hide them behind .local mDNS name | na-peer (libdatachannel / libjuice gathers host candidates with interface IP addresses directly and does not hide them behind .local mDNS names) | na-peer (standalone webrtc-sdk/libwebrtc does not register a webrtc::MdnsResponderInterface (mDNS candidate obfuscation is provided by browser embedders such as | pass | na-peer (str0m neither registers nor resolves mDNS (.local) candidate names: candidates are addresses the application gives it) |
+| DTLS and SRTP: both sides agree on version, cipher suite and SRTP profile (peer offers) | pass | pass | pass | pass | pass | pass |
+| DTLS and SRTP: both sides agree on version, cipher suite and SRTP profile (Rust offers) | pass | pass | pass | pass | pass | pass |
+| DTLS 1.3: a peer that prefers it negotiates DTLS 1.3 with Rust (peer offers) | na-peer (aiortc's DTLS is OpenSSL's DTLS_METHOD, DTLS 1.2 at most) | na-peer (GStreamer's dtls plugin uses OpenSSL's DTLS_method(), which negotiates DTLS 1.2 at most) | na-peer (libdatachannel's OpenSSL DTLS transport uses DTLS_method(), which negotiates DTLS 1.2 at most) | pass | na-peer (Pion's DTLS (pion/dtls v3) speaks DTLS 1.2 only) | pass |
+| DTLS 1.3: a peer that prefers it negotiates DTLS 1.3 with Rust (Rust offers) | na-peer (aiortc's DTLS is OpenSSL's DTLS_METHOD, DTLS 1.2 at most) | na-peer (GStreamer's dtls plugin uses OpenSSL's DTLS_method(), which negotiates DTLS 1.2 at most) | na-peer (libdatachannel's OpenSSL DTLS transport uses DTLS_method(), which negotiates DTLS 1.2 at most) | pass | na-peer (Pion's DTLS (pion/dtls v3) speaks DTLS 1.2 only) | pass |
+| renegotiation: the peer adds a video track, then removes it, audio keeps flowing | pass | pass | pass | pass | pass | pass |
+| rollback: an abandoned local offer leaves the session usable | na-peer (aiortc cannot roll back a description) | na-peer (GStreamer webrtcbin 1.24.2 does not implement SDP rollback in set-local-description) | pass | pass | na-peer (Pion does not take a rollback description) | pass |
+| glare: Rust rolls its offer back, answers, and offers again | pass | pass | pass | pass | pass | pass |
+| simulcast: three RIDs from the peer reach Rust | na-peer (aiortc sends one encoding per sender: no simulcast) | na-peer (GStreamer webrtcbin 1.24.2 has no public API to configure outbound simulcast RID layers on a transceiver) | pass | pass | pass | pass |
+| simulcast without MID or RID on the wire: the layers' declared SSRCs reach Rust's section | na-peer (aiortc sends one encoding per sender: no simulcast) | na-peer (GStreamer webrtcbin 1.24.2 has no public API to configure outbound simulcast RID layers on a transceiver) | na-peer (libdatachannel strips all a=ssrc: lines from SDP whenever a=rid: is present on a media section, so simulcast layers cannot be declared by a=ssrc withou | na-peer (libwebrtc always writes MID and RID RTP header extensions on RID-configured simulcast encodings and offers no public API to suppress them) | pass | na-peer (str0m always writes the MID and RID header extensions on the layers it sends) |
+| balanced: Rust's offer with a transport per media type, the peer bundles it | pass | pass | pass | pass | pass | pass |
+| balanced, answered without BUNDLE: a transport per media type | na-peer (aiortc answers an offer without a BUNDLE group with one (a=group:BUNDLE 0 1), then still runs an ICE connection per section; the offerer bundles by tha | pass | na-peer (libdatachannel runs one ICE transport and one DTLS transport per PeerConnection and always bundles every media section under a single a=group:BUNDLE) | pass | na-peer (Pion runs one ICE and one DTLS transport per PeerConnection: in an answer it rejects (port 0) every section outside the offer's BUNDLE group, and with  | na-peer (str0m runs one ICE transport per session: every m-line must be bundled) |
+| unbundled: the peer offers a transport per section, without a BUNDLE group | pass | pass | na-peer (libdatachannel runs one ICE transport and one DTLS transport per PeerConnection and always bundles every media section under a single a=group:BUNDLE) | pass | na-peer (Pion runs one ICE and one DTLS transport per PeerConnection: in an answer it rejects (port 0) every section outside the offer's BUNDLE group, and with  | na-peer (str0m runs one ICE transport per session: every m-line must be bundled) |
+
+### External SFUs
+
+| test | mediasoup | janus | livekit |
 |---|---|---|---|
-| data channel ordered (peer offers) | pass | pass | pass |
-| data channel ordered (Rust offers) | pass | pass | pass |
-| data channel unordered (peer offers) | pass | pass | pass |
-| data channel unordered (Rust offers) | pass | pass | pass |
-| data channel unreliable (maxRetransmits 0) (peer offers) | pass | pass | pass |
-| data channel unreliable (maxRetransmits 0) (Rust offers) | pass | pass | pass |
-| data channel partial reliability (maxPacketLifeTime 3000 ms) (peer offers) | pass | pass | pass |
-| data channel partial reliability (maxPacketLifeTime 3000 ms) (Rust offers) | pass | pass | pass |
-| data channel 64 KiB binary messages (peer offers) | pass | pass | pass |
-| data channel 64 KiB binary messages (Rust offers) | pass | pass | pass |
-| data channel 256 KiB message (peer offers) | pass | pass | pass |
-| data channel 256 KiB message (Rust offers) | pass | pass | pass |
-| data channel negotiated (id 5) (peer offers) | pass | pass | pass |
-| data channel negotiated (id 5) (Rust offers) | pass | pass | pass |
-| renegotiation: the peer adds a channel | pass | pass | pass |
-| renegotiation: Rust offers a new channel | pass | pass | pass |
-| audio Opus both ways (peer offers, Rust reflects) | pass | pass | pass |
-| audio Opus both ways (Rust offers and streams its fixture) | pass | pass | pass |
-| video VP8 both ways (peer offers, Rust reflects) | pass | pass | pass |
-| video VP8 both ways (Rust offers and streams its fixture) | pass | pass | pass |
-| video VP9 both ways (peer offers, Rust reflects) | na-peer (aiortc has no VP9 codec) | pass | pass |
-| video VP9 both ways (Rust offers and streams its fixture) | na-peer (aiortc has no VP9 codec) | pass | pass |
-| video H264 both ways (peer offers, Rust reflects) | pass | pass | pass |
-| video H264 both ways (Rust offers and streams its fixture) | pass | pass | pass |
-| RTCP: SR and RR both ways, PLI and FIR from the peer, transport-cc feedback from Rust | pass | pass | pass |
-| loss recovery: NACK and RTX repair the peer's video under netem (peer offers) | pass | pass | pass |
-| loss recovery: Rust repairs its video to the peer under netem (Rust offers) | pass | pass | pass |
-| non-trickle: every candidate in the description (peer offers) | pass | pass | pass |
-| non-trickle: every candidate in the description (Rust offers) | pass | pass | pass |
-| trickle: candidates sent as they are gathered (peer offers) | na-peer (aiortc gathers every candidate while it applies a local description and emits no icecandidate events: its descriptions carry all its candidates, none i | pass | pass |
-| ICE restart by the peer keeps the data channel | na-peer (aiortc has no ICE restart) | pass | pass |
-| ICE restart by Rust keeps the data channel | na-peer (aiortc has no ICE restart) | pass | pass |
-| relay only through coturn over UDP (peer offers) | pass | pass | na-peer (str0m has no TURN client: address discovery, STUN and TURN are left to the application) |
-| relay only through coturn over TCP (peer offers) | pass | pass | na-peer (str0m has no TURN client: address discovery, STUN and TURN are left to the application) |
-| relay only through coturn over TLS (peer offers) | pass | pass | na-peer (str0m has no TURN client: address discovery, STUN and TURN are left to the application) |
-| ICE-TCP: the peer's active candidate reaches Rust's passive one | na-peer (aioice gathers UDP host, server-reflexive and relayed candidates only: TCP is only its way to a TURN server) | na-peer (Pion's ICE agent gathers TCP candidates only through a TCPMux, as passive ones: it has no active TCP candidate to reach a passive one) | pass |
-| ICE-TCP: built into the engine with UDP blocked, the peer reaches an engine-gathered TCP candidate | na-peer (aioice gathers UDP host, server-reflexive and relayed candidates only: TCP is only its way to a TURN server) | pass | pass |
-| mDNS-hidden peer candidates resolve on the Rust side | na-peer (aioice resolves a remote .local candidate but never hides its own host candidates behind an mDNS name) | pass | na-peer (str0m neither registers nor resolves mDNS (.local) candidate names: candidates are addresses the application gives it) |
-| DTLS and SRTP: both sides agree on version, cipher suite and SRTP profile (peer offers) | pass | pass | pass |
-| DTLS and SRTP: both sides agree on version, cipher suite and SRTP profile (Rust offers) | pass | pass | pass |
-| DTLS 1.3: a peer that prefers it negotiates DTLS 1.3 with Rust (peer offers) | na-peer (aiortc's DTLS is OpenSSL's DTLS_METHOD, DTLS 1.2 at most) | na-peer (Pion's DTLS (pion/dtls v3) speaks DTLS 1.2 only) | pass |
-| DTLS 1.3: a peer that prefers it negotiates DTLS 1.3 with Rust (Rust offers) | na-peer (aiortc's DTLS is OpenSSL's DTLS_METHOD, DTLS 1.2 at most) | na-peer (Pion's DTLS (pion/dtls v3) speaks DTLS 1.2 only) | pass |
-| renegotiation: the peer adds a video track, then removes it, audio keeps flowing | pass | pass | pass |
-| rollback: an abandoned local offer leaves the session usable | na-peer (aiortc cannot roll back a description) | na-peer (Pion does not take a rollback description) | pass |
-| glare: Rust rolls its offer back, answers, and offers again | pass | pass | pass |
-| simulcast: three RIDs from the peer reach Rust | na-peer (aiortc sends one encoding per sender: no simulcast) | pass | pass |
-| simulcast without MID or RID on the wire: the layers' declared SSRCs reach Rust's section | na-peer (aiortc sends one encoding per sender: no simulcast) | pass | na-peer (str0m always writes the MID and RID header extensions on the layers it sends) |
-| balanced: Rust's offer with a transport per media type, the peer bundles it | pass | pass | pass |
-| balanced, answered without BUNDLE: a transport per media type | na-peer (aiortc answers an offer without a BUNDLE group with one (a=group:BUNDLE 0 1), then still runs an ICE connection per section; the offerer bundles by tha | na-peer (Pion runs one ICE and one DTLS transport per PeerConnection: in an answer it rejects (port 0) every section outside the offer's BUNDLE group, and with  | na-peer (str0m runs one ICE transport per session: every m-line must be bundled) |
-| unbundled: the peer offers a transport per section, without a BUNDLE group | pass | na-peer (Pion runs one ICE and one DTLS transport per PeerConnection: in an answer it rejects (port 0) every section outside the offer's BUNDLE group, and with  | na-peer (str0m runs one ICE transport per session: every m-line must be bundled) |
+| publish and subscribe audio (Opus) | pass | pass | pass |
+| publish and subscribe video (VP8) | pass | pass | pass |
+| publish and subscribe data channel | pass | pass | pass |
+| publish and subscribe audio, video and data | pass | pass | pass |
 
-307 pass, 0 fail, 30 not applicable (browser), 27 not applicable (peer), 5 not tested (environment), 0 known gaps (expected failures)
+### DTLS version and key exchange group (rtci's tlsGroup)
+
+| browser | build | test | negotiated |
+|---|---|---|---|
+| chromium | Chromium 156.0.8078.80 (Linux 7.0.0-1020-azure x64) | matrix: DTLS and SRTP are negotiated | DTLS 1.3, X25519MLKEM768, rtci client |
+| chromium | Chromium 156.0.8078.80 (Linux 7.0.0-1020-azure x64) | matrix: DTLS key exchange group, Rust offers | DTLS 1.3, X25519MLKEM768, rtci server |
+| chromium | 156.0.8078.80 | DTLS and SRTP are negotiated | DTLS 1.3, X25519MLKEM768, rtci client |
+| chromium | 156.0.8078.80 | DTLS key exchange group, Rust offers | DTLS 1.3, X25519MLKEM768, rtci server |
+| edge-windows | Microsoft Edge 158.0.0.0 (Windows 10.0.26100) | matrix: DTLS and SRTP are negotiated | DTLS 1.3, X25519MLKEM768, rtci client |
+| edge-windows | Microsoft Edge 158.0.0.0 (Windows 10.0.26100) | matrix: DTLS key exchange group, Rust offers | DTLS 1.3, X25519MLKEM768, rtci server |
+| firefox | Firefox 157.0 (Linux 7.0.0-1020-azure x64) | matrix: DTLS and SRTP are negotiated | DTLS 1.3, X25519MLKEM768, rtci client |
+| firefox | Firefox 157.0 (Linux 7.0.0-1020-azure x64) | matrix: DTLS key exchange group, Rust offers | DTLS 1.3, X25519MLKEM768, rtci server |
+| firefox | 157.0 | DTLS and SRTP are negotiated | DTLS 1.3, X25519MLKEM768, rtci client |
+| firefox | 157.0 | DTLS key exchange group, Rust offers | DTLS 1.3, X25519MLKEM768, rtci server |
+| safari-ios | Safari 26.2 (iOS 26.2 Simulator, iPhone SE (3rd generation)) | matrix: DTLS and SRTP are negotiated | DTLS 1.2, secp256r1, rtci client |
+| safari-ios | Safari 26.2 (iOS 26.2 Simulator, iPhone SE (3rd generation)) | matrix: DTLS key exchange group, Rust offers | DTLS 1.2, x25519, rtci server |
+| safari-macos | Safari 27.2 (macOS 15.8.3) | matrix: DTLS and SRTP are negotiated | DTLS 1.3, secp256r1, rtci client |
+| safari-macos | Safari 27.2 (macOS 15.8.3) | matrix: DTLS key exchange group, Rust offers | DTLS 1.3, x25519, rtci server |
+| webkit | WebKit 27.2 (Linux 7.0.0-1018-aws x64) | matrix: DTLS and SRTP are negotiated | DTLS 1.3, secp256r1, rtci client |
+| webkit | WebKit 27.2 (Linux 7.0.0-1018-aws x64) | matrix: DTLS key exchange group, Rust offers | DTLS 1.3, x25519, rtci server |
+| webkit | 27.2 | DTLS and SRTP are negotiated | DTLS 1.3, secp256r1, rtci client |
+| webkit | 27.2 | DTLS key exchange group, Rust offers | DTLS 1.3, x25519, rtci server |
+
+514 pass, 0 fail, 43 not applicable (browser), 56 not applicable (peer), 8 not tested (environment), 0 known gaps (expected failures)
 
 ## What each peer negotiates
 
@@ -237,28 +312,27 @@ RTP codec/packet flow, and DataChannel payload delivery end-to-end across the SF
 
 ## Browsers: DTLS version and key exchange group
 
-What the browser cells of the test environment (`scripts/test-env/interop/webrtc.spec.mjs`,
-Playwright 1.64.1 on Linux) negotiate with rtci in its default configuration, from the 0.6.11
-release gate run (test-env run 47959465410). The version and suites are each browser's own
-transport stats and rtci's; the key exchange group is rtci's `RTCStatsReport::tls_group`, which
-the browsers' stats do not report.
+What the 6 browser targets of the test environment (`scripts/test-env/interop/browser-matrix.spec.mjs`
+and `webrtc.spec.mjs`) negotiate with rtci in its default configuration, from test-env run
+[49103154304](https://github.com/Brainwires/rtci/actions/runs/49103154304). The version and suites
+are each browser's own transport stats and rtci's; the key exchange group is rtci's
+`RTCStatsReport::tls_group`, which the browsers' stats do not report.
 
-| | Chromium 156.0.8078.80 | Firefox 157.0 | WebKit 27.2 (Linux) |
-|---|---|---|---|
-| DTLS version | 1.3 (`FEFC`) | 1.3 (`FEFC`) | 1.3 (`FEFC`) |
-| DTLS suite | TLS_AES_128_GCM_SHA256 | TLS_AES_128_GCM_SHA256 | TLS_AES_128_GCM_SHA256 |
-| SRTP profile | SRTP_AES128_CM_HMAC_SHA1_80 | SRTP_AEAD_AES_128_GCM | SRTP_AES128_CM_HMAC_SHA1_80 |
-| Key exchange, the browser offers (rtci is the DTLS client) | **X25519MLKEM768** | **X25519MLKEM768** | secp256r1 |
-| Key exchange, rtci offers (rtci is the DTLS server) | **X25519MLKEM768** | **X25519MLKEM768** | x25519 |
+| | Chromium 156.0.8078.80 (Linux) | Microsoft Edge 158.0.0.0 (Windows) | Firefox 157.0 (Linux) | Safari 27.2 (macOS 15.8.3) | Safari 26.2 (iOS 26.2 Simulator) | WebKit 27.2 (Linux) |
+|---|---|---|---|---|---|---|
+| DTLS version | 1.3 (`FEFC`) | 1.3 (`FEFC`) | 1.3 (`FEFC`) | 1.3 (`FEFC`) | 1.2 (`FEFD`) | 1.3 (`FEFC`) |
+| Key exchange, browser offers (rtci DTLS client) | **X25519MLKEM768** | **X25519MLKEM768** | **X25519MLKEM768** | secp256r1 | secp256r1 | secp256r1 |
+| Key exchange, rtci offers (rtci DTLS server) | **X25519MLKEM768** | **X25519MLKEM768** | **X25519MLKEM768** | x25519 | x25519 | x25519 |
 
-So a call between rtci and Chromium or Firefox (these builds, default settings) is keyed by the
-hybrid X25519MLKEM768 of RFC 10024: the SRTP keys and the data channel do not rest on the
-elliptic curve alone. A call with WebKit is classical: this WebKit build offers no hybrid group
-for WebRTC. The cells `DTLS and SRTP are negotiated` and `DTLS key exchange group, Rust offers`
-record the group and the browser build in the interop matrix on every run (the gate job's step
-summary and `interop-matrix.md`) and fail on a missing or unknown group; a browser build that
-changes its groups shows there. Between rtci peers over DTLS 1.3 the group is X25519MLKEM768 by
-default (`tests/dtls13_peer_connections.rs`). Authentication is classical (ECDSA certificates) in
+So a call between rtci and Chromium, Microsoft Edge, or Firefox (these builds, default settings) is
+keyed by the hybrid post-quantum `X25519MLKEM768` of RFC 10024: the SRTP keys and the data channel
+do not rest on the elliptic curve alone. Calls with macOS Safari 27.2, iOS Safari 26.2, and Linux
+WebKit 27.2 negotiate classical ECDHE (`secp256r1` / `x25519`), as Apple's WebRTC DTLS stack does not
+yet offer a hybrid group. The cells `DTLS and SRTP are negotiated` and `DTLS key exchange group, Rust
+offers` record the group and the exact browser build in the interop matrix on every run (the gate
+job's step summary and `interop-matrix.md`) and fail on a missing or unknown group; a browser build
+that changes its groups shows there. Between rtci peers over DTLS 1.3 the group is `X25519MLKEM768`
+by default (`tests/dtls13_peer_connections.rs`). Authentication is classical (ECDSA certificates) in
 every case.
 
 ## Findings
