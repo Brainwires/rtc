@@ -9,11 +9,13 @@ name: test-env
 # Only the `image` job, on a push to master, can write packages: the jobs that run the
 # environment (and so a pull request's code) get `packages: read`.
 #
-# The stages run as parallel jobs of one run, each in its own environment container (topology,
-# coturn, fixtures, as scripts/test-env/run.sh always builds them): `unit` in four shards
-# (entry.sh, RTC_TESTENV_UNIT_SHARD), `env`, and `interop` in five shards (interop/run.sh,
-# RTC_INTEROP_SHARD: chromium, firefox, webkit, peers, sfus), whose results `interop-gate`
-# merges and gates as one matrix. A dispatch's `stages` picks the jobs.
+# The stages run as parallel jobs of one run: `unit` in four shards (entry.sh,
+# RTC_TESTENV_UNIT_SHARD), `env`, and `interop` across the Linux container shards
+# (chromium, firefox, webkit, peers, sfus), macOS native Safari shards (`interop-macos`:
+# safari-macos, safari-ios) and Windows native Edge (`interop-windows`: edge-windows), whose
+# results `interop-gate` merges and gates as one 6-browser cross-platform matrix with stated
+# exact versions (Roadmap #105). A dispatch's `stages` picks the jobs (add `android` to also
+# run `interop-android`).
 #
 # The `unit` shards run `cargo test --workspace` a fifth time per push (the testing audit of
 # 2026-12-07; cargo.yml's suite jobs run it with the same features): they run on the release
@@ -139,8 +141,8 @@ jobs:
           read -r -a stages <<< "$STAGES"
           for stage in "${stages[@]}"; do
             case "$stage" in
-              unit|layers|env|interop) ;;
-              *) echo "::error::unknown stage: $stage (expected unit, layers, env or interop)"; exit 1 ;;
+              unit|layers|env|interop|android) ;;
+              *) echo "::error::unknown stage: $stage (expected unit, layers, env, interop or android)"; exit 1 ;;
             esac
           done
           # This job's own stages (the job's TESTENV_STAGES; the input picked the job).
@@ -248,14 +250,219 @@ jobs:
       RTC_INTEROP_SHARD: ${{ matrix.shard }}
     steps: *test-env-steps
 
+  # Native macOS Safari and iOS Simulator Safari (W3C WebDriver via safaridriver, Roadmap #105).
+  interop-macos:
+    name: interop (${{ matrix.shard }})
+    runs-on: macos-15
+    if: >-
+      github.event_name != 'pull_request_target' &&
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository) &&
+      !cancelled() &&
+      contains(format(' {0} ', inputs.stages || 'unit env interop'), ' interop ')
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [ safari-macos, safari-ios ]
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Install Playwright test runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd scripts/test-env/interop
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci
+
+      - name: Enable safaridriver
+        shell: bash
+        run: sudo safaridriver --enable
+
+      - name: Build interop-peer and turn-server
+        shell: bash
+        run: cargo build --example interop-peer --example turn-server
+
+      - name: Run native interop (${{ matrix.shard }})
+        shell: bash
+        run: node scripts/test-env/interop/run-native.mjs --target ${{ matrix.shard }} --skip-build
+
+      - name: Report
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          {
+            echo "## interop (${{ matrix.shard }})"
+            [ -f target/test-env/interop-matrix.md ] && cat target/test-env/interop-matrix.md
+            if [ -f target/test-env/interop-gate.txt ]; then
+              echo
+              echo '```'
+              cat target/test-env/interop-gate.txt
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: test-env-interop-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: |
+            target/test-env/*.md
+            target/test-env/*.log
+            target/test-env/*.json
+            target/test-env/*.txt
+          if-no-files-found: ignore
+
+  # Native Windows Microsoft Edge (Playwright channel: msedge, Roadmap #105).
+  interop-windows:
+    name: interop (edge-windows)
+    runs-on: windows-latest
+    if: >-
+      github.event_name != 'pull_request_target' &&
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository) &&
+      !cancelled() &&
+      contains(format(' {0} ', inputs.stages || 'unit env interop'), ' interop ')
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Install Playwright test runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd scripts/test-env/interop
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci
+
+      - name: Build interop-peer and turn-server
+        shell: bash
+        run: cargo build --example interop-peer --example turn-server
+
+      - name: Run native interop (edge-windows)
+        shell: bash
+        run: node scripts/test-env/interop/run-native.mjs --target edge-windows --skip-build
+
+      - name: Report
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          {
+            echo "## interop (edge-windows)"
+            [ -f target/test-env/interop-matrix.md ] && cat target/test-env/interop-matrix.md
+            if [ -f target/test-env/interop-gate.txt ]; then
+              echo
+              echo '```'
+              cat target/test-env/interop-gate.txt
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: test-env-interop-edge-windows-${{ github.run_attempt }}
+          path: |
+            target/test-env/*.md
+            target/test-env/*.log
+            target/test-env/*.json
+            target/test-env/*.txt
+          if-no-files-found: ignore
+
+  # Optional Android Chrome emulator interop (dispatched explicitly via stages containing `android`).
+  interop-android:
+    name: interop (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      !cancelled() &&
+      contains(format(' {0} ', inputs.stages || ''), ' android ')
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [ chrome-android ]
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Install Playwright test runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd scripts/test-env/interop
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci
+
+      - name: Build interop-peer and turn-server
+        shell: bash
+        run: cargo build --example interop-peer --example turn-server
+
+      - name: Boot Android emulator and forward localhost ports
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          yes | "$SDKMANAGER" "system-images;android-34;google_apis;x86_64" >/dev/null
+          echo "no" | "$AVDMANAGER" create avd --force -n rtci-android -k "system-images;android-34;google_apis;x86_64"
+          "$ANDROID_HOME/emulator/emulator" -avd rtci-android -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect &
+          adb wait-for-device
+          for _ in $(seq 1 120); do
+            [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ] && break
+            sleep 2
+          done
+          adb reverse tcp:8080 tcp:8080
+          adb reverse tcp:8089 tcp:8089
+
+      - name: Run native interop (${{ matrix.shard }})
+        shell: bash
+        env:
+          RTC_INTEROP_HTTP_PORT: "8089"
+        run: node scripts/test-env/interop/run-native.mjs --target ${{ matrix.shard }} --skip-build
+
+      - name: Upload logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: test-env-interop-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: |
+            target/test-env/*.md
+            target/test-env/*.log
+            target/test-env/*.json
+            target/test-env/*.txt
+          if-no-files-found: ignore
+
   # The interop parts' Playwright reports merged into one matrix and gated as the single-job
-  # stage gated it: every browser and peer ran, every cell a pass or a cited n/a. A part whose
-  # job left no report shows as "<browser>: ran no test".
+  # stage gated it: every browser (6 cross-platform columns with stated exact versions), peer
+  # and SFU ran, every cell a pass or a cited n/a. A part whose job left no report shows as
+  # "<browser>: ran no test".
   interop-gate:
     name: interop gate
-    needs: [interop]
+    needs: [interop, interop-macos, interop-windows]
     runs-on: ubuntu-latest
-    if: ${{ !cancelled() && needs.interop.result != 'skipped' }}
+    if: >-
+      !cancelled() &&
+      (needs.interop.result != 'skipped' ||
+       needs.interop-macos.result != 'skipped' ||
+       needs.interop-windows.result != 'skipped')
     timeout-minutes: 10
     permissions:
       contents: read
@@ -297,7 +504,8 @@ jobs:
           peers=()
           for d in scripts/test-env/peers/*/; do [ -f "$d/peer.json" ] && peers+=("$(basename "$d")"); done
           rc=0
-          RTC_INTEROP_PEERS=$(IFS=,; echo "${peers[*]}") \
+          RTC_INTEROP_BROWSERS="chromium,firefox,webkit,safari-macos,safari-ios,edge-windows" \
+            RTC_INTEROP_PEERS=$(IFS=,; echo "${peers[*]}") \
             RTC_INTEROP_SFUS="mediasoup,janus,livekit" \
             node scripts/test-env/interop/gate.mjs "$A/interop-summary.json" > "$A/interop-gate.txt" 2>&1 || rc=$?
           cat "$A/interop-gate.txt"

@@ -22,25 +22,43 @@
     document.body.appendChild(c);
     const g = c.getContext("2d");
     let n = 0;
-    setInterval(() => {
+    const draw = () => {
       n++;
       g.fillStyle = `hsl(${(n * 7) % 360} 80% 50%)`;
       g.fillRect(0, 0, width, height);
       g.fillStyle = "#fff";
       g.font = "40px sans-serif";
       g.fillText(String(n), 20 + (n % 200), 120);
-    }, 33);
+    };
+    // Paint one initial frame synchronously before captureStream() so Safari / WebKit
+    // immediately has a valid video frame on the track.
+    draw();
+    setInterval(draw, 33);
     return c.captureStream(30);
   }
 
+  let sharedAudioCtx = null;
+
+  function unlockAudio() {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    if (!sharedAudioCtx || sharedAudioCtx.state === "closed") {
+      sharedAudioCtx = new Ctx();
+    }
+    if (sharedAudioCtx.state === "suspended") {
+      sharedAudioCtx.resume().catch(() => {});
+    }
+    return sharedAudioCtx;
+  }
+
   function audioStream() {
-    const ctx = new AudioContext();
+    const ctx = unlockAudio() || new (window.AudioContext || window.webkitAudioContext)();
     const osc = ctx.createOscillator();
     osc.frequency.value = 440;
     const dst = ctx.createMediaStreamDestination();
     osc.connect(dst);
     osc.start();
-    ctx.resume();
+    if (ctx.state === "suspended") ctx.resume().catch(() => {});
     return dst.stream;
   }
 
@@ -464,9 +482,24 @@
     return null;
   }
 
+  const bindUnlock = () => {
+    const btn = document.getElementById("unlock");
+    if (btn && !btn.__interopUnlockBound) {
+      btn.__interopUnlockBound = true;
+      btn.addEventListener("click", () => {
+        unlockAudio();
+      });
+    }
+  };
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bindUnlock, { once: true });
+  } else {
+    bindUnlock();
+  }
+
   window.Interop = {
-    open, echo, until, sleep, canvasStream, audioStream, hasCodec, prefer, inbound, transport, sink, attachTransform,
-    selectedPair, wrongFingerprint, mlines, transportLines, sdpPayloadTypes, receivedOutside, codecLines,
-    codecView, defaultCodecLines, bundleLayout,
+    open, echo, until, sleep, canvasStream, unlockAudio, audioStream, hasCodec, prefer, inbound, transport, sink,
+    attachTransform, selectedPair, wrongFingerprint, mlines, transportLines, sdpPayloadTypes, receivedOutside,
+    codecLines, codecView, defaultCodecLines, bundleLayout,
   };
 })();

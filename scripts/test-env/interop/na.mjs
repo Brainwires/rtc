@@ -39,14 +39,22 @@ const ENV_CODEC_GAPS = {
 };
 
 // Skips unless the browser can send (dir "sender") or receive ("receiver") `mime`, by its own
-// RTCRtpSender / RTCRtpReceiver.getCapabilities(kind).
-export async function skipUnlessCodec(page, kind, mime, dir) {
-  const ok = await page.evaluate(([k, m, d]) => Interop.hasCodec(k, m, d), [kind, mime, dir]);
+// RTCRtpSender / RTCRtpReceiver.getCapabilities(kind). Accepts either a Playwright `page` or
+// the cross-platform `driver` adapter (browser-matrix.spec.mjs).
+export async function skipUnlessCodec(pageOrDriver, kind, mime, dir) {
+  const run =
+    typeof pageOrDriver?.evalPage === "function"
+      ? (fn, arg) => pageOrDriver.evalPage(fn, arg)
+      : (fn, arg) => pageOrDriver.evaluate(fn, arg);
+  const ok = await run(([k, m, d]) => Interop.hasCodec(k, m, d), [kind, mime, dir]);
   if (ok) return;
-  const project = test.info().project.name.replace(/-.*$/, "");
+  const fullProject = test.info().project.name;
+  const baseProject = fullProject.replace(/-.*$/, "");
   const what = `no ${mime} ${dir === "receiver" ? "decoder" : "encoder"}`;
-  const envGap = ENV_CODEC_GAPS[project]?.[mime.toLowerCase()];
-  if (envGap) naEnv(true, `the test image's ${project} has ${what}`, envGap);
+  const envGap =
+    ENV_CODEC_GAPS[fullProject]?.[mime.toLowerCase()] ||
+    ENV_CODEC_GAPS[baseProject]?.[mime.toLowerCase()];
+  if (envGap) naEnv(true, `the test image's ${fullProject} has ${what}`, envGap);
   naBrowser(
     true,
     `this browser has ${what}`,
