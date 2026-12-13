@@ -12,7 +12,8 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum VideoToolboxCodec {
-    /// H.264 / AVC (Constrained Baseline AutoLevel, Annex-B wire format).
+    /// H.264 / AVC (default Constrained Baseline AutoLevel, configurable via
+    /// [`VideoToolboxEncoderConfig`]; Annex-B wire format).
     H264,
     /// H.265 / HEVC (Main AutoLevel, Annex-B wire format).
     Hevc,
@@ -30,6 +31,118 @@ pub enum VideoToolboxInputFormat {
     Bgra,
 }
 
+/// H.264 / AVC profile level requested from [`VideoToolboxEncoder`].
+///
+/// Only applies when [`VideoToolboxEncoderConfig::codec`] is [`VideoToolboxCodec::H264`];
+/// ignored for HEVC sessions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum VideoToolboxH264Profile {
+    /// Constrained Baseline Profile (`profile_idc = 66`, `AutoLevel`) — widest WebRTC
+    /// interoperability (default, matching [`VideoToolboxEncoder::new`]).
+    #[default]
+    ConstrainedBaseline,
+    /// Main Profile (`profile_idc = 77`, `AutoLevel`) — adds CABAC entropy coding.
+    Main,
+    /// High Profile (`profile_idc = 100`, `AutoLevel`) — adds CABAC and 8×8 transforms for
+    /// sharper edges and text at the same bitrate.
+    High,
+}
+
+/// Configuration for [`VideoToolboxEncoder::with_config`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct VideoToolboxEncoderConfig {
+    /// Target video codec (H.264 or HEVC).
+    pub codec: VideoToolboxCodec,
+    /// Frame width in pixels.
+    pub width: u32,
+    /// Frame height in pixels.
+    pub height: u32,
+    /// Expected frame rate in frames per second.
+    pub fps: u32,
+    /// Target average bitrate in bits per second.
+    pub bitrate_bps: u32,
+    /// Input pixel format accepted by the encoder.
+    pub input_format: VideoToolboxInputFormat,
+    /// H.264 profile level (ignored for HEVC).
+    pub h264_profile: VideoToolboxH264Profile,
+    /// Optional maximum allowed encoded frame QP (`1..=51`, lower = higher quality floor),
+    /// mapped to `kVTCompressionPropertyKey_MaxAllowedFrameQP` (macOS 12+).
+    pub max_frame_qp: Option<u32>,
+    /// Optional compression quality hint (`0.0..=1.0`, higher = better quality), mapped to
+    /// `kVTCompressionPropertyKey_Quality`.
+    pub quality: Option<f32>,
+    /// Optional speed-vs-quality trade-off hint mapped to
+    /// `kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality` (macOS 11+).
+    /// `Some(false)` prioritizes quality; `Some(true)` prioritizes speed; `None` leaves
+    /// VideoToolbox's default untouched.
+    pub prioritize_encoding_speed_over_quality: Option<bool>,
+}
+
+impl VideoToolboxEncoderConfig {
+    /// Creates an encoder configuration with the same defaults as [`VideoToolboxEncoder::new`]
+    /// (`I420` input, `ConstrainedBaseline` profile, no QP/quality/speed overrides).
+    #[must_use]
+    pub fn new(
+        codec: VideoToolboxCodec,
+        width: u32,
+        height: u32,
+        fps: u32,
+        bitrate_bps: u32,
+    ) -> Self {
+        Self {
+            codec,
+            width,
+            height,
+            fps,
+            bitrate_bps,
+            input_format: VideoToolboxInputFormat::I420,
+            h264_profile: VideoToolboxH264Profile::ConstrainedBaseline,
+            max_frame_qp: None,
+            quality: None,
+            prioritize_encoding_speed_over_quality: None,
+        }
+    }
+
+    /// Sets the input pixel format (`I420` or hardware-converted `Bgra`).
+    #[must_use]
+    pub fn with_input_format(mut self, fmt: VideoToolboxInputFormat) -> Self {
+        self.input_format = fmt;
+        self
+    }
+
+    /// Sets the H.264 profile level (ignored for HEVC).
+    #[must_use]
+    pub fn with_h264_profile(mut self, profile: VideoToolboxH264Profile) -> Self {
+        self.h264_profile = profile;
+        self
+    }
+
+    /// Sets the maximum allowed encoded frame QP (`1..=51`; clamped to `1..=51`).
+    #[must_use]
+    pub fn with_max_frame_qp(mut self, max_qp: u32) -> Self {
+        self.max_frame_qp = Some(max_qp.clamp(1, 51));
+        self
+    }
+
+    /// Sets the compression quality hint (`0.0..=1.0`; clamped to `0.0..=1.0`).
+    #[must_use]
+    pub fn with_quality(mut self, quality: f32) -> Self {
+        self.quality = Some(quality.clamp(0.0, 1.0));
+        self
+    }
+
+    /// Sets `kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality`.
+    ///
+    /// Pass `false` to prioritize visual quality over speed, or `true` to prioritize speed.
+    #[must_use]
+    pub fn with_prioritize_encoding_speed_over_quality(mut self, prioritize_speed: bool) -> Self {
+        self.prioritize_encoding_speed_over_quality = Some(prioritize_speed);
+        self
+    }
+}
+
 #[cfg(target_os = "macos")]
 mod mac {
     use std::ffi::{c_char, c_int, c_void};
@@ -38,7 +151,10 @@ mod mac {
 
     use libloading::Library;
 
-    use super::{VideoToolboxCodec, VideoToolboxInputFormat};
+    use super::{
+        VideoToolboxCodec, VideoToolboxEncoderConfig, VideoToolboxH264Profile,
+        VideoToolboxInputFormat,
+    };
     use crate::decoder::{DecodeError, DecodedPicture, VideoDecoder};
     use crate::encoder::{EncodeError, EncodedPicture, VideoEncoder};
     use crate::frame::EncodedFrame;
@@ -66,6 +182,7 @@ mod mac {
     type CMFormatDescriptionRef = *const c_void;
 
     const K_CF_NUMBER_SINT32_TYPE: CFIndex = 3;
+    const K_CF_NUMBER_FLOAT32_TYPE: CFIndex = 5;
     const K_CF_NUMBER_FLOAT64_TYPE: CFIndex = 6;
     const K_CV_PIXEL_FORMAT_NV12: OSType = u32::from_be_bytes(*b"420v");
     const K_CV_PIXEL_FORMAT_BGRA: OSType = u32::from_be_bytes(*b"BGRA");
@@ -342,12 +459,16 @@ mod mac {
         kVTCompressionPropertyKey_RealTime: CFStringRef,
         kVTCompressionPropertyKey_AllowFrameReordering: CFStringRef,
         kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality: Option<CFStringRef>,
+        kVTCompressionPropertyKey_MaxAllowedFrameQP: Option<CFStringRef>,
+        kVTCompressionPropertyKey_Quality: Option<CFStringRef>,
         kVTCompressionPropertyKey_AverageBitRate: CFStringRef,
         kVTCompressionPropertyKey_ExpectedFrameRate: CFStringRef,
         kVTCompressionPropertyKey_MaxKeyFrameInterval: CFStringRef,
         kVTCompressionPropertyKey_ProfileLevel: CFStringRef,
         kVTProfileLevel_H264_ConstrainedBaseline_AutoLevel: Option<CFStringRef>,
         kVTProfileLevel_H264_Baseline_AutoLevel: CFStringRef,
+        kVTProfileLevel_H264_Main_AutoLevel: Option<CFStringRef>,
+        kVTProfileLevel_H264_High_AutoLevel: Option<CFStringRef>,
         kVTProfileLevel_HEVC_Main_AutoLevel: Option<CFStringRef>,
         kVTEncodeFrameOptionKey_ForceKeyFrame: CFStringRef,
         kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder: CFStringRef,
@@ -552,6 +673,14 @@ mod mac {
                         &vt,
                         b"kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality\0",
                     ),
+                    kVTCompressionPropertyKey_MaxAllowedFrameQP: cf_const_opt(
+                        &vt,
+                        b"kVTCompressionPropertyKey_MaxAllowedFrameQP\0",
+                    ),
+                    kVTCompressionPropertyKey_Quality: cf_const_opt(
+                        &vt,
+                        b"kVTCompressionPropertyKey_Quality\0",
+                    ),
                     kVTCompressionPropertyKey_AverageBitRate: cf_const(
                         &vt,
                         b"kVTCompressionPropertyKey_AverageBitRate\0",
@@ -576,6 +705,14 @@ mod mac {
                         &vt,
                         b"kVTProfileLevel_H264_Baseline_AutoLevel\0",
                     )?,
+                    kVTProfileLevel_H264_Main_AutoLevel: cf_const_opt(
+                        &vt,
+                        b"kVTProfileLevel_H264_Main_AutoLevel\0",
+                    ),
+                    kVTProfileLevel_H264_High_AutoLevel: cf_const_opt(
+                        &vt,
+                        b"kVTProfileLevel_H264_High_AutoLevel\0",
+                    ),
                     kVTProfileLevel_HEVC_Main_AutoLevel: cf_const_opt(
                         &vt,
                         b"kVTProfileLevel_HEVC_Main_AutoLevel\0",
@@ -649,6 +786,16 @@ mod mac {
         // SAFETY: `v` lives across `CFNumberCreate`.
         let ptr = unsafe {
             (api.CFNumberCreate)(null(), K_CF_NUMBER_SINT32_TYPE, (&v as *const i32).cast())
+        };
+        CfOwned::new(api, ptr)
+    }
+
+    /// # Safety
+    /// `api` must contain a valid `CFNumberCreate` function pointer.
+    unsafe fn cf_f32(api: &'static VtApi, v: f32) -> CfOwned {
+        // SAFETY: `v` lives across `CFNumberCreate`.
+        let ptr = unsafe {
+            (api.CFNumberCreate)(null(), K_CF_NUMBER_FLOAT32_TYPE, (&v as *const f32).cast())
         };
         CfOwned::new(api, ptr)
     }
@@ -914,6 +1061,26 @@ mod mac {
             bitrate_bps: u32,
             input_format: VideoToolboxInputFormat,
         ) -> Result<Self, EncodeError> {
+            Self::with_config(
+                VideoToolboxEncoderConfig::new(codec, width, height, fps, bitrate_bps)
+                    .with_input_format(input_format),
+            )
+        }
+
+        /// Creates a low-latency real-time VideoToolbox encoder from a full
+        /// [`VideoToolboxEncoderConfig`], allowing H.264 profile selection (`ConstrainedBaseline`,
+        /// `Main`, `High`) and quality-floor controls (`max_frame_qp`, `quality`,
+        /// `prioritize_encoding_speed_over_quality`).
+        ///
+        /// # Errors
+        ///
+        /// [`EncodeError::InvalidConfig`] when VideoToolbox cannot be loaded or refuses the
+        /// configuration.
+        pub fn with_config(cfg: VideoToolboxEncoderConfig) -> Result<Self, EncodeError> {
+            let width = cfg.width;
+            let height = cfg.height;
+            let codec = cfg.codec;
+            let input_format = cfg.input_format;
             if width == 0 || height == 0 {
                 return Err(EncodeError::InvalidConfig("zero dimensions".into()));
             }
@@ -998,11 +1165,31 @@ mod mac {
                     api.kVTCompressionPropertyKey_AllowFrameReordering,
                     api.kCFBooleanFalse,
                 );
-                let _ = api.kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality;
+                if let (Some(prioritize_speed), Some(key)) = (
+                    cfg.prioritize_encoding_speed_over_quality,
+                    api.kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality,
+                ) {
+                    let val = if prioritize_speed {
+                        api.kCFBooleanTrue
+                    } else {
+                        api.kCFBooleanFalse
+                    };
+                    let _ = (api.VTSessionSetProperty)(session, key, val);
+                }
                 let profile = match codec {
-                    VideoToolboxCodec::H264 => api
-                        .kVTProfileLevel_H264_ConstrainedBaseline_AutoLevel
-                        .unwrap_or(api.kVTProfileLevel_H264_Baseline_AutoLevel),
+                    VideoToolboxCodec::H264 => match cfg.h264_profile {
+                        VideoToolboxH264Profile::ConstrainedBaseline => api
+                            .kVTProfileLevel_H264_ConstrainedBaseline_AutoLevel
+                            .unwrap_or(api.kVTProfileLevel_H264_Baseline_AutoLevel),
+                        VideoToolboxH264Profile::Main => api
+                            .kVTProfileLevel_H264_Main_AutoLevel
+                            .or(api.kVTProfileLevel_H264_ConstrainedBaseline_AutoLevel)
+                            .unwrap_or(api.kVTProfileLevel_H264_Baseline_AutoLevel),
+                        VideoToolboxH264Profile::High => api
+                            .kVTProfileLevel_H264_High_AutoLevel
+                            .or(api.kVTProfileLevel_H264_Main_AutoLevel)
+                            .unwrap_or(api.kVTProfileLevel_H264_Baseline_AutoLevel),
+                    },
                     VideoToolboxCodec::Hevc => api
                         .kVTProfileLevel_HEVC_Main_AutoLevel
                         .unwrap_or(api.kVTProfileLevel_H264_Baseline_AutoLevel),
@@ -1018,6 +1205,13 @@ mod mac {
                     api.kVTCompressionPropertyKey_MaxKeyFrameInterval,
                     kf_zero.ptr,
                 );
+                if let (Some(quality), Some(key)) =
+                    (cfg.quality, api.kVTCompressionPropertyKey_Quality)
+                    && quality.is_finite()
+                {
+                    let cf_q = cf_f32(api, quality.clamp(0.0, 1.0));
+                    let _ = (api.VTSessionSetProperty)(session, key, cf_q.ptr);
+                }
 
                 let force_kf_dict = CfOwned::new(api, make_dict(api, 1));
                 (api.CFDictionarySetValue)(
@@ -1035,13 +1229,16 @@ mod mac {
                     force_kf_dict,
                     width,
                     height,
-                    fps: fps.max(1) as f64,
+                    fps: cfg.fps.max(1) as f64,
                     frames_in: 0,
                     pts_origin_us: None,
                     last_pts_us: 0,
                     is_hw: false,
                 };
-                enc.set_rates(bitrate_bps, fps.max(1) as f64);
+                enc.set_rates(cfg.bitrate_bps, cfg.fps.max(1) as f64);
+                if let Some(max_qp) = cfg.max_frame_qp {
+                    enc.set_max_frame_qp(max_qp);
+                }
 
                 let prep = (api.VTCompressionSessionPrepareToEncodeFrames)(session);
                 if prep != 0 {
@@ -1064,6 +1261,21 @@ mod mac {
                 }
 
                 Ok(enc)
+            }
+        }
+
+        /// Updates the maximum allowed encoded frame QP (`1..=51`) live via
+        /// `kVTCompressionPropertyKey_MaxAllowedFrameQP` (no session restart).
+        ///
+        /// Values outside `1..=51` are clamped. No-op when the OS lacks the symbol (macOS < 12).
+        pub fn set_max_frame_qp(&mut self, max_qp: u32) {
+            if let Some(key) = self.api.kVTCompressionPropertyKey_MaxAllowedFrameQP {
+                let qp = max_qp.clamp(1, 51) as i32;
+                // SAFETY: Live VideoToolbox property update on a valid compression session.
+                unsafe {
+                    let cf_qp = cf_i32(self.api, qp);
+                    let _ = (self.api.VTSessionSetProperty)(self.session, key, cf_qp.ptr);
+                }
             }
         }
 
@@ -1927,7 +2139,7 @@ mod mac {
 
 #[cfg(not(target_os = "macos"))]
 mod stub {
-    use super::{VideoToolboxCodec, VideoToolboxInputFormat};
+    use super::{VideoToolboxCodec, VideoToolboxEncoderConfig, VideoToolboxInputFormat};
     use crate::decoder::{DecodeError, DecodedPicture, VideoDecoder};
     use crate::encoder::{EncodeError, EncodedPicture, VideoEncoder};
     use crate::frame::EncodedFrame;
@@ -1940,6 +2152,10 @@ mod stub {
 
     impl VideoToolboxEncoder {
         /// Unavailable on non-macOS targets.
+        ///
+        /// # Errors
+        ///
+        /// Always returns [`EncodeError::InvalidConfig`].
         pub fn new(
             _codec: VideoToolboxCodec,
             _width: u32,
@@ -1953,6 +2169,10 @@ mod stub {
         }
 
         /// Unavailable on non-macOS targets.
+        ///
+        /// # Errors
+        ///
+        /// Always returns [`EncodeError::InvalidConfig`].
         pub fn with_input_format(
             _codec: VideoToolboxCodec,
             _width: u32,
@@ -1965,6 +2185,20 @@ mod stub {
                 "VideoToolbox is only available on macOS".into(),
             ))
         }
+
+        /// Unavailable on non-macOS targets.
+        ///
+        /// # Errors
+        ///
+        /// Always returns [`EncodeError::InvalidConfig`].
+        pub fn with_config(_cfg: VideoToolboxEncoderConfig) -> Result<Self, EncodeError> {
+            Err(EncodeError::InvalidConfig(
+                "VideoToolbox is only available on macOS".into(),
+            ))
+        }
+
+        /// No-op on non-macOS targets.
+        pub fn set_max_frame_qp(&mut self, _max_qp: u32) {}
 
         /// Always false on non-macOS targets.
         #[must_use]
@@ -2058,12 +2292,238 @@ pub use mac::{VideoToolboxDecoder, VideoToolboxEncoder};
 #[cfg(not(target_os = "macos"))]
 pub use stub::{VideoToolboxDecoder, VideoToolboxEncoder};
 
+#[cfg(test)]
+mod config_tests {
+    use super::*;
+
+    #[test]
+    fn config_defaults_and_clamping() {
+        let def = VideoToolboxEncoderConfig::new(VideoToolboxCodec::H264, 1280, 720, 30, 1_500_000);
+        assert_eq!(def.codec, VideoToolboxCodec::H264);
+        assert_eq!(def.width, 1280);
+        assert_eq!(def.height, 720);
+        assert_eq!(def.fps, 30);
+        assert_eq!(def.bitrate_bps, 1_500_000);
+        assert_eq!(def.input_format, VideoToolboxInputFormat::I420);
+        assert_eq!(
+            def.h264_profile,
+            VideoToolboxH264Profile::ConstrainedBaseline
+        );
+        assert_eq!(def.max_frame_qp, None);
+        assert_eq!(def.quality, None);
+        assert_eq!(def.prioritize_encoding_speed_over_quality, None);
+
+        let tuned = def
+            .with_input_format(VideoToolboxInputFormat::Bgra)
+            .with_h264_profile(VideoToolboxH264Profile::High)
+            .with_max_frame_qp(0)
+            .with_quality(1.5)
+            .with_prioritize_encoding_speed_over_quality(false);
+        assert_eq!(tuned.input_format, VideoToolboxInputFormat::Bgra);
+        assert_eq!(tuned.h264_profile, VideoToolboxH264Profile::High);
+        assert_eq!(tuned.max_frame_qp, Some(1));
+        assert_eq!(tuned.quality, Some(1.0));
+        assert_eq!(tuned.prioritize_encoding_speed_over_quality, Some(false));
+
+        let high_qp = def.with_max_frame_qp(99).with_quality(-0.5);
+        assert_eq!(high_qp.max_frame_qp, Some(51));
+        assert_eq!(high_qp.quality, Some(0.0));
+    }
+}
+
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
     use crate::decoder::VideoDecoder;
     use crate::encoder::VideoEncoder;
     use crate::picture::{I420Buffer, psnr};
+
+    /// Extracts `profile_idc` from the first H.264 SPS NALU (type 7) in an Annex-B bitstream.
+    fn h264_sps_profile_idc(annex_b: &[u8]) -> Option<u8> {
+        let mut i = 0;
+        let n = annex_b.len();
+        let mut start = None;
+        let check_nalu = |nalu: &[u8]| -> Option<u8> {
+            if nalu.len() >= 2 && (nalu[0] & 0x1F) == 7 {
+                Some(nalu[1])
+            } else {
+                None
+            }
+        };
+        while i < n {
+            let sc_len = if i + 4 <= n
+                && annex_b[i] == 0
+                && annex_b[i + 1] == 0
+                && annex_b[i + 2] == 0
+                && annex_b[i + 3] == 1
+            {
+                4
+            } else if i + 3 <= n && annex_b[i] == 0 && annex_b[i + 1] == 0 && annex_b[i + 2] == 1 {
+                3
+            } else {
+                0
+            };
+            if sc_len > 0 {
+                if let Some(s) = start
+                    && s < i
+                    && let Some(p) = check_nalu(&annex_b[s..i])
+                {
+                    return Some(p);
+                }
+                i += sc_len;
+                start = Some(i);
+            } else {
+                i += 1;
+            }
+        }
+        if let Some(s) = start
+            && s < n
+        {
+            return check_nalu(&annex_b[s..n]);
+        }
+        None
+    }
+
+    /// Generates a 1280x720 high-contrast dark-theme screen-share BGRA frame with crisp 1-2 px
+    /// white/colored glyph blocks, fine UI hairlines, and a moving highlight bar, plus a limited-
+    /// range BT.601 luma reference buffer for PSNR and edge-sharpness comparisons.
+    fn synthetic_text_grid_bgra(w: u32, h: u32, frame_idx: u32) -> (Vec<u8>, I420Buffer) {
+        let stride = (w * 4) as usize;
+        let mut bgra = vec![0u8; stride * h as usize];
+        let mut ref_i420 = I420Buffer::new(w, h);
+        let y_len = (w * h) as usize;
+
+        for y in 0..h {
+            let row = (y as usize) * stride;
+            let y_row = (y as usize) * (w as usize);
+            for x in 0..w {
+                // Dark IDE-style background.
+                let (mut r, mut g, mut b) = (20u8, 22u8, 28u8);
+
+                // Crisp 1-2 px window grid borders.
+                if x % 320 < 2 || y % 180 < 2 {
+                    (r, g, b) = (180, 185, 195);
+                }
+
+                // Dense rows of crisp 1-2 px synthetic glyph strokes ("terminal text").
+                let cell_x = x % 12;
+                let cell_y = y % 18;
+                let col = x / 12;
+                let line = y / 18;
+                let glyph_hash = col
+                    .wrapping_mul(2_654_435_761)
+                    .wrapping_add(line.wrapping_mul(224_682_251))
+                    .wrapping_add((frame_idx / 4).wrapping_mul(326_648_991));
+                if (1..=8).contains(&cell_x) && (2..=13).contains(&cell_y) {
+                    let bit = ((cell_x - 1) / 2) + ((cell_y - 2) / 3) * 4;
+                    let on = ((glyph_hash >> (bit & 31)) & 1) == 1;
+                    // Draw 1-2 px vertical/horizontal glyph strokes.
+                    let stroke = on && (cell_x % 2 == 1 || cell_y % 3 == 2);
+                    if stroke {
+                        match (line + col / 10) % 4 {
+                            0 => (r, g, b) = (240, 240, 240), // crisp white text
+                            1 => (r, g, b) = (120, 225, 245), // cyan syntax highlight
+                            2 => (r, g, b) = (245, 200, 90),  // amber keyword
+                            _ => (r, g, b) = (140, 235, 145), // green string literal
+                        }
+                    }
+                }
+
+                // Fine 1 px alternating vertical bars in the bottom strip (stress-tests aliasing).
+                if y >= h - 48 && y < h - 16 && (x % 4 < 2) {
+                    (r, g, b) = (235, 235, 235);
+                }
+
+                // Moving cursor / scrolling highlight bar so P-frames carry real motion deltas.
+                let cursor_x = ((frame_idx * 37) % (w - 96)) + 32;
+                let cursor_y = ((frame_idx * 23) % (h - 64)) + 16;
+                if x >= cursor_x && x < cursor_x + 64 && y >= cursor_y && y < cursor_y + 24 {
+                    if x < cursor_x + 2
+                        || x >= cursor_x + 62
+                        || y < cursor_y + 2
+                        || y >= cursor_y + 22
+                    {
+                        (r, g, b) = (250, 250, 250);
+                    } else {
+                        (r, g, b) = (55, 110, 220);
+                    }
+                }
+
+                let i = row + (x as usize) * 4;
+                bgra[i] = b;
+                bgra[i + 1] = g;
+                bgra[i + 2] = r;
+                bgra[i + 3] = 255;
+
+                // BT.601 studio-range luma matching VideoToolbox BGRA -> NV12 conversion.
+                let y_val =
+                    16 + ((66 * u32::from(r) + 129 * u32::from(g) + 25 * u32::from(b) + 128) >> 8);
+                ref_i420.data[y_row + x as usize] = y_val.min(255) as u8;
+            }
+        }
+        // Neutral chroma in reference buffer (PSNR helper compares Y+U+V; we also compute Y-only).
+        for px in &mut ref_i420.data[y_len..] {
+            *px = 128;
+        }
+        (bgra, ref_i420)
+    }
+
+    fn luma_psnr(reference: &I420Buffer, decoded: &crate::picture::I420<'_>) -> f64 {
+        let w = decoded.width as usize;
+        let h = decoded.height as usize;
+        let mut sq_err = 0.0f64;
+        for row in 0..h {
+            let ref_row = &reference.data[row * w..(row + 1) * w];
+            let dec_row = &decoded.y[row * decoded.y_stride..row * decoded.y_stride + w];
+            for (&a, &b) in ref_row.iter().zip(dec_row.iter()) {
+                let d = f64::from(a) - f64::from(b);
+                sq_err += d * d;
+            }
+        }
+        let mse = sq_err / (w * h) as f64;
+        if mse <= 1e-12 {
+            99.0
+        } else {
+            10.0 * (255.0_f64 * 255.0 / mse).log10()
+        }
+    }
+
+    /// Mean absolute horizontal + vertical luma gradient magnitude (edge sharpness proxy).
+    fn luma_edge_sharpness(pic: &crate::picture::I420<'_>) -> f64 {
+        let w = pic.width as usize;
+        let h = pic.height as usize;
+        let mut sum = 0u64;
+        let mut count = 0u64;
+        for r in 0..h - 1 {
+            let row0 = &pic.y[r * pic.y_stride..r * pic.y_stride + w];
+            let row1 = &pic.y[(r + 1) * pic.y_stride..(r + 1) * pic.y_stride + w];
+            for c in 0..w - 1 {
+                let dx = row0[c].abs_diff(row0[c + 1]) as u64;
+                let dy = row0[c].abs_diff(row1[c]) as u64;
+                sum += dx + dy;
+                count += 1;
+            }
+        }
+        sum as f64 / count.max(1) as f64
+    }
+
+    fn assert_non_blank_luma(pic: &crate::picture::I420<'_>, label: &str) {
+        let w = pic.width as usize;
+        let h = pic.height as usize;
+        let mut min_y = u8::MAX;
+        let mut max_y = 0u8;
+        for r in 0..h {
+            let row = &pic.y[r * pic.y_stride..r * pic.y_stride + w];
+            for &v in row {
+                min_y = min_y.min(v);
+                max_y = max_y.max(v);
+            }
+        }
+        assert!(
+            max_y.saturating_sub(min_y) > 80,
+            "{label}: decoded luma looks blank (min={min_y}, max={max_y})"
+        );
+    }
 
     #[test]
     fn videotoolbox_h264_roundtrip() {
@@ -2166,6 +2626,216 @@ mod tests {
                 .expect("decode")
                 .expect("picture decoded");
             assert_eq!((decoded.width, decoded.height), (w, h));
+        }
+    }
+
+    #[test]
+    fn videotoolbox_h264_high_profile_qp_and_cross_decode() {
+        let (w, h) = (1280u32, 720u32);
+        let stride = (w * 4) as usize;
+        let bitrate_bps = 1_500_000u32;
+        let frames = 15u32;
+
+        let high_cfg =
+            VideoToolboxEncoderConfig::new(VideoToolboxCodec::H264, w, h, 30, bitrate_bps)
+                .with_input_format(VideoToolboxInputFormat::Bgra)
+                .with_h264_profile(VideoToolboxH264Profile::High)
+                .with_max_frame_qp(28)
+                .with_prioritize_encoding_speed_over_quality(false);
+
+        let mut high_enc =
+            VideoToolboxEncoder::with_config(high_cfg).expect("create VT H.264 High encoder");
+        let mut base_enc = VideoToolboxEncoder::with_input_format(
+            VideoToolboxCodec::H264,
+            w,
+            h,
+            30,
+            bitrate_bps,
+            VideoToolboxInputFormat::Bgra,
+        )
+        .expect("create VT H.264 Baseline encoder");
+
+        if base_enc.is_hardware() {
+            assert!(
+                high_enc.is_hardware(),
+                "High profile + max_frame_qp should stay on hardware encoder"
+            );
+        }
+
+        let mut vt_dec_high =
+            VideoToolboxDecoder::new(VideoToolboxCodec::H264).expect("create VT H.264 decoder");
+        let mut vt_dec_base =
+            VideoToolboxDecoder::new(VideoToolboxCodec::H264).expect("create VT H.264 decoder");
+
+        #[cfg(feature = "openh264")]
+        let mut openh264_dec = std::env::var_os("OPENH264_LIBRARY").map(|lib| {
+            crate::codec::openh264::H264Decoder::with_library(lib)
+                .expect("load OpenH264 library from OPENH264_LIBRARY")
+        });
+
+        let mut high_pframes = 0u32;
+        let mut high_bytes = 0usize;
+        let mut base_bytes = 0usize;
+        let mut high_psnr_sum = 0.0f64;
+        let mut base_psnr_sum = 0.0f64;
+        let mut high_sharp_sum = 0.0f64;
+        let mut base_sharp_sum = 0.0f64;
+        let mut ref_sharp_sum = 0.0f64;
+        let mut high_decoded_count = 0u32;
+        let mut base_decoded_count = 0u32;
+        #[cfg(feature = "openh264")]
+        let mut openh264_decoded_count = 0u32;
+
+        for idx in 0..frames {
+            let (bgra, ref_i420) = synthetic_text_grid_bgra(w, h, idx);
+            ref_sharp_sum += luma_edge_sharpness(&ref_i420.view());
+            let force_kf = idx == 0;
+
+            let high_pic = high_enc
+                .encode_bgra(&bgra, stride, force_kf)
+                .expect("encode High BGRA")
+                .expect("High profile frame emitted");
+            high_bytes += high_pic.data.len();
+
+            if idx == 0 {
+                assert!(high_pic.keyframe, "frame 0 must be keyframe");
+                let profile_idc = h264_sps_profile_idc(&high_pic.data)
+                    .expect("High keyframe must contain Annex-B SPS");
+                assert_eq!(
+                    profile_idc, 100,
+                    "expected High Profile (profile_idc=100), got {profile_idc}"
+                );
+            } else {
+                assert!(!high_pic.keyframe, "frame {idx} should be a P-frame");
+                high_pframes += 1;
+            }
+
+            let vt_high = vt_dec_high
+                .decode_bytes(&high_pic.data)
+                .expect("VT decode High")
+                .expect("VT High decoded picture");
+            assert_eq!((vt_high.width, vt_high.height), (w, h));
+            let high_view = vt_dec_high.picture().expect("VT High decoded view");
+            assert_non_blank_luma(&high_view, "VideoToolbox High");
+            high_psnr_sum += luma_psnr(&ref_i420, &high_view);
+            high_sharp_sum += luma_edge_sharpness(&high_view);
+            high_decoded_count += 1;
+
+            #[cfg(feature = "openh264")]
+            if let Some(ref mut dec) = openh264_dec {
+                let oh = dec
+                    .decode_bytes(&high_pic.data)
+                    .expect("OpenH264 decode High")
+                    .expect("OpenH264 High decoded picture");
+                assert_eq!((oh.width, oh.height), (w, h));
+                let oh_view = dec.picture().expect("OpenH264 High decoded view");
+                assert_non_blank_luma(&oh_view, "OpenH264 High");
+                openh264_decoded_count += 1;
+            }
+
+            let base_pic = base_enc
+                .encode_bgra(&bgra, stride, force_kf)
+                .expect("encode Baseline BGRA")
+                .expect("Baseline frame emitted");
+            base_bytes += base_pic.data.len();
+
+            if idx == 0 {
+                let profile_idc = h264_sps_profile_idc(&base_pic.data)
+                    .expect("Baseline keyframe must contain Annex-B SPS");
+                assert_eq!(
+                    profile_idc, 66,
+                    "expected Constrained Baseline (profile_idc=66), got {profile_idc}"
+                );
+            }
+
+            let vt_base = vt_dec_base
+                .decode_bytes(&base_pic.data)
+                .expect("VT decode Baseline")
+                .expect("VT Baseline decoded picture");
+            assert_eq!((vt_base.width, vt_base.height), (w, h));
+            let base_view = vt_dec_base.picture().expect("VT Baseline decoded view");
+            assert_non_blank_luma(&base_view, "VideoToolbox Baseline");
+            base_psnr_sum += luma_psnr(&ref_i420, &base_view);
+            base_sharp_sum += luma_edge_sharpness(&base_view);
+            base_decoded_count += 1;
+        }
+
+        assert!(
+            high_pframes >= frames - 1,
+            "expected at least {} P-frames, got {high_pframes}",
+            frames - 1
+        );
+
+        let high_psnr = high_psnr_sum / f64::from(high_decoded_count);
+        let base_psnr = base_psnr_sum / f64::from(base_decoded_count);
+        let high_sharp = high_sharp_sum / f64::from(high_decoded_count);
+        let base_sharp = base_sharp_sum / f64::from(base_decoded_count);
+        let ref_sharp = ref_sharp_sum / f64::from(frames);
+
+        println!(
+            "MEASURE VT H.264 1280x720@1.5Mbps (hw: high={}, base={}): \
+             High+QP<=28 avg_Y_PSNR={high_psnr:.2} dB sharp={high_sharp:.2} (ref={ref_sharp:.2}) bytes={high_bytes} | \
+             Baseline avg_Y_PSNR={base_psnr:.2} dB sharp={base_sharp:.2} bytes={base_bytes}",
+            high_enc.is_hardware(),
+            base_enc.is_hardware(),
+        );
+        #[cfg(feature = "openh264")]
+        if openh264_dec.is_some() {
+            println!(
+                "MEASURE OpenH264 cross-decoded {openh264_decoded_count}/{frames} High Profile frames"
+            );
+            assert_eq!(openh264_decoded_count, frames);
+        } else {
+            println!("NOTE OPENH264_LIBRARY not set; skipped live OpenH264 cross-decode");
+        }
+    }
+
+    #[test]
+    fn videotoolbox_h264_main_profile_and_live_max_frame_qp() {
+        let (w, h) = (640u32, 360u32);
+        let stride = (w * 4) as usize;
+        let cfg = VideoToolboxEncoderConfig::new(VideoToolboxCodec::H264, w, h, 30, 1_000_000)
+            .with_input_format(VideoToolboxInputFormat::Bgra)
+            .with_h264_profile(VideoToolboxH264Profile::Main)
+            .with_max_frame_qp(36)
+            .with_quality(0.75)
+            .with_prioritize_encoding_speed_over_quality(false);
+
+        let mut enc = VideoToolboxEncoder::with_config(cfg).expect("create VT H.264 Main encoder");
+        let mut dec =
+            VideoToolboxDecoder::new(VideoToolboxCodec::H264).expect("create VT H.264 decoder");
+
+        for idx in 0..10u32 {
+            if idx == 3 {
+                enc.set_max_frame_qp(24);
+            } else if idx == 6 {
+                // Exercise clamping extremes (0 -> 1, 99 -> 51) and settle back to 30.
+                enc.set_max_frame_qp(0);
+                enc.set_max_frame_qp(99);
+                enc.set_max_frame_qp(30);
+            }
+            let (bgra, _) = synthetic_text_grid_bgra(w, h, idx);
+            let force_kf = idx == 0 || idx == 5;
+            let encoded = enc
+                .encode_bgra(&bgra, stride, force_kf)
+                .expect("encode Main BGRA")
+                .expect("Main frame emitted");
+            if idx == 0 {
+                assert!(encoded.keyframe);
+                let profile_idc = h264_sps_profile_idc(&encoded.data)
+                    .expect("Main keyframe must contain Annex-B SPS");
+                assert_eq!(
+                    profile_idc, 77,
+                    "expected Main Profile (profile_idc=77), got {profile_idc}"
+                );
+            }
+            let decoded = dec
+                .decode_bytes(&encoded.data)
+                .expect("decode Main")
+                .expect("Main picture decoded");
+            assert_eq!((decoded.width, decoded.height), (w, h));
+            let view = dec.picture().expect("decoded Main view");
+            assert_non_blank_luma(&view, "VideoToolbox Main");
         }
     }
 }

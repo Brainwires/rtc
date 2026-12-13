@@ -59,9 +59,9 @@ crate without unsafe code does not forbid it, or when the table below is out of 
 | `rtci-srtp` | 0 | 45 | `forbid(unsafe_code)` |
 | `rtci-stun` | 0 | 0 | `forbid(unsafe_code)` |
 | `rtci-turn` | 0 | 0 | `forbid(unsafe_code)` |
-| `rtci-video` | 228 | 0 | `deny(unsafe_op_in_unsafe_fn)` |
+| `rtci-video` | 231 | 0 | `deny(unsafe_op_in_unsafe_fn)` |
 | `rtci-whip` | 0 | 0 | `forbid(unsafe_code)` |
-| **Total** | **453** | **124** | |
+| **Total** | **456** | **124** | |
 <!-- unsafe-inventory:end -->
 
 ## Miri and the sanitizers
