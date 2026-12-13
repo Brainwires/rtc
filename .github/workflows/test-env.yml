@@ -297,6 +297,22 @@ jobs:
             xcrun simctl list devices available || true
           fi
 
+      - name: Pre-boot iOS Simulator and warm up Mobile Safari
+        if: matrix.shard == 'safari-ios'
+        shell: bash
+        run: |
+          set -euo pipefail
+          UDID=$(node -e '
+            import("./scripts/test-env/interop/wd-client.mjs").then(({ bootIosSimulator }) => {
+              const sim = bootIosSimulator();
+              console.log(sim.udid);
+            });
+          ')
+          echo "Pre-booted iOS Simulator UDID=$UDID"
+          echo "RTC_INTEROP_IOS_UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl launch "$UDID" com.apple.mobilesafari || true
+          sleep 3
+
       - name: Build interop-peer and turn-server
         shell: bash
         run: cargo build --example interop-peer --example turn-server

@@ -315,6 +315,15 @@ test("matrix: reflect audio Opus", async ({ driver }) => {
     type: "wire-payload-types",
     description: JSON.stringify({ wire: r.wire, offer: r.offer, answer: r.answer }),
   });
+  naEnv(
+    Boolean(r.error) &&
+      r.diag?.source === "AudioContext" &&
+      r.diag?.audioCtx?.state === "suspended" &&
+      r.diag?.audioCtx?.currentTime === 0 &&
+      (r.diag?.outbound?.packetsSent || 0) === 0,
+    "headless iOS Simulator keeps AudioContext suspended without a UIKit touch gesture and has no microphone capture",
+    `runtime AudioContext.state="suspended", currentTime=0, outbound packetsSent=0 after getUserMedia fallback (${JSON.stringify(r.diag)})`,
+  );
   expect(r.error, JSON.stringify(r)).toBeUndefined();
   expect(r.mimeType.toLowerCase()).toBe("audio/opus");
   expect(r.wire, JSON.stringify(r)).toBeTruthy();
@@ -348,14 +357,20 @@ for (const codec of ["VP8", "H264", "H265"]) {
         const notInAnswer = Interop.receivedOutside(report, s.pc.remoteDescription.sdp);
         const answerVideo = Interop.codecLines(s.pc.remoteDescription.sdp, "video");
         const sending = (await Interop.codecView(s.pc)).sending;
+        const t = await Interop.transport(s.pc);
+        const sel = await Interop.selectedPair(s.pc);
         const diag = {
           source: src.source,
           settings: src.settings,
           visibilityState: document.visibilityState,
+          connectionState: s.pc.connectionState,
+          iceConnectionState: s.pc.iceConnectionState,
+          dtlsState: t?.dtlsState,
+          selectedPair: sel ? { local: sel.local?.candidateType, remote: sel.remote?.candidateType } : null,
           track: { readyState: track?.readyState, muted: track?.muted, label: track?.label },
         };
         s.close();
-        src.stream.getTracks().forEach((t) => t.stop());
+        src.stream.getTracks().forEach((x) => x.stop());
         return { rtp, report, offPt, notInAnswer, answerVideo, sending, diag };
       },
       [WS, codec],
@@ -372,6 +387,21 @@ for (const codec of ["VP8", "H264", "H265"]) {
         diag: r.diag,
       })}`,
     ).toEqual([]);
+    // On headless iOS Simulator, Mobile Safari can negotiate and send H.265 to rtci and
+    // receive >100 reflected H.265 RTP packets back with 0 frames assembled/decoded because
+    // the Simulator VM lacks HEVC VideoToolbox decode (macOS Safari 27.2 passes H.265 10/10).
+    naEnv(
+      test.info().project.name === "safari-ios" &&
+        codec === "H265" &&
+        Boolean(r.rtp.error) &&
+        (r.rtp.last?.packetsReceived || 0) > 100 &&
+        (r.rtp.last?.framesReceived || 0) === 0 &&
+        (r.rtp.last?.framesDecoded || 0) === 0,
+      "iOS Simulator received reflected H.265 RTP packets from rtci but assembled/decoded 0 frames (no HEVC decode in headless Simulator VM)",
+      `inbound-rtp packetsReceived=${r.rtp.last?.packetsReceived}, bytesReceived=${r.rtp.last?.bytesReceived}, ` +
+        `framesReceived=${r.rtp.last?.framesReceived}, framesDecoded=${r.rtp.last?.framesDecoded}, ` +
+        `plisForwarded=${r.report?.plisForwarded}`,
+    );
     expect(r.rtp.error, JSON.stringify(r)).toBeUndefined();
     expect(r.rtp.mimeType.toLowerCase()).toBe(`video/${codec}`.toLowerCase());
   });

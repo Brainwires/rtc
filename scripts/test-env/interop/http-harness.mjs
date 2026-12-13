@@ -42,6 +42,12 @@ const IOS_BRIDGE_HTML = `<!doctype html>
       });
     }
     function resetPageState() {
+      if (Array.isArray(window.__interopActiveSessions)) {
+        for (const sess of window.__interopActiveSessions.slice()) {
+          try { sess.close(); } catch {}
+        }
+        window.__interopActiveSessions.length = 0;
+      }
       if (Array.isArray(window.__interopActiveStreams)) {
         for (const stream of window.__interopActiveStreams) {
           try {
@@ -54,6 +60,7 @@ const IOS_BRIDGE_HTML = `<!doctype html>
         if (el.tagName === "SCRIPT" || el.id === "unlock") continue;
         if (el.srcObject && typeof el.srcObject.getTracks === "function") {
           el.srcObject.getTracks().forEach((t) => { try { t.stop(); } catch {} });
+          el.srcObject = null;
         }
         el.remove();
       }

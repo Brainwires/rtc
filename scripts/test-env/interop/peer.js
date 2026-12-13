@@ -4,6 +4,7 @@
 (() => {
   window.__interopDescriptions = window.__interopDescriptions || [];
   window.__interopActiveStreams = window.__interopActiveStreams || [];
+  window.__interopActiveSessions = window.__interopActiveSessions || [];
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const trackStream = (stream) => {
     if (stream) window.__interopActiveStreams.push(stream);
@@ -335,9 +336,12 @@
       return s.reports[s.reports.length - 1];
     };
     s.close = () => {
-      pc.close();
-      ws.close();
+      try { pc.close(); } catch {}
+      try { ws.close(); } catch {}
+      const idx = window.__interopActiveSessions.indexOf(s);
+      if (idx >= 0) window.__interopActiveSessions.splice(idx, 1);
     };
+    window.__interopActiveSessions.push(s);
     return s;
   }
 
@@ -537,13 +541,25 @@
   }
 
   function sink(stream) {
-    const v = document.createElement(stream.getVideoTracks().length ? "video" : "audio");
+    const isVideo = stream.getVideoTracks().length > 0;
+    const v = document.createElement(isVideo ? "video" : "audio");
     v.muted = true;
     v.autoplay = true;
     v.playsInline = true;
     v.setAttribute("muted", "");
     v.setAttribute("autoplay", "");
     v.setAttribute("playsinline", "");
+    if (isVideo) {
+      // Explicit visible non-zero layout geometry so iOS WebKit / Mobile Safari does not
+      // treat the remote <video> as 0x0 or offscreen and stall VideoToolbox decoding.
+      v.width = 160;
+      v.height = 120;
+      v.style.width = "160px";
+      v.style.height = "120px";
+      v.style.position = "fixed";
+      v.style.top = "0";
+      v.style.left = "0";
+    }
     v.srcObject = stream;
     document.body.appendChild(v);
     v.play().catch(() => {});

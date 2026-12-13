@@ -167,7 +167,7 @@ export function bootIosSimulator() {
   log(`safari-ios: waiting for simctl bootstatus -b on ${chosen.udid}`);
   execFileSync("xcrun", ["simctl", "bootstatus", chosen.udid, "-b"], {
     stdio: ["ignore", "pipe", "pipe"],
-    timeout: 90_000,
+    timeout: 120_000,
   });
 
   // Verify launchd inside the simulator is responsive before handing off to safaridriver.
@@ -349,18 +349,20 @@ async function openIosSimulatorBridge(harness) {
     log(`safari-ios: opening ${bridgeUrl} on ${sim.name} (${sim.udid})`);
     execFileSync("xcrun", ["simctl", "openurl", sim.udid, bridgeUrl], {
       stdio: ["ignore", "pipe", "pipe"],
-      timeout: 30_000,
+      timeout: 45_000,
     });
   };
 
   openUrl();
   let ready;
   try {
-    ready = await harness.iosBridge.waitForReady(15_000);
+    ready = await harness.iosBridge.waitForReady(25_000);
   } catch {
-    log("safari-ios: first openurl did not check in within 15s; retrying simctl openurl");
+    log("safari-ios: first openurl did not check in within 25s; restarting Mobile Safari and retrying");
+    execText("xcrun", ["simctl", "terminate", sim.udid, "com.apple.mobilesafari"], 10_000);
+    await sleep(1500);
     openUrl();
-    ready = await harness.iosBridge.waitForReady(30_000);
+    ready = await harness.iosBridge.waitForReady(45_000);
   }
 
   const ua = String(ready?.userAgent || "");
