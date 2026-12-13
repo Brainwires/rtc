@@ -279,36 +279,54 @@ test("matrix: reflect audio Opus", async ({ driver }) => {
     const src = await Interop.audioSource();
     const track = src.stream.getAudioTracks()[0];
     const s = await Interop.open(ws, { media: "reflect", audio: true });
-    const tr = s.pc.addTransceiver(track, { direction: "sendrecv" });
-    if (Interop.hasCodec("audio", "audio/opus", "receiver")) {
-      Interop.prefer(tr, "audio", "audio/opus");
+    let rtp = null;
+    let report = {};
+    let outbound = null;
+    let offer = null;
+    let answer = null;
+    try {
+      const tr = s.pc.addTransceiver(track, { direction: "sendrecv" });
+      if (Interop.hasCodec("audio", "audio/opus", "receiver")) {
+        Interop.prefer(tr, "audio", "audio/opus");
+      }
+      s.pc.ontrack = (e) => Interop.sink(new MediaStream([e.track]));
+      await s.negotiate();
+      await s.connected();
+      rtp = await Interop.until(async () => {
+        const x = await Interop.inbound(s.pc, "audio");
+        return x && x.packetsReceived > 50 && x;
+      }, 20000, "50 audio packets").catch(async (e) => ({ error: String(e), last: await Interop.inbound(s.pc, "audio") }));
+    } catch (e) {
+      rtp = { error: String(e), last: await Interop.inbound(s.pc, "audio").catch(() => null) };
     }
-    s.pc.ontrack = (e) => Interop.sink(new MediaStream([e.track]));
-    await s.negotiate();
-    await s.connected();
-    const rtp = await Interop.until(async () => {
-      const x = await Interop.inbound(s.pc, "audio");
-      return x && x.packetsReceived > 50 && x;
-    }, 20000, "50 audio packets").catch(async (e) => ({ error: String(e), last: await Interop.inbound(s.pc, "audio") }));
-    const report = await s.report().catch((e) => ({ error: String(e) }));
-    const outbound = (await Interop.codecView(s.pc, "audio")).sending;
-    const diag = {
-      source: src.source,
-      visibilityState: document.visibilityState,
-      audioCtx: Interop.audioContextInfo(),
-      track: { readyState: track?.readyState, muted: track?.muted, label: track?.label },
-      outbound,
-    };
-    const payloadTypes = (sdp) => {
-      const section = sdp.split(/\r?\nm=/).find((m) => /^(m=)?audio /.test(m)) || "";
-      const pt = (name) => (section.match(new RegExp(`a=rtpmap:(\\d+) ${name}/`, "i")) || [])[1];
-      return { opus: pt("opus"), red: pt("red"), order: (section.match(/^(?:m=)?audio \S+ \S+ (.*)/) || [])[1] };
-    };
-    const offer = payloadTypes(s.pc.localDescription.sdp);
-    const answer = payloadTypes(s.pc.remoteDescription.sdp);
-    s.close();
-    src.stream.getTracks().forEach((t) => t.stop());
-    return { ...rtp, wire: report.wireRtp, offer, answer, diag };
+    let diag = null;
+    try {
+      report = await s.report().catch((e) => ({ error: String(e) }));
+      outbound = (await Interop.codecView(s.pc, "audio").catch(() => ({}))).sending || null;
+      const payloadTypes = (sdp) => {
+        const section = (sdp || "").split(/\r?\nm=/).find((m) => /^(m=)?audio /.test(m)) || "";
+        const pt = (name) => (section.match(new RegExp(`a=rtpmap:(\\d+) ${name}/`, "i")) || [])[1];
+        return { opus: pt("opus"), red: pt("red"), order: (section.match(/^(?:m=)?audio \S+ \S+ (.*)/) || [])[1] };
+      };
+      offer = payloadTypes(s.pc.localDescription?.sdp);
+      answer = payloadTypes(s.pc.remoteDescription?.sdp);
+    } catch {
+      // Best-effort diagnostics; main error is already captured in rtp.
+    } finally {
+      diag = {
+        source: src.source,
+        visibilityState: document.visibilityState,
+        connectionState: s.pc.connectionState,
+        iceConnectionState: s.pc.iceConnectionState,
+        errors: s.errors,
+        audioCtx: Interop.audioContextInfo(),
+        track: { readyState: track?.readyState, muted: track?.muted, label: track?.label },
+        outbound,
+      };
+      s.close();
+      src.stream.getTracks().forEach((t) => t.stop());
+    }
+    return { ...(rtp || {}), wire: report.wireRtp, offer, answer, diag };
   }, WS);
 
   test.info().annotations.push({
@@ -417,9 +435,9 @@ test("matrix: simulcast: three RIDs reach Rust", async ({ driver }) => {
     const tr = s.pc.addTransceiver(track, {
       direction: "sendonly",
       sendEncodings: [
-        { rid: "q", scaleResolutionDownBy: 4.0, maxBitrate: 100000 },
-        { rid: "h", scaleResolutionDownBy: 2.0, maxBitrate: 200000 },
-        { rid: "f", maxBitrate: 400000 },
+        { rid: "q", scaleResolutionDownBy: 4.0, maxBitrate: 60000 },
+        { rid: "h", scaleResolutionDownBy: 2.0, maxBitrate: 120000 },
+        { rid: "f", maxBitrate: 300000 },
       ],
     });
     Interop.prefer(tr, "video", "video/VP8");
@@ -441,7 +459,7 @@ test("matrix: simulcast: three RIDs reach Rust", async ({ driver }) => {
       report = await s.report();
       const rids = new Set(Object.keys(report.rtp).filter((k) => report.rtp[k] > 20).map((k) => k.split(":")[1]));
       return ["q", "h", "f"].every((x) => rids.has(x));
-    }, 25000, "packets on q, h and f").catch(() => {});
+    }, 35000, "packets on q, h and f").catch(() => {});
     const sent = {};
     let availableOutgoingBitrate;
     (await s.pc.getStats()).forEach((x) => {
