@@ -95,12 +95,11 @@ function collectIosDevices(simctlArgs) {
 }
 
 /**
- * Selects and boots an available iPhone simulator via `xcrun simctl`.
+ * Selects an available iPhone simulator via `xcrun simctl` without booting it.
  * Checks already-booted devices first (`simctl list devices booted -j`), honours
- * `RTC_INTEROP_IOS_UDID` when set, otherwise boots the newest available iPhone simulator
- * and waits for `bootstatus -b` and `launchctl` readiness.
+ * `RTC_INTEROP_IOS_UDID` when set, otherwise picks the newest available iPhone simulator.
  */
-export function bootIosSimulator() {
+export function selectIosSimulator() {
   const forcedUdid = process.env.RTC_INTEROP_IOS_UDID;
   let chosen = null;
 
@@ -150,6 +149,15 @@ export function bootIosSimulator() {
         "Install an iOS Simulator runtime in Xcode or set RTC_INTEROP_IOS_UDID.",
     );
   }
+  return chosen;
+}
+
+/**
+ * Selects and boots an available iPhone simulator via `xcrun simctl`, waiting up to 5 minutes
+ * for `bootstatus -b` and `launchctl` readiness.
+ */
+export function bootIosSimulator() {
+  const chosen = selectIosSimulator();
 
   if (chosen.state !== "Booted") {
     log(`safari-ios: booting ${chosen.name} (${chosen.udid}, iOS ${chosen.iosVersion})`);
@@ -167,10 +175,10 @@ export function bootIosSimulator() {
   log(`safari-ios: waiting for simctl bootstatus -b on ${chosen.udid}`);
   execFileSync("xcrun", ["simctl", "bootstatus", chosen.udid, "-b"], {
     stdio: ["ignore", "pipe", "pipe"],
-    timeout: 120_000,
+    timeout: 300_000,
   });
 
-  // Verify launchd inside the simulator is responsive before handing off to safaridriver.
+  // Verify launchd inside the simulator is responsive before handing off to Mobile Safari.
   log(`safari-ios: probing simulator launchctl readiness on ${chosen.udid}`);
   const launchdOk = execText("xcrun", ["simctl", "spawn", chosen.udid, "launchctl", "print", "system"], 15_000);
   log(`safari-ios: simulator ready (launchctl output ${launchdOk.length} bytes)`);

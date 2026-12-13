@@ -299,16 +299,20 @@ jobs:
 
       - name: Pre-boot iOS Simulator and warm up Mobile Safari
         if: matrix.shard == 'safari-ios'
+        timeout-minutes: 10
         shell: bash
         run: |
           set -euo pipefail
           UDID=$(node -e '
-            import("./scripts/test-env/interop/wd-client.mjs").then(({ bootIosSimulator }) => {
-              const sim = bootIosSimulator();
+            import("./scripts/test-env/interop/wd-client.mjs").then(({ selectIosSimulator }) => {
+              const sim = selectIosSimulator();
               console.log(sim.udid);
             });
           ')
-          echo "Pre-booted iOS Simulator UDID=$UDID"
+          echo "Selected iOS Simulator UDID=$UDID"
+          xcrun simctl boot "$UDID" || true
+          time xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl list devices booted | grep -F "$UDID"
           echo "RTC_INTEROP_IOS_UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl launch "$UDID" com.apple.mobilesafari || true
           sleep 3
