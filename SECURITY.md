@@ -32,6 +32,7 @@ release may contain breaking changes (see the README's "Semantic Versioning").
 
 | Version                                   | Supported |
 | ----------------------------------------- | --------- |
+| 0.9.x                                     | yes       |
 | 0.8.x                                     | yes       |
 | 0.7.x                                     | yes       |
 | 0.6.x, from 0.6.9                         | yes       |
