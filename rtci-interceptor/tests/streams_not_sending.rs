@@ -249,3 +249,81 @@ fn the_nack_responder_repairs_and_pads_nothing_of_a_stream_that_may_not_send() {
         "a packet sent before the direction changed is not repaired"
     );
 }
+
+/// RFC 3550 section 6.6 / RFC 8108 section 6.2: once a local stream is unbound (stopping a
+/// transceiver sends RTCP BYE for its media and RTX SSRCs), nothing already queued for it in
+/// the pacer (media, retransmissions, RTX probe padding, or unreleased output) or in the NACK
+/// responder leaves afterwards, while other bound streams keep flowing.
+#[test]
+fn unbinding_a_local_stream_drops_its_queued_media_and_rtx_padding() {
+    let start = Instant::now();
+    let video = stream_info(VIDEO, Some(RTX));
+    let other = stream_info(OTHER, None);
+
+    // Pacer: media, retransmission, and probe padding queued on VIDEO/RTX are purged on unbind.
+    let mut pacer = PacerBuilder::new().with_target_bitrate(RATE).build();
+    pacer.bind_local_stream(&video);
+    pacer.bind_local_stream(&other);
+    pacer
+        .handle_read(
+            ProbeRequest {
+                cluster: 1,
+                bits_per_second: 1_000_000.0,
+                octets: 20_000,
+            }
+            .into_packet(start),
+        )
+        .unwrap();
+    for seq in 0..10 {
+        pacer.handle_write(media(start, VIDEO, seq)).unwrap();
+    }
+    pacer.handle_write(retransmission(start, 500, 3)).unwrap();
+    pacer.handle_write(media(start, OTHER, 0)).unwrap();
+    for seq in 501..520 {
+        pacer.handle_write(padding(start, seq)).unwrap();
+    }
+    assert!(pacer.queued() >= 10, "queued: {}", pacer.queued());
+
+    pacer.unbind_local_stream(&video);
+    let mut after = left(&mut pacer);
+    for ms in (0..3_000).step_by(10) {
+        pacer
+            .handle_timeout(start + Duration::from_millis(ms))
+            .unwrap();
+        after.extend(left(&mut pacer));
+    }
+    assert!(
+        after.iter().all(|(ssrc, _)| *ssrc == OTHER),
+        "no VIDEO or RTX packet may leave after unbind: {after:?}"
+    );
+    assert_eq!(pacer.queued(), 0);
+
+    // NACK responder: queued retransmissions and RTX probe padding are purged on unbind.
+    let mut responder = NackResponderBuilder::new().build();
+    responder.bind_local_stream(&video);
+    for seq in 0..5 {
+        responder.handle_write(media(start, VIDEO, seq)).unwrap();
+    }
+    let _ = left(&mut responder);
+    let at = start + Duration::from_millis(100);
+    let mut nack_pkt = nack(VIDEO, 2);
+    nack_pkt.now = at;
+    responder.handle_read(nack_pkt).unwrap();
+    responder
+        .handle_read(
+            ProbeRequest {
+                cluster: 2,
+                bits_per_second: 1_000_000.0,
+                octets: 5_000,
+            }
+            .into_packet(at),
+        )
+        .unwrap();
+    responder.handle_timeout(at).unwrap();
+    responder.unbind_local_stream(&video);
+    assert_eq!(
+        left(&mut responder),
+        vec![],
+        "no queued retransmission or RTX padding may leave after unbind"
+    );
+}

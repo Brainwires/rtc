@@ -118,7 +118,10 @@ impl RecvSlab {
                         self.buf.resize(target, 0);
                         self.initialized_cap = self.initialized_cap.max(target);
                     }
-                } else {
+                } else if self.ready_slots() < min_slots {
+                    // Downstream still pins previous slices (e.g. SFU NACK history): wait until
+                    // the remaining ready slots are actually exhausted before allocating a fresh
+                    // slab so we don't strand `refill_at` unused slots inside every pinned slab.
                     let mut fresh = BytesMut::with_capacity(target);
                     fresh.extend_from_slice(&self.buf);
                     fresh.resize(target, 0);

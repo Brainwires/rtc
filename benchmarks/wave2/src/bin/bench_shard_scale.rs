@@ -4,17 +4,24 @@
 use std::fmt::Write as _;
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use bytes::{Bytes, BytesMut};
+use rtci::peer_connection::configuration::interceptor_registry::{
+    DefaultInterceptorOptions, Registry, register_default_interceptors_with_options,
+};
+use rtci::peer_connection::configuration::media_engine::MediaEngine;
+use rtci::peer_connection::configuration::setting_engine::{SettingEngine, SettingEngineBuilder};
+use rtci::peer_connection::configuration::{BehaviourProfile, RTCConfigurationBuilder};
 use rtci::peer_connection::event::RTCPeerConnectionEvent;
 use rtci::peer_connection::message::{RTCMessage, TaggedRTCMessage};
 use rtci::peer_connection::state::RTCPeerConnectionState;
+use rtci::peer_connection::{RTCPeerConnection, RTCPeerConnectionBuilder};
 use rtci::rtp_transceiver::rtp_sender::{RTCRtpEncodingParameters, RtpCodecKind};
 use rtci::rtp_transceiver::{RTCRtpSenderId, RTCRtpTransceiverDirection, RTCRtpTransceiverInit};
 use rtci_bench_wave2::{
-    BenchArgs, LOOPBACK, LatencyStats, build_pc, current_rss_bytes, emit_outputs, host_candidate,
+    BenchArgs, LOOPBACK, LatencyStats, current_rss_bytes, emit_outputs, host_candidate,
     process_usage, sdp_ufrag,
 };
 use rtci_srtp::context::Context as SrtpContext;
@@ -89,6 +96,79 @@ fn parse_shard_counts(args: &BenchArgs, avail: usize) -> Vec<usize> {
     counts
 }
 
+/// Builds a high-throughput SFU-configured `RTCPeerConnection` (performance profile +
+/// high congestion floor/start bitrate so GCC/pacer does not throttle multi-core scaling).
+fn build_sfu_pc() -> RTCPeerConnection {
+    static SHARED_SE: OnceLock<Arc<SettingEngine>> = OnceLock::new();
+    let profile = BehaviourProfile::Performance;
+    let setting_engine = Arc::clone(SHARED_SE.get_or_init(|| {
+        let provider = rtci::crypto::default_provider().expect("default crypto provider");
+        Arc::new(
+            SettingEngineBuilder::new()
+                .with_behaviour_profile(profile)
+                .ice(|s| s.with_tcp_candidate_gathering(false))
+                .with_crypto_provider(provider)
+                .build(),
+        )
+    }));
+    let mut media_engine = MediaEngine::for_profile(profile);
+    media_engine
+        .register_default_codecs()
+        .expect("register default codecs");
+    let mut opts = DefaultInterceptorOptions::for_profile(profile);
+    opts.congestion_min_bitrate = 500_000_000.0;
+    opts.congestion_start_bitrate = 500_000_000.0;
+    opts.congestion_max_bitrate = 1_000_000_000.0;
+    opts.bandwidth_probing = false;
+    let (registry, _handles) =
+        register_default_interceptors_with_options(Registry::new(), &mut media_engine, &opts)
+            .expect("register interceptors");
+    RTCPeerConnectionBuilder::new()
+        .with_configuration(RTCConfigurationBuilder::new().build())
+        .with_media_engine(media_engine)
+        .with_interceptor_registry(registry)
+        .with_shared_setting_engine(setting_engine)
+        .build(Instant::now())
+        .expect("build sfu peer connection")
+}
+
+/// Pre-allocated slab for timestamped RTP payloads (zero per-packet Vec heap allocations).
+struct PayloadSlab {
+    template: Vec<u8>,
+    buf: BytesMut,
+    chunk_pkts: usize,
+}
+
+impl PayloadSlab {
+    fn new(size: usize, chunk_pkts: usize) -> Self {
+        let len = size.max(16);
+        let template = vec![0xA5u8; len];
+        let mut buf = BytesMut::with_capacity(len * (chunk_pkts + 1));
+        // Promote `BytesMut` to KIND_ARC once up front so splits only bump a refcount.
+        buf.extend_from_slice(&template);
+        let _ = buf.split_to(len).freeze();
+        Self {
+            template,
+            buf,
+            chunk_pkts: chunk_pkts.max(64),
+        }
+    }
+
+    #[inline]
+    fn next(&mut self, ts_ns: u64, seq: u16) -> Bytes {
+        let len = self.template.len();
+        if self.buf.capacity() < len {
+            self.buf = BytesMut::with_capacity(len * self.chunk_pkts);
+        }
+        let start = self.buf.len();
+        self.buf.extend_from_slice(&self.template);
+        let slot = &mut self.buf[start..start + len];
+        slot[0..8].copy_from_slice(&ts_ns.to_le_bytes());
+        slot[8..10].copy_from_slice(&seq.to_le_bytes());
+        self.buf.split_to(len).freeze()
+    }
+}
+
 struct PubHandler {
     connected: Arc<AtomicBool>,
     sending: Arc<AtomicBool>,
@@ -96,13 +176,14 @@ struct PubHandler {
     sender_id: RTCRtpSenderId,
     ssrc: u32,
     payload_type: u8,
-    payload_bytes: usize,
+    slab: PayloadSlab,
     burst_per_tick: usize,
     max_in_flight: u64,
     tick_interval: Duration,
     seq: u16,
-    flow_sent: Arc<AtomicU64>,
+    flow_sent: u64,
     flow_recv: Arc<AtomicU64>,
+    local_sent: u64,
     sent_counter: Arc<AtomicU64>,
     measuring: Arc<AtomicBool>,
     tick_started: bool,
@@ -136,7 +217,6 @@ impl ShardHandler for PubHandler {
         {
             let in_flight = self
                 .flow_sent
-                .load(Ordering::Relaxed)
                 .saturating_sub(self.flow_recv.load(Ordering::Relaxed));
             let allowance = self
                 .max_in_flight
@@ -145,9 +225,7 @@ impl ShardHandler for PubHandler {
             let ts_ns = now.saturating_duration_since(self.epoch).as_nanos() as u64;
             let mut sent = 0u64;
             for _ in 0..allowance {
-                let mut buf = vec![0xA5u8; self.payload_bytes.max(16)];
-                buf[0..8].copy_from_slice(&ts_ns.to_le_bytes());
-                buf[8..10].copy_from_slice(&self.seq.to_le_bytes());
+                let payload = self.slab.next(ts_ns, self.seq);
                 let pkt = rtci::rtp::Packet {
                     header: rtci::rtp::header::Header {
                         version: 2,
@@ -158,7 +236,7 @@ impl ShardHandler for PubHandler {
                         marker: true,
                         ..Default::default()
                     },
-                    payload: Bytes::from(buf),
+                    payload,
                 };
                 self.seq = self.seq.wrapping_add(1);
                 if sender.write_rtp(now, pkt).is_ok() {
@@ -166,13 +244,20 @@ impl ShardHandler for PubHandler {
                 }
             }
             if sent > 0 {
-                self.flow_sent.fetch_add(sent, Ordering::Relaxed);
+                self.flow_sent += sent;
                 if self.measuring.load(Ordering::Relaxed) {
-                    self.sent_counter.fetch_add(sent, Ordering::Relaxed);
+                    self.local_sent += sent;
                 }
             }
         }
         ctx.schedule_tick(id, now + self.tick_interval);
+    }
+
+    fn on_removed(&mut self, _id: ShardPeerId) {
+        if self.local_sent > 0 {
+            self.sent_counter
+                .fetch_add(self.local_sent, Ordering::Relaxed);
+        }
     }
 }
 
@@ -245,7 +330,10 @@ struct SubHandler {
     connected: Arc<AtomicBool>,
     measuring: Arc<AtomicBool>,
     epoch: Instant,
+    total_recv: u64,
     flow_recv: Arc<AtomicU64>,
+    local_recv_packets: u64,
+    local_recv_bytes: u64,
     recv_packets: Arc<AtomicU64>,
     recv_bytes: Arc<AtomicU64>,
     latencies: Arc<Mutex<Vec<f64>>>,
@@ -275,15 +363,18 @@ impl ShardHandler for SubHandler {
         message: TaggedRTCMessage,
     ) {
         if let RTCMessage::RtpPacket(_, pkt) = message.message {
-            self.flow_recv.fetch_add(1, Ordering::Relaxed);
+            self.total_recv += 1;
+            self.flow_recv.store(self.total_recv, Ordering::Relaxed);
             if !self.measuring.load(Ordering::Relaxed) {
                 return;
             }
-            self.recv_packets.fetch_add(1, Ordering::Relaxed);
-            self.recv_bytes
-                .fetch_add((12 + pkt.payload.len()) as u64, Ordering::Relaxed);
+            self.local_recv_packets += 1;
+            self.local_recv_bytes += (12 + pkt.payload.len()) as u64;
             self.seen += 1;
-            if self.seen % 4 == 0 && pkt.payload.len() >= 8 && self.local_latencies.len() < 20_000 {
+            if self.seen.is_multiple_of(4)
+                && pkt.payload.len() >= 8
+                && self.local_latencies.len() < 20_000
+            {
                 let sent_ns = u64::from_le_bytes(pkt.payload[0..8].try_into().unwrap());
                 let now_ns = ctx.now().saturating_duration_since(self.epoch).as_nanos() as u64;
                 if now_ns >= sent_ns {
@@ -295,6 +386,12 @@ impl ShardHandler for SubHandler {
     }
 
     fn on_removed(&mut self, _id: ShardPeerId) {
+        if self.local_recv_packets > 0 {
+            self.recv_packets
+                .fetch_add(self.local_recv_packets, Ordering::Relaxed);
+            self.recv_bytes
+                .fetch_add(self.local_recv_bytes, Ordering::Relaxed);
+        }
         if !self.local_latencies.is_empty() {
             let mut guard = self.latencies.lock().unwrap();
             guard.extend_from_slice(&self.local_latencies);
@@ -309,8 +406,11 @@ fn run_shard_scale_point(
     duration: Duration,
     burst_per_tick: usize,
 ) -> ShardScaleRow {
+    let avail = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1);
     let server_pool = ShardPool::new(num_shards).expect("create server ShardPool");
-    let client_shards = num_shards.max(2);
+    let client_shards = num_shards.max(2).min(avail);
     let client_pool = ShardPool::new(client_shards).expect("create client ShardPool");
 
     let mut shared_sockets = Vec::with_capacity(num_shards);
@@ -339,12 +439,11 @@ fn run_shard_scale_point(
         let cli_shard = flow_idx % client_shards;
         let (shared_id, shared_addr) = shared_sockets[srv_shard];
         let now = Instant::now();
-        let flow_sent = Arc::new(AtomicU64::new(0));
         let flow_recv = Arc::new(AtomicU64::new(0));
 
         // --- Leg 2 first (ServerOut -> ClientSub) so ServerIn knows egress_id ---
-        let mut srv_out = build_pc();
-        let mut cli_sub = build_pc();
+        let mut srv_out = build_sfu_pc();
+        let mut cli_sub = build_sfu_pc();
         let out_tx = srv_out
             .add_transceiver_from_kind(
                 RtpCodecKind::Video,
@@ -434,7 +533,10 @@ fn run_shard_scale_point(
                     connected: c_cli_sub,
                     measuring: Arc::clone(&measuring),
                     epoch,
+                    total_recv: 0,
                     flow_recv: Arc::clone(&flow_recv),
+                    local_recv_packets: 0,
+                    local_recv_bytes: 0,
                     recv_packets: Arc::clone(&recv_packets),
                     recv_bytes: Arc::clone(&recv_bytes),
                     latencies: Arc::clone(&latencies),
@@ -446,8 +548,8 @@ fn run_shard_scale_point(
         client_peers.push((cli_shard, cli_sub_id));
 
         // --- Leg 1 (ClientPub -> ServerIn) ---
-        let mut cli_pub = build_pc();
-        let mut srv_in = build_pc();
+        let mut cli_pub = build_sfu_pc();
+        let mut srv_in = build_sfu_pc();
         let pub_tx = cli_pub
             .add_transceiver_from_kind(
                 RtpCodecKind::Video,
@@ -545,13 +647,14 @@ fn run_shard_scale_point(
                     sender_id: pub_sender,
                     ssrc: pub_ssrc,
                     payload_type: pub_pt,
-                    payload_bytes,
+                    slab: PayloadSlab::new(payload_bytes, 1024),
                     burst_per_tick,
-                    max_in_flight: 32,
+                    max_in_flight: 16,
                     tick_interval: Duration::from_micros(250),
                     seq: 0,
-                    flow_sent,
+                    flow_sent: 0,
                     flow_recv,
+                    local_sent: 0,
                     sent_counter: Arc::clone(&sent_counter),
                     measuring: Arc::clone(&measuring),
                     tick_started: false,
@@ -788,7 +891,7 @@ fn run_udp_batch_mode(batched: bool, payload_bytes: usize, duration: Duration) -
                         sink_pkts_c.fetch_add(1, Ordering::Relaxed);
                         sink_bytes_c.fetch_add(plain.len() as u64, Ordering::Relaxed);
                         seen += 1;
-                        if seen % 16 == 0 && plain.len() >= 20 && lats.len() < 16_384 {
+                        if seen.is_multiple_of(16) && plain.len() >= 20 && lats.len() < 16_384 {
                             let sent_ns = u64::from_le_bytes(plain[12..20].try_into().unwrap());
                             let now_ns = epoch.elapsed().as_nanos() as u64;
                             if now_ns >= sent_ns {
@@ -912,11 +1015,9 @@ fn main() {
         .unwrap_or(if args.quick { 1.2 } else { 2.5 });
     let duration = Duration::from_secs_f64(duration_s.max(0.5));
     let max_shards = *shard_counts.iter().max().unwrap_or(&1);
-    let num_flows = args.flag_usize("--flows").unwrap_or(if args.quick {
-        (max_shards * 2).max(4)
-    } else {
-        (max_shards * 4).max(16)
-    });
+    let num_flows = args
+        .flag_usize("--flows")
+        .unwrap_or((max_shards * 4).max(16));
     let burst_per_tick = if args.quick { 8 } else { 12 };
 
     let mut shard_scaling: Vec<ShardScaleRow> = Vec::with_capacity(shard_counts.len());
