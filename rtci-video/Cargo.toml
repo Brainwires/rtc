@@ -104,6 +104,8 @@ openh264 = { version = "0.9.10", default-features = false, features = ["libloadi
 rtci = { version = "0.9.0", path = ".." }
 media.workspace = true
 anyhow.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 criterion.workspace = true
 
 [[bench]]
