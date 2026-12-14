@@ -3281,3 +3281,64 @@ fn test_a_local_peer_reflexive_candidate_does_not_show_a_hidden_host_address() {
         "the selected pair's local candidate: {shown}"
     );
 }
+
+/// After an ICE restart, the controlling agent sends the new generation's first check at 0 ms
+/// and sends the nomination (`USE-CANDIDATE`, RFC 8445 Section 8.1.1) immediately once that
+/// check succeeds instead of stalling a full Ta (50 ms) pacing interval. Ordinary checks still
+/// obey Ta unchanged.
+#[test]
+fn test_ice_restart_sends_first_check_and_nomination_without_ta_stall() {
+    let start = Instant::now();
+    let mut a = agent_with(start, config(true), &[(1, 500)]);
+    a.set_local_gathering_complete();
+    a.set_remote_end_of_candidates();
+    let _ = answered(&mut a, start, Duration::ZERO, 200 * MS);
+    assert_eq!(a.checklist_state(), ChecklistState::Completed);
+
+    let restart_at = start + Duration::from_secs(1);
+    a.restart(restart_at, String::new(), String::new(), true)
+        .unwrap();
+    a.set_remote_credentials(REMOTE_UFRAG.to_owned(), REMOTE_PWD.to_owned())
+        .unwrap();
+    a.add_remote_candidate(remote(1, 500, "f1")).unwrap();
+    a.set_local_gathering_complete();
+    a.set_remote_end_of_candidates();
+
+    // Run for 10 ms (< Ta = 50 ms): both the initial check and its USE-CANDIDATE nomination
+    // must go out and complete within the 10 ms window.
+    let out = answered(
+        &mut a,
+        restart_at,
+        Duration::ZERO,
+        Duration::from_millis(10),
+    );
+    let started = checks_started(&out);
+    assert!(
+        started.len() >= 2,
+        "expected initial check and immediate nomination within 10 ms, got {} checks",
+        started.len()
+    );
+    assert_eq!(
+        started[0].at,
+        Duration::ZERO,
+        "first check after ICE restart must leave at 0 ms"
+    );
+    assert!(
+        !started[0].message.contains(ATTR_USE_CANDIDATE),
+        "first check is an ordinary validation check"
+    );
+    let nomination = started
+        .iter()
+        .find(|s| s.message.contains(ATTR_USE_CANDIDATE))
+        .expect("USE-CANDIDATE nomination must be sent immediately without waiting Ta");
+    assert!(
+        nomination.at < Duration::from_millis(1),
+        "nomination after ICE restart must not stall for Ta (50 ms); left at {:?}",
+        nomination.at
+    );
+    assert_eq!(
+        a.checklist_state(),
+        ChecklistState::Completed,
+        "ICE restart must complete without a Ta stall"
+    );
+}
