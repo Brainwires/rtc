@@ -53,6 +53,12 @@ def free_tcp_port() -> int:
         return s.getsockname()[1]
 
 
+def free_udp_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
 def wait_http_health(port: int, timeout: float = 15.0) -> bool:
     deadline = time.monotonic() + timeout
     url = f"http://127.0.0.1:{port}/health"
@@ -298,6 +304,17 @@ def reset_server(port: int) -> None:
         pass
 
 
+def read_tail(path: str, max_bytes: int = 4096) -> str:
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            f.seek(max(0, size - max_bytes))
+            return f.read().decode("utf-8", errors="replace").strip()
+    except OSError:
+        return ""
+
+
 def benchmark_rtci_sfu(
     loadgen: Path,
     server_bin: Path,
@@ -308,15 +325,17 @@ def benchmark_rtci_sfu(
 ) -> dict[str, Any]:
     port = free_tcp_port()
     shards = min(os.cpu_count() or 2, 4)
+    with tempfile.NamedTemporaryFile("wb", suffix=".log", delete=False) as lf:
+        log_path = lf.name
+    log_f = open(log_path, "wb")
     proc = subprocess.Popen(
         [str(server_bin), "--http", f"127.0.0.1:{port}", "--shards", str(shards)],
         stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-        text=True,
+        stderr=log_f,
     )
     try:
         if not wait_http_health(port, timeout=10.0):
-            err = proc.stderr.read() if proc.stderr else ""
+            err = read_tail(log_path)
             return {"status": "error", "reason": f"rtci-sfu failed to start: {err}"}
         rows = []
         for spec in topologies:
@@ -327,6 +346,11 @@ def benchmark_rtci_sfu(
         return {"status": "error", "reason": str(exc)}
     finally:
         terminate_proc(proc)
+        log_f.close()
+        try:
+            os.unlink(log_path)
+        except OSError:
+            pass
 
 
 def benchmark_mediasoup(
@@ -347,16 +371,18 @@ def benchmark_mediasoup(
         }
 
     port = free_tcp_port()
+    with tempfile.NamedTemporaryFile("wb", suffix=".log", delete=False) as lf:
+        log_path = lf.name
+    log_f = open(log_path, "wb")
     proc = subprocess.Popen(
         [node, str(ms_dir / "server.mjs"), "--http", f"127.0.0.1:{port}"],
         cwd=ms_dir,
         stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-        text=True,
+        stderr=log_f,
     )
     try:
         if not wait_http_health(port, timeout=15.0):
-            err = proc.stderr.read() if proc.stderr else ""
+            err = read_tail(log_path)
             return {"status": "error", "reason": f"mediasoup failed to start: {err}"}
         rows = []
         for spec in topologies:
@@ -367,6 +393,11 @@ def benchmark_mediasoup(
         return {"status": "error", "reason": str(exc)}
     finally:
         terminate_proc(proc)
+        log_f.close()
+        try:
+            os.unlink(log_path)
+        except OSError:
+            pass
 
 
 def benchmark_livekit(
@@ -384,10 +415,12 @@ def benchmark_livekit(
         return {"status": "na", "reason": "node is not installed (needed for livekit-adapter)"}
 
     lk_port = free_tcp_port()
-    lk_udp_port = free_tcp_port()
+    lk_udp_port = free_udp_port()
     adapter_port = free_tcp_port()
 
     # Write minimal deterministic localhost-only LiveKit config (no external STUN/cloud deps).
+    # Restricting `rtc.ips.includes` to 127.0.0.0/8 prevents NAT1To1 (`node_ip: 127.0.0.1`) from
+    # aliasing non-loopback NICs onto `(127.0.0.1, udp_port)` in pion/ice's MultiUDPMux.
     cfg_text = (
         f"port: {lk_port}\n"
         f"bind_addresses:\n"
@@ -397,6 +430,9 @@ def benchmark_livekit(
         f"  node_ip: 127.0.0.1\n"
         f"  use_external_ip: false\n"
         f"  enable_loopback_candidate: true\n"
+        f"  ips:\n"
+        f"    includes:\n"
+        f"      - 127.0.0.0/8\n"
         f"keys:\n"
         f"  devkey: secret\n"
         f"logging:\n"
@@ -407,15 +443,20 @@ def benchmark_livekit(
     with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as tf:
         tf.write(cfg_text)
         cfg_path = tf.name
+    with tempfile.NamedTemporaryFile("wb", suffix=".log", delete=False) as lkf:
+        lk_log_path = lkf.name
+    with tempfile.NamedTemporaryFile("wb", suffix=".log", delete=False) as adf:
+        ad_log_path = adf.name
+    lk_log_f = open(lk_log_path, "wb")
+    ad_log_f = open(ad_log_path, "wb")
     try:
         lk_proc = subprocess.Popen(
             [lk_bin, "--config", cfg_path],
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-            text=True,
+            stderr=lk_log_f,
         )
         if not wait_tcp_open(lk_port, timeout=15.0):
-            err = lk_proc.stderr.read() if lk_proc.stderr else ""
+            err = read_tail(lk_log_path)
             return {"status": "error", "reason": f"livekit-server failed to start: {err}"}
 
         adapter_proc = subprocess.Popen(
@@ -428,11 +469,10 @@ def benchmark_livekit(
                 f"ws://127.0.0.1:{lk_port}",
             ],
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-            text=True,
+            stderr=ad_log_f,
         )
         if not wait_http_health(adapter_port, timeout=10.0):
-            err = adapter_proc.stderr.read() if adapter_proc.stderr else ""
+            err = read_tail(ad_log_path)
             return {"status": "error", "reason": f"livekit-adapter failed to start: {err}"}
 
         rows = []
@@ -448,10 +488,13 @@ def benchmark_livekit(
     finally:
         terminate_proc(adapter_proc)
         terminate_proc(lk_proc)
-        try:
-            os.unlink(cfg_path)
-        except OSError:
-            pass
+        lk_log_f.close()
+        ad_log_f.close()
+        for p in (cfg_path, lk_log_path, ad_log_path):
+            try:
+                os.unlink(p)
+            except OSError:
+                pass
 
 
 def render_markdown(report: dict[str, Any]) -> str:
@@ -553,6 +596,23 @@ def main() -> int:
         servers_out["livekit"] = benchmark_livekit(
             loadgen_bin, topologies, args.pps, args.payload_bytes, duration_s
         )
+
+    for srv_name, entry in servers_out.items():
+        if entry.get("status") != "ok":
+            continue
+        zero_scenarios = [
+            r["scenario"]
+            for r in entry.get("results", [])
+            if float(r.get("delivery_ratio_pct", 0.0)) <= 0.0
+        ]
+        if zero_scenarios:
+            entry["zero_delivery_warning"] = True
+            print(
+                f"WARNING: `{srv_name}` recorded 0.0% packet delivery in scenarios: "
+                f"{', '.join(zero_scenarios)}",
+                file=sys.stderr,
+                flush=True,
+            )
 
     report = {
         "suite": "sfu_compare",

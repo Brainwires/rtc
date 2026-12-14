@@ -1,6 +1,7 @@
 //! The server core, driven without sockets: every exchange is bytes in, [`Output`]s out, at
 //! instants the test chooses.
 use super::*;
+use crate::proto::chandata::ChannelData;
 
 use std::time::UNIX_EPOCH;
 
@@ -1998,4 +1999,69 @@ fn dont_fragment_and_icmp_relaying() {
     got_icmp.get_from(&data_ind).unwrap();
     assert_eq!(got_icmp, icmp);
     assert_eq!(h.server.metrics().icmp_indications, 1);
+}
+
+#[test]
+fn channel_data_fast_path_matches_standard_relay() {
+    let mut h = Harness::standard();
+    let relay = h.allocate();
+    assert!(is_success(&h.bind(0x4000, peer()), METHOD_CHANNEL_BIND));
+
+    // channel_route returns the bound relay, peer, and expiry when max_bps == 0.
+    let (r, p, valid_until) = h
+        .server
+        .channel_route(h.now, h.tuple, 0x4000)
+        .expect("channel route must exist");
+    assert_eq!(r, relay);
+    assert_eq!(p, peer());
+    assert!(valid_until > h.now);
+    assert!(h.server.channel_route(h.now, h.tuple, 0x4001).is_none());
+
+    // Zero-copy client -> peer relay_channel_data.
+    let payload = b"hello-fast-path";
+    let mut frame = Vec::with_capacity(4 + payload.len());
+    frame.extend_from_slice(&0x4000u16.to_be_bytes());
+    frame.extend_from_slice(&(payload.len() as u16).to_be_bytes());
+    frame.extend_from_slice(payload);
+    let (got_relay, got_peer, got_slice) = h
+        .server
+        .relay_channel_data(h.now, h.tuple, &frame)
+        .expect("fast-path relay succeeds");
+    assert_eq!(got_relay, relay);
+    assert_eq!(got_peer, peer());
+    assert_eq!(got_slice, payload);
+    assert_eq!(h.server.metrics().packets_to_peers, 1);
+    assert_eq!(h.server.metrics().bytes_to_peers, payload.len() as u64);
+    assert!(
+        h.drain().is_empty(),
+        "fast path must not queue Output::ToPeer"
+    );
+
+    // Zero-alloc peer -> client relay_peer_into.
+    let mut out = Vec::new();
+    let got_tuple = h
+        .server
+        .relay_peer_into(h.now, relay, peer(), b"reply", &mut out)
+        .expect("fast-path peer relay succeeds");
+    assert_eq!(got_tuple, h.tuple);
+    assert_eq!(&out[..4], &[0x40, 0x00, 0x00, 0x05]);
+    assert_eq!(&out[4..], b"reply");
+    assert_eq!(h.server.metrics().packets_to_clients, 1);
+
+    // Expired time rejects channel_route and relay_channel_data.
+    let expired = valid_until + Duration::from_secs(1);
+    assert!(h.server.channel_route(expired, h.tuple, 0x4000).is_none());
+    assert!(
+        h.server
+            .relay_channel_data(expired, h.tuple, &frame)
+            .is_none()
+    );
+
+    // When max_bps > 0, channel_route disables bypass so bandwidth limits stay enforced.
+    let mut limited_cfg = config();
+    limited_cfg.max_bps = 1000;
+    let mut hl = Harness::new(limited_cfg);
+    let _ = hl.allocate();
+    assert!(is_success(&hl.bind(0x4000, peer()), METHOD_CHANNEL_BIND));
+    assert!(hl.server.channel_route(hl.now, hl.tuple, 0x4000).is_none());
 }

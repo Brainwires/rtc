@@ -27,6 +27,7 @@ const MEDIA_CODECS = [
     kind: "video",
     mimeType: "video/VP8",
     clockRate: 90000,
+    preferredPayloadType: 96,
     parameters: {},
   },
 ];
@@ -56,6 +57,8 @@ function parseOfferSdp(sdp) {
   let mid = "0";
   let vp8Pt = 96;
   let ssrc = null;
+  let cname = "pub";
+  const headerExtensions = [];
 
   for (const raw of lines) {
     const line = raw.trim();
@@ -65,13 +68,29 @@ function parseOfferSdp(sdp) {
     if (midMatch) mid = midMatch[1];
     const rtpMatch = line.match(/^a=rtpmap:(\d+)\s+VP8\/90000/i);
     if (rtpMatch) vp8Pt = Number(rtpMatch[1]);
-    const ssrcMatch = line.match(/^a=ssrc:(\d+)\s+/);
-    if (ssrcMatch && ssrc === null) ssrc = Number(ssrcMatch[1]);
+    const ssrcMatch = line.match(/^a=ssrc:(\d+)\s+(.*)$/);
+    if (ssrcMatch) {
+      if (ssrc === null) ssrc = Number(ssrcMatch[1]);
+      const cnameMatch = ssrcMatch[2].match(/^cname:(\S+)/);
+      if (cnameMatch) cname = cnameMatch[1];
+    }
+    const extMatch = line.match(/^a=extmap:(\d+)(?:\/\S+)?\s+(\S+)/);
+    if (extMatch) {
+      const id = Number(extMatch[1]);
+      const uri = extMatch[2];
+      if (
+        uri === "urn:ietf:params:rtp-hdrext:sdes:mid" ||
+        uri === "http://www.webrtc.org/experiments/rtp-hdrext/abs-send-time" ||
+        uri === "http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01"
+      ) {
+        headerExtensions.push({ uri, id });
+      }
+    }
   }
   if (!fingerprint) {
     throw new Error("missing a=fingerprint:sha-256 in offer SDP");
   }
-  return { fingerprint, mid, vp8Pt, ssrc };
+  return { fingerprint, mid, vp8Pt, ssrc, cname, headerExtensions };
 }
 
 function buildAnswerSdp({ transport, mid, vp8Pt, direction, ssrc }) {
@@ -146,6 +165,7 @@ async function handlePublish(body) {
     enableUdp: true,
     enableTcp: false,
     preferUdp: true,
+    initialAvailableOutgoingBitrate: 100_000_000,
   });
   await transport.connect({
     dtlsParameters: {
@@ -157,6 +177,7 @@ async function handlePublish(body) {
   const producer = await transport.produce({
     kind: "video",
     rtpParameters: {
+      mid: offer.mid,
       codecs: [
         {
           mimeType: "video/VP8",
@@ -165,7 +186,9 @@ async function handlePublish(body) {
           parameters: {},
         },
       ],
+      headerExtensions: offer.headerExtensions,
       encodings,
+      rtcp: { cname: offer.cname, reducedSize: true },
     },
   });
 
@@ -197,6 +220,7 @@ async function handleSubscribe(body) {
     enableUdp: true,
     enableTcp: false,
     preferUdp: true,
+    initialAvailableOutgoingBitrate: 100_000_000,
   });
   await transport.connect({
     dtlsParameters: {
@@ -217,6 +241,15 @@ async function handleSubscribe(body) {
       ],
     },
     paused: false,
+  });
+  if (consumer.paused) {
+    await consumer.resume();
+  }
+  // Trigger a keyframe request once DTLS connects so SimpleConsumer opens its sync gate immediately.
+  transport.on("dtlsstatechange", (dtlsState) => {
+    if (dtlsState === "connected" && !consumer.closed) {
+      consumer.requestKeyFrame().catch(() => {});
+    }
   });
   const outSsrc = consumer.rtpParameters.encodings?.[0]?.ssrc || 0x22334455;
   const outPt = consumer.rtpParameters.codecs?.[0]?.payloadType || offer.vp8Pt;

@@ -17,10 +17,12 @@
 //! (`RTCI_TURN_STATIC_AUTH_SECRET`) or the configuration file, and is never logged.
 #![forbid(unsafe_code)]
 
-use std::collections::HashMap;
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -64,6 +66,7 @@ struct Settings {
     max_connections: usize,
     idle_timeout: Duration,
     metrics_interval: Duration,
+    no_stdout_log: bool,
     config: ServerConfig,
 }
 
@@ -186,6 +189,7 @@ fn apply(
         }
         "idle-timeout" => settings.idle_timeout = secs(need()?)?,
         "metrics-interval" => settings.metrics_interval = secs(need()?)?,
+        "no-stdout-log" => settings.no_stdout_log = flag()?,
         // What this server always does, or never does: accepted so a coturn file loads.
         "lt-cred-mech"
         | "fingerprint"
@@ -206,7 +210,6 @@ fn apply(
         | "pidfile"
         | "proc-user"
         | "proc-group"
-        | "no-stdout-log"
         | "new-log-timestamp" => {}
         other => warn!("{other}: not supported by this server; ignored"),
     }
@@ -311,6 +314,7 @@ fn settings() -> Result<Settings> {
         max_connections: 4096,
         idle_timeout: Duration::from_secs(600),
         metrics_interval: Duration::from_secs(60),
+        no_stdout_log: false,
         config: ServerConfig::default(),
     };
     let mut secret: Option<Vec<u8>> = None;
@@ -426,6 +430,7 @@ fn is_flag(name: &str) -> bool {
             | "no-cli"
             | "no-tls"
             | "no-dtls"
+            | "no-stdout-log"
             | "verbose"
             | "v"
     )
@@ -488,6 +493,9 @@ struct Relays {
     sockets: HashMap<RelayId, RelayUdpSocket>,
     tcp_listeners: HashMap<RelayId, JoinHandle<()>>,
     pending_peer_streams: HashMap<(RelayId, u32), TcpStream>,
+    used_v4_ports: HashSet<u16>,
+    used_v6_ports: HashSet<u16>,
+    relay_ports: HashMap<RelayId, (AddressFamily, u16)>,
 }
 
 impl Relays {
@@ -507,32 +515,79 @@ impl Relays {
         .ok_or_else(|| anyhow!("no relay address of this family"))
     }
 
+    fn used_ports(&self, family: AddressFamily) -> &HashSet<u16> {
+        match family {
+            AddressFamily::Ipv4 => &self.used_v4_ports,
+            AddressFamily::Ipv6 => &self.used_v6_ports,
+        }
+    }
+
+    fn mark_port_used(&mut self, relay: RelayId, family: AddressFamily, port: u16) {
+        match family {
+            AddressFamily::Ipv4 => {
+                self.used_v4_ports.insert(port);
+            }
+            AddressFamily::Ipv6 => {
+                self.used_v6_ports.insert(port);
+            }
+        }
+        self.relay_ports.insert(relay, (family, port));
+    }
+
+    fn release_port(&mut self, relay: RelayId) {
+        if let Some((family, port)) = self.relay_ports.remove(&relay) {
+            match family {
+                AddressFamily::Ipv4 => {
+                    self.used_v4_ports.remove(&port);
+                }
+                AddressFamily::Ipv6 => {
+                    self.used_v6_ports.remove(&port);
+                }
+            }
+        }
+    }
+
     /// Binds a UDP relay socket of `family` on a randomized free port of the range (RFC 8656 §7.2).
-    fn open(&mut self, family: AddressFamily) -> Result<(Arc<UdpSocket>, SocketAddr)> {
+    fn open(
+        &mut self,
+        relay: RelayId,
+        family: AddressFamily,
+    ) -> Result<(Arc<UdpSocket>, SocketAddr)> {
         let address = self.relay_addr(family)?;
         let span = u32::from(self.max_port - self.min_port) + 1;
         let start = self.random_start_port();
-        for step in 0..span.min(256) {
+        for step in 0..span {
             let offset = (u32::from(start - self.min_port) + step) % span;
             let port = self.min_port + offset as u16;
+            if self.used_ports(family).contains(&port) {
+                continue;
+            }
             let addr = SocketAddr::new(address.bind, port);
             let Ok(socket) = bind(addr, Type::DGRAM, Protocol::UDP) else {
                 continue;
             };
             let socket = UdpSocket::from_std(socket.into())?;
+            self.mark_port_used(relay, family, port);
             return Ok((Arc::new(socket), SocketAddr::new(address.advertised, port)));
         }
         bail!("no free relay port")
     }
 
     /// Binds an RFC 6062 TCP relay listener of `family` on a randomized free port of the range.
-    fn open_tcp(&mut self, family: AddressFamily) -> Result<(TcpListener, SocketAddr)> {
+    fn open_tcp(
+        &mut self,
+        relay: RelayId,
+        family: AddressFamily,
+    ) -> Result<(TcpListener, SocketAddr)> {
         let address = self.relay_addr(family)?;
         let span = u32::from(self.max_port - self.min_port) + 1;
         let start = self.random_start_port();
-        for step in 0..span.min(256) {
+        for step in 0..span {
             let offset = (u32::from(start - self.min_port) + step) % span;
             let port = self.min_port + offset as u16;
+            if self.used_ports(family).contains(&port) {
+                continue;
+            }
             let addr = SocketAddr::new(address.bind, port);
             let Ok(socket) = bind(addr, Type::STREAM, Protocol::TCP) else {
                 continue;
@@ -541,10 +596,97 @@ impl Relays {
                 continue;
             }
             let listener = TcpListener::from_std(socket.into())?;
+            self.mark_port_used(relay, family, port);
             return Ok((listener, SocketAddr::new(address.advertised, port)));
         }
         bail!("no free TCP relay port")
     }
+}
+
+/// Fast-path forwarding target for a bound UDP ChannelData route (`max_bps == 0`).
+#[derive(Clone)]
+struct FastRoute {
+    socket: Arc<UdpSocket>,
+    peer: SocketAddr,
+    valid_until: Instant,
+}
+
+/// Shared read-mostly ChannelData route table populated by `Core` and read directly by
+/// UDP/TCP/TLS listener tasks so steady-state ChannelData relays with zero channel hops
+/// and zero per-packet heap allocations.
+struct FastRoutes {
+    routes: RwLock<HashMap<(FiveTuple, u16), FastRoute>>,
+    generation: AtomicU64,
+    packets_to_peers: AtomicU64,
+    bytes_to_peers: AtomicU64,
+}
+
+impl FastRoutes {
+    fn new() -> Self {
+        Self {
+            routes: RwLock::new(HashMap::new()),
+            generation: AtomicU64::new(1),
+            packets_to_peers: AtomicU64::new(0),
+            bytes_to_peers: AtomicU64::new(0),
+        }
+    }
+
+    #[inline]
+    fn epoch(&self) -> u64 {
+        self.generation.load(Ordering::Acquire)
+    }
+
+    fn insert(&self, tuple: FiveTuple, channel: u16, route: FastRoute) {
+        if let Ok(mut map) = self.routes.write() {
+            map.insert((tuple, channel), route);
+        }
+    }
+
+    fn remove_tuple(&self, tuple: FiveTuple) {
+        if let Ok(mut map) = self.routes.write() {
+            let before = map.len();
+            map.retain(|(t, _), _| *t != tuple);
+            if map.len() != before {
+                self.generation.fetch_add(1, Ordering::Release);
+            }
+        }
+    }
+
+    fn lookup(&self, tuple: FiveTuple, channel: u16, now: Instant) -> Option<(u64, FastRoute)> {
+        let epoch = self.epoch();
+        let map = self.routes.read().ok()?;
+        let route = map.get(&(tuple, channel))?;
+        if now < route.valid_until {
+            Some((epoch, route.clone()))
+        } else {
+            None
+        }
+    }
+
+    #[inline]
+    fn record_relayed(&self, packets: u64, bytes: u64) {
+        if packets > 0 {
+            self.packets_to_peers.fetch_add(packets, Ordering::Relaxed);
+            self.bytes_to_peers.fetch_add(bytes, Ordering::Relaxed);
+        }
+    }
+}
+
+/// Validates a ChannelData header and returns `(channel_number, payload_slice)` without copying.
+#[inline]
+fn parse_channel_data(data: &[u8]) -> Option<(u16, &[u8])> {
+    if data.len() < 4 || (data[0] >> 6) != 0b01 {
+        return None;
+    }
+    let number = u16::from_be_bytes([data[0], data[1]]);
+    if !(0x4000..=0x7FFF).contains(&number) {
+        return None;
+    }
+    let len = usize::from(u16::from_be_bytes([data[2], data[3]]));
+    if len > data.len() - 4 {
+        return None;
+    }
+    Some((number, &data[4..4 + len]))
 }
 
 /// A socket bound to `addr`; an IPv6 one is IPv6-only, so it can share its port with an IPv4
@@ -562,38 +704,124 @@ fn bind(addr: SocketAddr, kind: Type, protocol: Protocol) -> Result<Socket> {
     Ok(socket)
 }
 
-async fn serve_udp(socket: Arc<UdpSocket>, inputs: mpsc::Sender<Input>) {
+#[cfg(target_os = "linux")]
+fn bind_udp_reuseport(addr: SocketAddr) -> Result<Socket> {
+    let socket = Socket::new(Domain::for_address(addr), Type::DGRAM, Some(Protocol::UDP))?;
+    if addr.is_ipv6() {
+        socket.set_only_v6(true)?;
+    }
+    socket.set_reuse_address(true)?;
+    socket.set_reuse_port(true)?;
+    let _ = socket.set_recv_buffer_size(2 * 1024 * 1024);
+    let _ = socket.set_send_buffer_size(2 * 1024 * 1024);
+    socket.set_nonblocking(true)?;
+    socket.bind(&addr.into())?;
+    Ok(socket)
+}
+
+async fn serve_udp(
+    socket: Arc<UdpSocket>,
+    inputs: mpsc::Sender<Input>,
+    fast_routes: Arc<FastRoutes>,
+) {
     let local = match socket.local_addr() {
         Ok(local) => local,
         Err(e) => return warn!("udp listener: {e}"),
     };
     let mut buf = vec![0u8; MAX_DATAGRAM];
+    // Tiny per-worker direct cache (up to 8 hot client channels) to avoid RwLock acquisition.
+    let mut cache: Vec<(FiveTuple, u16, u64, FastRoute)> = Vec::with_capacity(8);
+    let mut next_evict = 0usize;
     loop {
-        let (n, from) = match socket.recv_from(&mut buf).await {
-            Ok(received) => received,
-            Err(e) => {
-                debug!("udp receive: {e}");
-                continue;
+        if let Err(e) = socket.readable().await {
+            debug!("udp readable: {e}");
+            continue;
+        }
+        let now = Instant::now();
+        let epoch = fast_routes.epoch();
+        let mut batch_pkts = 0u64;
+        let mut batch_bytes = 0u64;
+        for _ in 0..64 {
+            let (n, from) = match socket.try_recv_from(&mut buf) {
+                Ok(received) => received,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
+                Err(e) => {
+                    debug!("udp receive: {e}");
+                    break;
+                }
+            };
+            let tuple = FiveTuple {
+                client: from,
+                server: local,
+                protocol: TransportProtocol::UDP,
+            };
+            let slice = &buf[..n];
+            if let Some((ch, payload)) = parse_channel_data(slice) {
+                if let Some((_, _, _, route)) = cache.iter().find(|(t, c, g, r)| {
+                    *t == tuple && *c == ch && *g == epoch && now < r.valid_until
+                }) {
+                    let _ = route.socket.try_send_to(payload, route.peer);
+                    batch_pkts += 1;
+                    batch_bytes += payload.len() as u64;
+                    continue;
+                }
+                if let Some((rgen, route)) = fast_routes.lookup(tuple, ch, now) {
+                    let _ = route.socket.try_send_to(payload, route.peer);
+                    batch_pkts += 1;
+                    batch_bytes += payload.len() as u64;
+                    if let Some(slot) = cache
+                        .iter_mut()
+                        .find(|(t, c, _, _)| *t == tuple && *c == ch)
+                    {
+                        *slot = (tuple, ch, rgen, route);
+                    } else if cache.len() < 8 {
+                        cache.push((tuple, ch, rgen, route));
+                    } else {
+                        cache[next_evict % 8] = (tuple, ch, rgen, route);
+                        next_evict = next_evict.wrapping_add(1);
+                    }
+                    continue;
+                }
             }
-        };
-        let tuple = FiveTuple {
-            client: from,
-            server: local,
-            protocol: TransportProtocol::UDP,
-        };
-        // Full: the core is behind; drop, as the network would.
-        let _ = inputs.try_send(Input::Client(tuple, buf[..n].to_vec()));
+            // Control message or uncached channel: forward to core.
+            let _ = inputs.try_send(Input::Client(tuple, slice.to_vec()));
+        }
+        fast_routes.record_relayed(batch_pkts, batch_bytes);
     }
 }
 
+thread_local! {
+    static RELAY_RECV_BUF: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
 async fn serve_relay(socket: Arc<UdpSocket>, relay: RelayId, inputs: mpsc::Sender<Input>) {
-    let mut buf = vec![0u8; MAX_DATAGRAM];
     loop {
-        match socket.recv_from(&mut buf).await {
-            Ok((n, from)) => {
-                let _ = inputs.try_send(Input::Peer(relay, from, buf[..n].to_vec()));
+        if let Err(e) = socket.readable().await {
+            debug!("relay {relay:?} readable: {e}");
+            continue;
+        }
+        for _ in 0..64 {
+            let recv_res = RELAY_RECV_BUF.with(|cell| {
+                let mut buf = cell.borrow_mut();
+                if buf.len() < MAX_DATAGRAM {
+                    buf.resize(MAX_DATAGRAM, 0);
+                }
+                match socket.try_recv_from(&mut buf) {
+                    Ok((n, from)) => Ok(Some((from, buf[..n].to_vec()))),
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => Ok(None),
+                    Err(e) => Err(e),
+                }
+            });
+            match recv_res {
+                Ok(Some((from, data))) => {
+                    let _ = inputs.try_send(Input::Peer(relay, from, data));
+                }
+                Ok(None) => break,
+                Err(e) => {
+                    debug!("relay {relay:?} receive: {e}");
+                    break;
+                }
             }
-            Err(e) => debug!("relay {relay:?} receive: {e}"),
         }
     }
 }
@@ -951,6 +1179,7 @@ async fn serve_connection(
     mut stream: TcpStream,
     tuple: FiveTuple,
     inputs: mpsc::Sender<Input>,
+    fast_routes: Arc<FastRoutes>,
     idle: Duration,
     max_bps: u64,
 ) {
@@ -964,23 +1193,73 @@ async fn serve_connection(
     {
         return;
     }
-    let mut buf: Vec<u8> = Vec::with_capacity(4096);
-    let mut chunk = vec![0u8; 16 * 1024];
+    let mut buf: Vec<u8> = Vec::with_capacity(64 * 1024);
+    let mut chunk = vec![0u8; 64 * 1024];
     let mut bound_peer: Option<(RelayId, u32, TcpStream)> = None;
+    let mut cached_route: Option<(u16, u64, FastRoute)> = None;
+    let mut last_activity = tokio::time::Instant::now();
+    let idle_sleep = tokio::time::sleep(idle);
+    tokio::pin!(idle_sleep);
     'read: loop {
-        loop {
-            match stream_frame_len(&buf, MAX_STREAM_FRAME) {
-                Ok(Some(len)) if buf.len() >= len => {
-                    let message: Vec<u8> = buf.drain(..len).collect();
-                    if inputs.send(Input::Client(tuple, message)).await.is_err() {
-                        break 'read;
+        if !buf.is_empty() {
+            let now = Instant::now();
+            let epoch = fast_routes.epoch();
+            let mut pos = 0usize;
+            let mut frame_err = false;
+            let mut batch_pkts = 0u64;
+            let mut batch_bytes = 0u64;
+            while pos < buf.len() {
+                match stream_frame_len(&buf[pos..], MAX_STREAM_FRAME) {
+                    Ok(Some(len)) if buf.len() - pos >= len => {
+                        let frame = &buf[pos..pos + len];
+                        pos += len;
+                        if max_bps == 0
+                            && let Some((ch, payload)) = parse_channel_data(frame)
+                        {
+                            if let Some((c, g, r)) = &cached_route
+                                && *c == ch
+                                && *g == epoch
+                                && now < r.valid_until
+                            {
+                                let _ = r.socket.try_send_to(payload, r.peer);
+                                batch_pkts += 1;
+                                batch_bytes += payload.len() as u64;
+                                continue;
+                            }
+                            if let Some((rgen, route)) = fast_routes.lookup(tuple, ch, now) {
+                                let _ = route.socket.try_send_to(payload, route.peer);
+                                batch_pkts += 1;
+                                batch_bytes += payload.len() as u64;
+                                cached_route = Some((ch, rgen, route));
+                                continue;
+                            }
+                        }
+                        if inputs
+                            .send(Input::Client(tuple, frame.to_vec()))
+                            .await
+                            .is_err()
+                        {
+                            fast_routes.record_relayed(batch_pkts, batch_bytes);
+                            break 'read;
+                        }
+                    }
+                    Ok(_) => break,
+                    Err(e) => {
+                        debug!("tcp {}: {e}; closing", tuple.client);
+                        frame_err = true;
+                        break;
                     }
                 }
-                Ok(_) => break,
-                Err(e) => {
-                    debug!("tcp {}: {e}; closing", tuple.client);
-                    break 'read;
-                }
+            }
+            fast_routes.record_relayed(batch_pkts, batch_bytes);
+            if pos == buf.len() {
+                buf.clear();
+            } else if pos > 0 {
+                buf.copy_within(pos.., 0);
+                buf.truncate(buf.len() - pos);
+            }
+            if frame_err {
+                break 'read;
             }
         }
         tokio::select! {
@@ -1009,15 +1288,22 @@ async fn serve_connection(
                 bound_peer = Some(bound);
                 break 'read;
             }
-            read_res = tokio::time::timeout(idle, stream.read(&mut chunk)) => {
+            read_res = stream.read(&mut chunk) => {
                 match read_res {
-                    Ok(Ok(0)) | Ok(Err(_)) => break 'read,
-                    Ok(Ok(n)) => buf.extend_from_slice(&chunk[..n]),
-                    Err(_) => {
-                        debug!("tcp {}: idle; closing", tuple.client);
-                        break 'read;
+                    Ok(0) | Err(_) => break 'read,
+                    Ok(n) => {
+                        buf.extend_from_slice(&chunk[..n]);
+                        last_activity = tokio::time::Instant::now();
                     }
                 }
+            }
+            () = &mut idle_sleep => {
+                let now = tokio::time::Instant::now();
+                if now.saturating_duration_since(last_activity) >= idle {
+                    debug!("tcp {}: idle; closing", tuple.client);
+                    break 'read;
+                }
+                idle_sleep.as_mut().reset(last_activity + idle);
             }
         }
     }
@@ -1061,6 +1347,7 @@ async fn serve_tls_connection(
     tls_cfg: Arc<rustls::ServerConfig>,
     tuple: FiveTuple,
     inputs: mpsc::Sender<Input>,
+    fast_routes: Arc<FastRoutes>,
     idle: Duration,
     max_bps: u64,
 ) {
@@ -1077,12 +1364,16 @@ async fn serve_tls_connection(
     {
         return;
     }
-    let mut cipher_in = vec![0u8; 16 * 1024];
+    let mut cipher_in = vec![0u8; 64 * 1024];
     let mut cipher_out = Vec::with_capacity(16 * 1024);
-    let mut plain_buf = Vec::with_capacity(4096);
-    let mut plain_chunk = vec![0u8; 16 * 1024];
+    let mut plain_buf = Vec::with_capacity(64 * 1024);
+    let mut plain_chunk = vec![0u8; 64 * 1024];
     let mut bound_peer: Option<(RelayId, u32, TcpStream)> = None;
+    let mut cached_route: Option<(u16, u64, FastRoute)> = None;
     let handshake_deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let mut last_activity = tokio::time::Instant::now();
+    let idle_sleep = tokio::time::sleep(Duration::from_secs(10).min(idle));
+    tokio::pin!(idle_sleep);
 
     'outer: loop {
         // Flush any pending TLS records out to the socket.
@@ -1097,32 +1388,68 @@ async fn serve_tls_connection(
                 break 'outer;
             }
         }
-        // Drain complete STUN/ChannelData frames from decrypted plaintext.
-        loop {
-            match stream_frame_len(&plain_buf, MAX_STREAM_FRAME) {
-                Ok(Some(len)) if plain_buf.len() >= len => {
-                    let message: Vec<u8> = plain_buf.drain(..len).collect();
-                    if inputs.send(Input::Client(tuple, message)).await.is_err() {
-                        break 'outer;
+        // Drain complete STUN/ChannelData frames from decrypted plaintext directly.
+        if !plain_buf.is_empty() {
+            let now = Instant::now();
+            let epoch = fast_routes.epoch();
+            let mut pos = 0usize;
+            let mut frame_err = false;
+            let mut batch_pkts = 0u64;
+            let mut batch_bytes = 0u64;
+            while pos < plain_buf.len() {
+                match stream_frame_len(&plain_buf[pos..], MAX_STREAM_FRAME) {
+                    Ok(Some(len)) if plain_buf.len() - pos >= len => {
+                        let frame = &plain_buf[pos..pos + len];
+                        pos += len;
+                        if max_bps == 0
+                            && let Some((ch, payload)) = parse_channel_data(frame)
+                        {
+                            if let Some((c, g, r)) = &cached_route
+                                && *c == ch
+                                && *g == epoch
+                                && now < r.valid_until
+                            {
+                                let _ = r.socket.try_send_to(payload, r.peer);
+                                batch_pkts += 1;
+                                batch_bytes += payload.len() as u64;
+                                continue;
+                            }
+                            if let Some((rgen, route)) = fast_routes.lookup(tuple, ch, now) {
+                                let _ = route.socket.try_send_to(payload, route.peer);
+                                batch_pkts += 1;
+                                batch_bytes += payload.len() as u64;
+                                cached_route = Some((ch, rgen, route));
+                                continue;
+                            }
+                        }
+                        if inputs
+                            .send(Input::Client(tuple, frame.to_vec()))
+                            .await
+                            .is_err()
+                        {
+                            fast_routes.record_relayed(batch_pkts, batch_bytes);
+                            break 'outer;
+                        }
+                    }
+                    Ok(_) => break,
+                    Err(e) => {
+                        debug!("tls {}: {e}; closing", tuple.client);
+                        frame_err = true;
+                        break;
                     }
                 }
-                Ok(_) => break,
-                Err(e) => {
-                    debug!("tls {}: {e}; closing", tuple.client);
-                    break 'outer;
-                }
             }
-        }
-        let timeout_dur = if conn.is_handshaking() {
-            let now = tokio::time::Instant::now();
-            if now >= handshake_deadline {
-                debug!("tls {}: handshake timed out; closing", tuple.client);
+            fast_routes.record_relayed(batch_pkts, batch_bytes);
+            if pos == plain_buf.len() {
+                plain_buf.clear();
+            } else if pos > 0 {
+                plain_buf.copy_within(pos.., 0);
+                plain_buf.truncate(plain_buf.len() - pos);
+            }
+            if frame_err {
                 break 'outer;
             }
-            handshake_deadline.saturating_duration_since(now)
-        } else {
-            idle
-        };
+        }
         tokio::select! {
             biased;
             _ = close.notified() => {
@@ -1160,10 +1487,11 @@ async fn serve_tls_connection(
                 bound_peer = Some(bound);
                 break 'outer;
             }
-            res = tokio::time::timeout(timeout_dur, stream.read(&mut cipher_in)) => {
+            res = stream.read(&mut cipher_in) => {
                 match res {
-                    Ok(Ok(0)) | Ok(Err(_)) | Err(_) => break 'outer,
-                    Ok(Ok(n)) => {
+                    Ok(0) | Err(_) => break 'outer,
+                    Ok(n) => {
+                        last_activity = tokio::time::Instant::now();
                         match feed_tls_ciphertext(
                             &mut conn,
                             &cipher_in[..n],
@@ -1178,6 +1506,21 @@ async fn serve_tls_connection(
                             }
                         }
                     }
+                }
+            }
+            () = &mut idle_sleep => {
+                let now = tokio::time::Instant::now();
+                if conn.is_handshaking() {
+                    if now >= handshake_deadline {
+                        debug!("tls {}: handshake timed out; closing", tuple.client);
+                        break 'outer;
+                    }
+                    idle_sleep.as_mut().reset(handshake_deadline);
+                } else if now.saturating_duration_since(last_activity) >= idle {
+                    debug!("tls {}: idle; closing", tuple.client);
+                    break 'outer;
+                } else {
+                    idle_sleep.as_mut().reset(last_activity + idle);
                 }
             }
         }
@@ -1213,6 +1556,7 @@ async fn serve_tls(
     listener: TcpListener,
     tls_cfg: Arc<rustls::ServerConfig>,
     inputs: mpsc::Sender<Input>,
+    fast_routes: Arc<FastRoutes>,
     connections: Arc<Semaphore>,
     idle: Duration,
     max_bps: u64,
@@ -1241,8 +1585,9 @@ async fn serve_tls(
         };
         let tls_cfg = tls_cfg.clone();
         let inputs = inputs.clone();
+        let fast_routes = fast_routes.clone();
         tokio::spawn(async move {
-            serve_tls_connection(stream, tls_cfg, tuple, inputs, idle, max_bps).await;
+            serve_tls_connection(stream, tls_cfg, tuple, inputs, fast_routes, idle, max_bps).await;
             drop(permit);
         });
     }
@@ -1268,6 +1613,7 @@ async fn serve_tcp_relay(listener: TcpListener, relay: RelayId, inputs: mpsc::Se
 async fn serve_tcp(
     listener: TcpListener,
     inputs: mpsc::Sender<Input>,
+    fast_routes: Arc<FastRoutes>,
     connections: Arc<Semaphore>,
     idle: Duration,
     max_bps: u64,
@@ -1296,8 +1642,9 @@ async fn serve_tcp(
             protocol: TransportProtocol::TCP,
         };
         let inputs = inputs.clone();
+        let fast_routes = fast_routes.clone();
         tokio::spawn(async move {
-            serve_connection(stream, tuple, inputs, idle, max_bps).await;
+            serve_connection(stream, tuple, inputs, fast_routes, idle, max_bps).await;
             drop(permit);
         });
     }
@@ -1318,9 +1665,125 @@ struct Core {
     connections: HashMap<FiveTuple, TcpConnEntry>,
     relays: Relays,
     inputs: mpsc::Sender<Input>,
+    fast_routes: Arc<FastRoutes>,
+    peer_out_buf: Vec<u8>,
 }
 
 impl Core {
+    #[inline]
+    fn handle_client_slice(&mut self, now: Instant, tuple: FiveTuple, data: &[u8]) {
+        if data.first().map(|b| b >> 6) == Some(0b01) {
+            if let Some((relay, peer, payload)) = self.server.relay_channel_data(now, tuple, data)
+                && let Some(entry) = self.relays.sockets.get_mut(&relay)
+            {
+                entry.send_to(payload, peer, false, relay);
+                if data.len() >= 2 {
+                    let ch = u16::from_be_bytes([data[0], data[1]]);
+                    if let Some((r_id, r_peer, valid_until)) =
+                        self.server.channel_route(now, tuple, ch)
+                        && r_id == relay
+                    {
+                        self.fast_routes.insert(
+                            tuple,
+                            ch,
+                            FastRoute {
+                                socket: entry.socket.clone(),
+                                peer: r_peer,
+                                valid_until,
+                            },
+                        );
+                    }
+                }
+            }
+            return;
+        }
+        self.server.handle_client(now, tuple, data);
+        self.dispatch(now);
+    }
+
+    fn handle_peer_slice(&mut self, now: Instant, relay: RelayId, peer: SocketAddr, data: &[u8]) {
+        if let Some(tuple) =
+            self.server
+                .relay_peer_into(now, relay, peer, data, &mut self.peer_out_buf)
+        {
+            match tuple.protocol {
+                TransportProtocol::TCP => {
+                    if let Some(entry) = self.connections.get(&tuple) {
+                        match entry.tx.try_send(self.peer_out_buf.clone()) {
+                            Ok(()) => {}
+                            Err(mpsc::error::TrySendError::Full(_)) => {
+                                warn!(
+                                    "tcp {}: outbound queue full; closing slow client",
+                                    tuple.client
+                                );
+                                if let Some(removed) = self.connections.remove(&tuple) {
+                                    removed.close.notify_one();
+                                }
+                                self.server.client_closed(tuple);
+                                self.dispatch(now);
+                            }
+                            Err(mpsc::error::TrySendError::Closed(_)) => {
+                                self.connections.remove(&tuple);
+                                self.server.client_closed(tuple);
+                                self.dispatch(now);
+                            }
+                        }
+                    }
+                }
+                _ => {
+                    if let Some(socket) = self.listeners.get(&tuple.server) {
+                        let _ = socket.try_send_to(&self.peer_out_buf, tuple.client);
+                    }
+                }
+            }
+        }
+    }
+
+    fn handle_input(&mut self, now: Instant, input: Input) {
+        match input {
+            Input::Client(tuple, data) => self.handle_client_slice(now, tuple, &data),
+            Input::Peer(relay, peer, data) => self.handle_peer_slice(now, relay, peer, &data),
+            Input::TcpOpened(tuple, sender, bind_tx, close) => {
+                self.connections.insert(
+                    tuple,
+                    TcpConnEntry {
+                        tx: sender,
+                        bind_tx: Some(bind_tx),
+                        close,
+                    },
+                );
+            }
+            Input::TcpClosed(tuple) => {
+                self.connections.remove(&tuple);
+                self.server.client_closed(tuple);
+                self.dispatch(now);
+            }
+            Input::PeerTcpAccepted(relay, peer, stream) => {
+                if let Some(cid) = self.server.peer_connected(now, relay, peer) {
+                    self.relays
+                        .pending_peer_streams
+                        .insert((relay, cid), stream);
+                }
+                self.dispatch(now);
+            }
+            Input::PeerTcpConnectDone(tuple, relay, cid, stream) => {
+                let ok = if let Some(s) = stream {
+                    self.relays.pending_peer_streams.insert((relay, cid), s);
+                    true
+                } else {
+                    false
+                };
+                self.server.peer_connect_result(now, tuple, cid, ok);
+                self.dispatch(now);
+            }
+            Input::PeerTcpClosed(relay, cid) => {
+                self.relays.pending_peer_streams.remove(&(relay, cid));
+                self.server.peer_connection_closed(relay, cid);
+                self.dispatch(now);
+            }
+        }
+    }
+
     fn dispatch(&mut self, now: Instant) {
         while let Some(output) = self.server.poll_output() {
             match output {
@@ -1366,7 +1829,7 @@ impl Core {
                     relay,
                     family,
                     tuple,
-                } => match self.relays.open(family) {
+                } => match self.relays.open(relay, family) {
                     Ok((socket, advertised)) => {
                         let task =
                             tokio::spawn(serve_relay(socket.clone(), relay, self.inputs.clone()));
@@ -1391,7 +1854,7 @@ impl Core {
                     relay,
                     family,
                     tuple,
-                } => match self.relays.open_tcp(family) {
+                } => match self.relays.open_tcp(relay, family) {
                     Ok((listener, advertised)) => {
                         let task =
                             tokio::spawn(serve_tcp_relay(listener, relay, self.inputs.clone()));
@@ -1469,6 +1932,7 @@ impl Core {
                         .remove(&(relay, connection_id));
                 }
                 Output::CloseRelay { relay } => {
+                    self.relays.release_port(relay);
                     if let Some(entry) = self.relays.sockets.remove(&relay) {
                         entry.task.abort();
                     }
@@ -1485,15 +1949,16 @@ impl Core {
                         relayed,
                         username,
                         ..
-                    } => info!("allocation {tuple} at {relayed} for {username:?}"),
+                    } => debug!("allocation {tuple} at {relayed} for {username:?}"),
                     ServerEvent::AllocationDeleted { tuple, reason, .. } => {
-                        info!("allocation {tuple} ended: {reason:?}")
+                        self.fast_routes.remove_tuple(tuple);
+                        debug!("allocation {tuple} ended: {reason:?}")
                     }
                     ServerEvent::PeerDenied { tuple, peer } => {
-                        info!("{tuple}: peer {peer} denied")
+                        debug!("{tuple}: peer {peer} denied")
                     }
                     ServerEvent::QuotaReached { tuple, username } => {
-                        info!("{tuple}: quota reached for {username:?}")
+                        debug!("{tuple}: quota reached for {username:?}")
                     }
                     other => debug!("{other:?}"),
                 },
@@ -1512,8 +1977,8 @@ impl Core {
             self.server.allocation_count(),
             m.allocations_created,
             m.allocations_deleted,
-            m.packets_to_peers,
-            m.bytes_to_peers,
+            m.packets_to_peers + self.fast_routes.packets_to_peers.load(Ordering::Relaxed),
+            m.bytes_to_peers + self.fast_routes.bytes_to_peers.load(Ordering::Relaxed),
             m.packets_to_clients,
             m.bytes_to_clients,
             m.tcp_connections_created,
@@ -1562,8 +2027,13 @@ fn relay_address(settings: &Settings, v4: bool) -> Option<RelayAddress> {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     let mut settings = settings()?;
+    let default_log = if settings.no_stdout_log {
+        "error"
+    } else {
+        "info"
+    };
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(default_log)).init();
 
     let v4 = relay_address(&settings, true);
     let v6 = relay_address(&settings, false);
@@ -1591,7 +2061,8 @@ async fn main() -> Result<()> {
         None
     };
 
-    let (inputs, mut rx) = mpsc::channel::<Input>(8192);
+    let (inputs, mut rx) = mpsc::channel::<Input>(2048);
+    let fast_routes = Arc::new(FastRoutes::new());
     let mut tasks = tokio::task::JoinSet::new();
     let mut listeners = HashMap::new();
     let mut own = vec![];
@@ -1600,12 +2071,36 @@ async fn main() -> Result<()> {
         let addr = SocketAddr::new(*ip, settings.listening_port);
         own.push(addr);
         if settings.udp {
-            let socket =
-                bind(addr, Type::DGRAM, Protocol::UDP).with_context(|| format!("udp {addr}"))?;
-            let socket = Arc::new(UdpSocket::from_std(socket.into())?);
-            info!("TURN over UDP on {}", socket.local_addr()?);
-            listeners.insert(socket.local_addr()?, socket.clone());
-            tasks.spawn(serve_udp(socket, inputs.clone()));
+            #[cfg(target_os = "linux")]
+            {
+                let workers = std::thread::available_parallelism()
+                    .map(|n| n.get().clamp(1, 4))
+                    .unwrap_or(2);
+                let mut bound_local = None;
+                for i in 0..workers {
+                    let bind_addr = bound_local.unwrap_or(addr);
+                    let socket = bind_udp_reuseport(bind_addr)
+                        .with_context(|| format!("udp {bind_addr} worker {i}"))?;
+                    let socket = Arc::new(UdpSocket::from_std(socket.into())?);
+                    let local = socket.local_addr()?;
+                    if bound_local.is_none() {
+                        bound_local = Some(local);
+                        info!("TURN over UDP on {local} ({workers} SO_REUSEPORT workers)");
+                        listeners.insert(local, socket.clone());
+                    }
+                    tasks.spawn(serve_udp(socket, inputs.clone(), fast_routes.clone()));
+                }
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                let socket = bind(addr, Type::DGRAM, Protocol::UDP)
+                    .with_context(|| format!("udp {addr}"))?;
+                let socket = Arc::new(UdpSocket::from_std(socket.into())?);
+                let local = socket.local_addr()?;
+                info!("TURN over UDP on {local}");
+                listeners.insert(local, socket.clone());
+                tasks.spawn(serve_udp(socket, inputs.clone(), fast_routes.clone()));
+            }
         }
         if settings.tcp {
             let socket =
@@ -1616,6 +2111,7 @@ async fn main() -> Result<()> {
             tasks.spawn(serve_tcp(
                 listener,
                 inputs.clone(),
+                fast_routes.clone(),
                 connections.clone(),
                 settings.idle_timeout,
                 settings.config.max_bps,
@@ -1633,6 +2129,7 @@ async fn main() -> Result<()> {
                 listener,
                 tls_cfg.clone(),
                 inputs.clone(),
+                fast_routes.clone(),
                 connections.clone(),
                 settings.idle_timeout,
                 settings.config.max_bps,
@@ -1688,54 +2185,31 @@ async fn main() -> Result<()> {
             sockets: HashMap::new(),
             tcp_listeners: HashMap::new(),
             pending_peer_streams: HashMap::new(),
+            used_v4_ports: HashSet::new(),
+            used_v6_ports: HashSet::new(),
+            relay_ports: HashMap::new(),
         },
         inputs,
+        fast_routes,
+        peer_out_buf: Vec::with_capacity(MAX_DATAGRAM),
     };
 
     let mut metrics = tokio::time::interval(settings.metrics_interval);
     let mut tick = tokio::time::interval(Duration::from_secs(1));
+    let ctrl_c = tokio::signal::ctrl_c();
+    tokio::pin!(ctrl_c);
     loop {
         tokio::select! {
             input = rx.recv() => {
                 let Some(input) = input else { break };
                 let now = Instant::now();
-                match input {
-                    Input::Client(tuple, data) => core.server.handle_client(now, tuple, &data),
-                    Input::Peer(relay, peer, data) => core.server.handle_peer(now, relay, peer, &data),
-                    Input::TcpOpened(tuple, sender, bind_tx, close) => {
-                        core.connections.insert(
-                            tuple,
-                            TcpConnEntry {
-                                tx: sender,
-                                bind_tx: Some(bind_tx),
-                                close,
-                            },
-                        );
-                    }
-                    Input::TcpClosed(tuple) => {
-                        core.connections.remove(&tuple);
-                        core.server.client_closed(tuple);
-                    }
-                    Input::PeerTcpAccepted(relay, peer, stream) => {
-                        if let Some(cid) = core.server.peer_connected(now, relay, peer) {
-                            core.relays.pending_peer_streams.insert((relay, cid), stream);
-                        }
-                    }
-                    Input::PeerTcpConnectDone(tuple, relay, cid, stream) => {
-                        let ok = if let Some(s) = stream {
-                            core.relays.pending_peer_streams.insert((relay, cid), s);
-                            true
-                        } else {
-                            false
-                        };
-                        core.server.peer_connect_result(now, tuple, cid, ok);
-                    }
-                    Input::PeerTcpClosed(relay, cid) => {
-                        core.relays.pending_peer_streams.remove(&(relay, cid));
-                        core.server.peer_connection_closed(relay, cid);
+                core.handle_input(now, input);
+                for _ in 0..31 {
+                    match rx.try_recv() {
+                        Ok(next) => core.handle_input(now, next),
+                        Err(_) => break,
                     }
                 }
-                core.dispatch(now);
             }
             _ = tick.tick() => {
                 let now = Instant::now();
@@ -1746,7 +2220,7 @@ async fn main() -> Result<()> {
                 core.dispatch(now);
             }
             _ = metrics.tick() => core.log_metrics(),
-            _ = tokio::signal::ctrl_c() => {
+            _ = &mut ctrl_c => {
                 info!("stopping");
                 break;
             }

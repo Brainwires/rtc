@@ -194,24 +194,29 @@ def benchmark_server(
     tls_port: int,
     turn_bench: Path,
     quick: bool,
+    log_path: Path,
 ) -> dict[str, Any]:
     secs = "1.5" if quick else "3.0"
     alloc_counts = [100, 400] if quick else [100, 1000]
 
+    log_file = log_path.open("w+", encoding="utf-8")
     server = subprocess.Popen(
         cmd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        stdout=log_file,
+        stderr=subprocess.STDOUT,
         text=True,
     )
     try:
         if not wait_port_open(port, timeout=6.0):
             server.terminate()
-            out, err = server.communicate(timeout=3)
+            server.wait(timeout=3)
+            log_file.flush()
+            log_file.seek(0)
+            detail = log_file.read().strip()
             return {
                 "server": name,
                 "available": False,
-                "error": f"failed to listen on port {port}: {err.strip() or out.strip()}",
+                "error": f"failed to listen on port {port}: {detail}",
             }
 
         results: dict[str, Any] = {
@@ -290,6 +295,7 @@ def benchmark_server(
         except subprocess.TimeoutExpired:
             server.kill()
             server.wait(timeout=2)
+        log_file.close()
 
 
 def render_markdown(report: dict[str, Any]) -> str:
@@ -440,9 +446,16 @@ def main() -> int:
             "2000",
             "--allow-loopback-peers",
             "--no-tcp-relay",
+            "--no-stdout-log",
         ]
         rtci_results = benchmark_server(
-            "rtci-turn", rtci_cmd, port_rtci, tls_port_rtci, turn_bench_bin, args.quick
+            "rtci-turn",
+            rtci_cmd,
+            port_rtci,
+            tls_port_rtci,
+            turn_bench_bin,
+            args.quick,
+            Path(tmp) / "rtci-turn.log",
         )
 
         coturn_bin = shutil.which("turnserver")
@@ -486,7 +499,13 @@ def main() -> int:
                 str(Path(tmp) / "coturn.log"),
             ]
             coturn_results = benchmark_server(
-                "coturn", coturn_cmd, port_co, tls_port_co, turn_bench_bin, args.quick
+                "coturn",
+                coturn_cmd,
+                port_co,
+                tls_port_co,
+                turn_bench_bin,
+                args.quick,
+                Path(tmp) / "coturn-proc.log",
             )
         else:
             coturn_results = {

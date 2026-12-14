@@ -385,6 +385,7 @@ fn run_udp_relay(
 ) -> Result<RelayResult, Box<dyn std::error::Error>> {
     let provider = make_provider();
     let epoch = Instant::now();
+    let start_gate = Arc::new(AtomicBool::new(false));
     let stop = Arc::new(AtomicBool::new(false));
     let total_sent = Arc::new(AtomicU64::new(0));
     let total_recv = Arc::new(AtomicU64::new(0));
@@ -406,6 +407,7 @@ fn run_udp_relay(
             provider.clone(),
         )?;
 
+        let gate_rx = start_gate.clone();
         let stop_rx = stop.clone();
         let recv_cnt = total_recv.clone();
         let recv_bytes = total_bytes.clone();
@@ -418,6 +420,9 @@ fn run_udp_relay(
             while !stop_rx.load(Ordering::Relaxed) {
                 match peer_sock.recv_from(&mut buf) {
                     Ok((n, _from)) => {
+                        if !gate_rx.load(Ordering::Relaxed) {
+                            continue;
+                        }
                         let now_ns = epoch.elapsed().as_nanos() as u64;
                         recv_cnt.fetch_add(1, Ordering::Relaxed);
                         recv_bytes.fetch_add(n as u64, Ordering::Relaxed);
@@ -461,9 +466,13 @@ fn run_udp_relay(
         ];
         let _ = sess.sock.send_to(&first_frame, sess.server_addr);
 
+        let gate_tx = start_gate.clone();
         let stop_tx = stop.clone();
         let sent_cnt = total_sent.clone();
         let tx_handle = thread::spawn(move || {
+            while !gate_tx.load(Ordering::Acquire) && !stop_tx.load(Ordering::Relaxed) {
+                thread::yield_now();
+            }
             let mut frame = vec![0x5Au8; 4 + PAYLOAD_BYTES];
             frame[0..4].copy_from_slice(&ch_header);
             let mut seq = 1u64;
@@ -498,7 +507,10 @@ fn run_udp_relay(
         handles.push((tx_handle, rx_handle));
     }
 
+    // Brief pause so the initial warmup probes finish populating server fast-path routes.
+    thread::sleep(Duration::from_millis(5));
     let run_start = Instant::now();
+    start_gate.store(true, Ordering::Release);
     thread::sleep(Duration::from_secs_f64(duration_secs));
     stop.store(true, Ordering::Relaxed);
     let actual_secs = run_start.elapsed().as_secs_f64();
@@ -705,8 +717,17 @@ fn run_alloc_scale(
         handles.push(thread::spawn(move || {
             let mut local = Vec::with_capacity(hi - lo);
             for _ in lo..hi {
-                if let Ok(s) = setup_udp_turn(server_addr, None, &u, &p, &r, prov.clone()) {
-                    local.push(s);
+                // Retry once on 437 Allocation Mismatch (ephemeral local UDP port reused from a
+                // prior scenario whose allocation has not yet expired on the server).
+                for _attempt in 0..3 {
+                    match setup_udp_turn(server_addr, None, &u, &p, &r, prov.clone()) {
+                        Ok(s) => {
+                            local.push(s);
+                            break;
+                        }
+                        Err(e) if e.to_string().contains("437") => continue,
+                        Err(_) => break,
+                    }
                 }
             }
             local

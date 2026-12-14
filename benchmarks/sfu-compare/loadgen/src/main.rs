@@ -8,12 +8,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
-use rtci::peer_connection::configuration::RTCConfigurationBuilder;
-use rtci::peer_connection::configuration::interceptor_registry::{
-    Registry, register_default_interceptors,
-};
+use rtci::peer_connection::configuration::interceptor_registry::Registry;
 use rtci::peer_connection::configuration::media_engine::MediaEngine;
 use rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder;
+use rtci::peer_connection::configuration::{BehaviourProfile, RTCConfigurationBuilder};
 use rtci::peer_connection::event::RTCPeerConnectionEvent;
 use rtci::peer_connection::message::{RTCMessage, TaggedRTCMessage};
 use rtci::peer_connection::sdp::RTCSessionDescription;
@@ -95,14 +93,17 @@ fn build_vp8_pc(now: Instant) -> RTCPeerConnection {
                     rtcp_feedback: vec![],
                 },
                 payload_type: 96,
-                ..Default::default()
             },
             RtpCodecKind::Video,
         )
         .expect("register VP8 codec");
-    let registry = register_default_interceptors(Registry::new(), &mut media_engine)
-        .expect("register interceptors");
+    // Use Chrome behaviour profile so incoming RTCP from SFUs like LiveKit v1.14.0 (which stamp
+    // the publisher's media SSRC as SenderSSRC on upstream RR/PLI) does not trigger RFC 3550 §8.2
+    // SSRC collision rotation, and a bare interceptor registry (no GCC sender pacer / RTX) so the
+    // synthetic load generator transmits at the exact configured `--pps`.
+    let registry = Registry::new();
     let setting_engine = SettingEngineBuilder::new()
+        .with_behaviour_profile(BehaviourProfile::Chrome)
         .ice(|s| s.with_tcp_candidate_gathering(false))
         .build();
     RTCPeerConnectionBuilder::new()
@@ -164,35 +165,58 @@ struct SubscribeResp {
     sdp: String,
 }
 
-/// Builds a valid RFC 7741 VP8 payload (keyframe when `keyframe == true`) carrying
-/// `MAGIC + sent_ns` starting at byte 11 so SFU VP8 descriptor rewriting preserves our timestamp.
+#[derive(Deserialize)]
+struct SubscribeAnswerResp {
+    #[serde(default)]
+    renegotiate_sdp: Option<String>,
+}
+
+/// Builds a spec-valid RFC 7741 VP8 payload with extended control bits (`X=1, I=1(M=1), L=1, T=1`,
+/// matching Chrome/libwebrtc so `mediasoup`, `LiveKit`, and `rtci-sfu` all recognize keyframes and
+/// rewrite PictureIDs cleanly), carrying `MAGIC + sent_ns + seq` starting at byte 16.
 fn build_vp8_payload(payload_bytes: usize, keyframe: bool, sent_ns: u64, seq: u64) -> Bytes {
-    let len = payload_bytes.max(40);
+    let len = payload_bytes.max(48);
     let mut buf = vec![0x5Au8; len];
-    // RFC 7741 VP8 payload descriptor: X=0, R=0, N=0, S=1, PID=0
-    buf[0] = 0x10;
+    let pic_id = (seq & 0x7FFF) as u16;
+    let tl0 = (seq & 0xFF) as u8;
+    // RFC 7741 §4.2 VP8 payload descriptor (6 bytes):
+    //   Byte 0: X=1, R=0, N=0, S=1, R=0, PID=0  -> 0x90
+    //   Byte 1: I=1, L=1, T=1, K=0, RSV=0       -> 0xE0
+    //   Byte 2..4: M=1 | 15-bit PictureID
+    //   Byte 4: TL0PICIDX
+    //   Byte 5: TID=0, Y=1 (layer sync), KEYIDX=0 -> 0x20
+    buf[0] = 0x90;
+    buf[1] = 0xE0;
+    buf[2] = 0x80 | ((pic_id >> 8) as u8 & 0x7F);
+    buf[3] = (pic_id & 0xFF) as u8;
+    buf[4] = tl0;
+    buf[5] = 0x20;
     if keyframe {
-        // RFC 6386 VP8 keyframe uncompressed chunk (P=0, version=0, show=1) + start code + 1280x720
-        buf[1] = 0x10;
-        buf[2] = 0x00;
-        buf[3] = 0x00;
-        buf[4] = 0x9D;
-        buf[5] = 0x01;
-        buf[6] = 0x2A;
-        buf[7] = 0x00; // width 1280 LE
-        buf[8] = 0x05;
-        buf[9] = 0xD0; // height 720 LE
-        buf[10] = 0x02;
+        // RFC 6386 §9.1 VP8 keyframe uncompressed chunk (10 bytes):
+        //   Frame tag (3 bytes LE): P=0 (keyframe), version=0, show_frame=1, first_part_size=10
+        let tag: u32 = (10u32 << 5) | (1u32 << 4);
+        buf[6] = (tag & 0xFF) as u8;
+        buf[7] = ((tag >> 8) & 0xFF) as u8;
+        buf[8] = ((tag >> 16) & 0xFF) as u8;
+        // VP8 keyframe sync code 0x9D 0x01 0x2A + 1280x720 LE
+        buf[9] = 0x9D;
+        buf[10] = 0x01;
+        buf[11] = 0x2A;
+        buf[12] = 0x00; // width 1280 LE
+        buf[13] = 0x05;
+        buf[14] = 0xD0; // height 720 LE
+        buf[15] = 0x02;
     } else {
-        // Interframe (P=1)
-        buf[1] = 0x11;
-        buf[2] = 0x00;
-        buf[3] = 0x00;
-        buf[4..11].fill(0x00);
+        // Interframe (P=1, version=0, show_frame=1, first_part_size=10)
+        let tag: u32 = (10u32 << 5) | (1u32 << 4) | 1u32;
+        buf[6] = (tag & 0xFF) as u8;
+        buf[7] = ((tag >> 8) & 0xFF) as u8;
+        buf[8] = ((tag >> 16) & 0xFF) as u8;
+        buf[9..16].fill(0x00);
     }
-    buf[11..19].copy_from_slice(MAGIC);
-    buf[19..27].copy_from_slice(&sent_ns.to_le_bytes());
-    buf[27..35].copy_from_slice(&seq.to_le_bytes());
+    buf[16..24].copy_from_slice(MAGIC);
+    buf[24..32].copy_from_slice(&sent_ns.to_le_bytes());
+    buf[32..40].copy_from_slice(&seq.to_le_bytes());
     Bytes::from(buf)
 }
 
@@ -252,7 +276,7 @@ impl ShardHandler for PubHandler {
             && let Some(mut sender) = pc.rtp_sender(self.sender_id)
         {
             let sent_ns = now.saturating_duration_since(self.epoch).as_nanos() as u64;
-            let keyframe = self.seq < 10 || self.seq % 25 == 0;
+            let keyframe = self.seq < 10 || self.seq.is_multiple_of(25);
             let payload = build_vp8_payload(self.payload_bytes, keyframe, sent_ns, self.seq);
             let pkt = rtci::rtp::Packet {
                 header: rtci::rtp::header::Header {
@@ -315,7 +339,7 @@ impl ShardHandler for SubHandler {
             self.recv_bytes
                 .fetch_add((12 + pkt.payload.len()) as u64, Ordering::Relaxed);
             self.seen += 1;
-            if self.seen % 2 == 0
+            if self.seen.is_multiple_of(2)
                 && self.local_lats.len() < 4096
                 && let Some(sent_ns) = extract_sent_ns(&pkt.payload)
             {
@@ -338,6 +362,7 @@ impl ShardHandler for SubHandler {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn spawn_publisher(
     host_port: &str,
     room: &str,
@@ -358,7 +383,7 @@ fn spawn_publisher(
             RtpCodecKind::Video,
             Some(
                 RTCRtpTransceiverInit::with_direction(RTCRtpTransceiverDirection::Sendonly)
-                    .with_streams(vec![])
+                    .with_streams(vec![format!("stream-{peer_id}")])
                     .with_send_encodings(vec![RTCRtpEncodingParameters {
                         active: true,
                         ..Default::default()
@@ -394,7 +419,7 @@ fn spawn_publisher(
         .map_err(|e| format!("parse publish resp: {e}: {resp_body}"))?;
     let answer =
         RTCSessionDescription::answer(resp.sdp).map_err(|e| format!("invalid answer sdp: {e}"))?;
-    pc.set_remote_description(now, answer)
+    pc.set_remote_description(Instant::now(), answer)
         .map_err(|e| format!("set_remote answer: {e}"))?;
 
     let sender_id = pc
@@ -441,6 +466,7 @@ fn spawn_publisher(
     Ok((resp.session_id, resp.track_id, pid, connected))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn spawn_subscriber(
     host_port: &str,
     room: &str,
@@ -496,11 +522,12 @@ fn spawn_subscriber(
     let final_pc = if resp.kind == "offer" {
         // Server-initiated offer mode (e.g. LiveKit subscriber PeerConnection):
         // build a fresh PC, accept server's offer, generate answer with our prebound socket candidate.
-        let mut sub_pc = build_vp8_pc(now);
+        let now2 = Instant::now();
+        let mut sub_pc = build_vp8_pc(now2);
         let srv_offer = RTCSessionDescription::offer(resp.sdp)
             .map_err(|e| format!("invalid server offer: {e}"))?;
         sub_pc
-            .set_remote_description(now, srv_offer)
+            .set_remote_description(now2, srv_offer)
             .map_err(|e| format!("set_remote server offer: {e}"))?;
         sub_pc
             .add_local_candidate(cand)
@@ -512,7 +539,7 @@ fn spawn_subscriber(
             .create_answer(None)
             .map_err(|e| format!("sub_pc create_answer: {e}"))?;
         sub_pc
-            .set_local_description(now, ans)
+            .set_local_description(Instant::now(), ans)
             .map_err(|e| format!("sub_pc set_local: {e}"))?;
         let ans_sdp = sub_pc
             .local_description()
@@ -524,11 +551,38 @@ fn spawn_subscriber(
         if st2 != 200 {
             return Err(format!("POST {path} returned {st2}: {b2}"));
         }
+        // If the server sent an initial datachannel-only offer (e.g. LiveKit with
+        // auto_subscribe=0), complete the renegotiation offer that adds the video track.
+        if let Ok(ans_resp) = serde_json::from_str::<SubscribeAnswerResp>(&b2)
+            && let Some(reneg_sdp) = ans_resp.renegotiate_sdp
+        {
+            let now3 = Instant::now();
+            let reneg_offer = RTCSessionDescription::offer(reneg_sdp)
+                .map_err(|e| format!("invalid renegotiate offer: {e}"))?;
+            sub_pc
+                .set_remote_description(now3, reneg_offer)
+                .map_err(|e| format!("set_remote renegotiate offer: {e}"))?;
+            let ans2 = sub_pc
+                .create_answer(None)
+                .map_err(|e| format!("sub_pc create_answer #2: {e}"))?;
+            sub_pc
+                .set_local_description(Instant::now(), ans2)
+                .map_err(|e| format!("sub_pc set_local #2: {e}"))?;
+            let ans2_sdp = sub_pc
+                .local_description()
+                .map(|d| d.sdp.clone())
+                .ok_or("missing sub answer #2 sdp")?;
+            let ans2_body = serde_json::json!({ "sdp": ans2_sdp }).to_string();
+            let (st3, b3) = http_json(host_port, "POST", &path, Some(&ans2_body))?;
+            if st3 != 200 {
+                return Err(format!("POST {path} (renegotiate) returned {st3}: {b3}"));
+            }
+        }
         sub_pc
     } else {
         let answer = RTCSessionDescription::answer(resp.sdp)
             .map_err(|e| format!("invalid sub answer: {e}"))?;
-        pc.set_remote_description(now, answer)
+        pc.set_remote_description(Instant::now(), answer)
             .map_err(|e| format!("sub set_remote: {e}"))?;
         pc
     };
@@ -645,6 +699,7 @@ fn main() {
     let (num_pubs, num_subs, subs_per_pub) = if topology == "room" {
         let m = participants.max(2);
         let mut tracks: Vec<(String, String)> = Vec::with_capacity(m);
+        let mut pub_flags: Vec<Arc<AtomicBool>> = Vec::with_capacity(m);
         for i in 0..m {
             let pid_name = format!("p{i}");
             let sidx = next_shard % client_shards;
@@ -665,11 +720,22 @@ fn main() {
             .expect("spawn room publisher");
             session_ids.push(sid);
             peer_handles.push((sidx, shard_pid));
+            pub_flags.push(Arc::clone(&cflag));
             conn_flags.push(cflag);
             tracks.push((pid_name, tid));
         }
-        // Start publishing early so SFUs receive keyframes while subscribers join.
+        // Start publishing and wait for publishers to connect & send initial VP8 keyframes so
+        // SFUs (especially LiveKit OnTrack / mediasoup Producer) register live tracks before
+        // subscribers join.
         sending.store(true, Ordering::Release);
+        let pub_deadline = Instant::now() + Duration::from_secs(15);
+        while pub_flags.iter().any(|f| !f.load(Ordering::Acquire)) {
+            if Instant::now() >= pub_deadline {
+                panic!("timed out connecting room publishers");
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        std::thread::sleep(Duration::from_millis(80));
         for i in 0..m {
             let sub_name = format!("p{i}");
             for (j, (_, tid)) in tracks.iter().enumerate() {
@@ -717,8 +783,17 @@ fn main() {
         .expect("spawn broadcast publisher");
         session_ids.push(sid);
         peer_handles.push((sidx, shard_pid));
+        let pub_flag = Arc::clone(&cflag);
         conn_flags.push(cflag);
         sending.store(true, Ordering::Release);
+        let pub_deadline = Instant::now() + Duration::from_secs(15);
+        while !pub_flag.load(Ordering::Acquire) {
+            if Instant::now() >= pub_deadline {
+                panic!("timed out connecting broadcast publisher");
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        std::thread::sleep(Duration::from_millis(80));
 
         for i in 0..subscribers {
             let sidx = next_shard % client_shards;
