@@ -341,7 +341,7 @@ def run_mode(turn_bin: Path, bpf_obj: Path, mode: str, packets: int, payload_siz
         "--user",
         f"{USERNAME}:{PASSWORD}",
         "--allowed-peer-ip",
-        "10.200.2.0/24",
+        f"{PEER_IP}/32",
         "--metrics-interval",
         "60",
     ]
