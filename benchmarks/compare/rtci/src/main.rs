@@ -7,9 +7,11 @@
 //! Configuration: the default media engine and the default interceptor chain
 //! (`register_default_interceptors_with_options`), host candidates on 127.0.0.1 UDP only (no mDNS
 //! sockets, no ICE-TCP gathering, matching `benchmarks/compare/README.md`). For the media
-//! scenarios the congestion controller's start and floor are set to twice the offered rate, so the
-//! pacer releases media as it is written and the figures measure the packet path's cost rather
-//! than congestion control's ramp.
+//! scenarios the congestion controller's start and floor are set to twice the offered rate and
+//! the RFC 8083 RTP circuit breaker is disabled, so the pacer releases synthetic CBR media as it
+//! is written and impaired-WAN cells measure the packet path rather than congestion control or
+//! circuit-breaker shutdown (none of the peer stacks — Pion, webrtc-rs, str0m, rustrtc,
+//! libdatachannel, or libwebrtc/Chrome — implement an RFC 8083 circuit breaker).
 //!
 //! Driver-specific flags:
 //! - `--profile rfc|performance` (default `rfc`): selects `BehaviourProfile::Rfc` or
@@ -499,7 +501,11 @@ impl ShardHandler for PeerHandler {
 }
 
 /// What the media scenarios need of the interceptor chain: the controller's start and floor
-/// at twice the offered rate (RTP and SRTP overhead included), its ceiling at least that.
+/// at twice the offered rate (RTP and SRTP overhead included), its ceiling at least that, and
+/// the RFC 8083 RTP circuit breaker disabled. Because the synthetic CBR generator has no
+/// adaptive encoder and congestion control's floor is pinned above the offered rate, leaving
+/// the congestion circuit breaker enabled causes RFC 8083 §4.3 (`10 * R_tfrc`) to trip and
+/// cease transmission under 100 ms RTT / 2% loss (~8.4 Mbit/s threshold vs 9.7 Mbit/s offered).
 fn interceptor_options(
     media_bps: Option<f64>,
     profile: BehaviourProfile,
@@ -510,6 +516,7 @@ fn interceptor_options(
         options.congestion_min_bitrate = floor;
         options.congestion_start_bitrate = floor;
         options.congestion_max_bitrate = options.congestion_max_bitrate.max(2.0 * floor);
+        options.circuit_breaker = false;
     }
     options
 }
@@ -1663,5 +1670,26 @@ mod tests {
         assert!(m.contains_key("fwd_p50_us"));
         assert!(m.contains_key("fwd_p999_us"));
         assert!(m.contains_key("fwd_jitter_us"));
+    }
+
+    #[test]
+    fn interceptor_options_disables_circuit_breaker_for_synthetic_cbr_media() {
+        let _guard = ALLOC_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let bps = media_bps(1000, 1200);
+        for profile in [BehaviourProfile::Rfc, BehaviourProfile::Performance] {
+            let media_opts = interceptor_options(Some(bps), profile);
+            assert!(
+                !media_opts.circuit_breaker,
+                "synthetic CBR media must disable RFC 8083 circuit breaker for {profile:?}"
+            );
+            assert!(media_opts.congestion_min_bitrate >= 2.0 * bps);
+            assert!(media_opts.congestion_start_bitrate >= 2.0 * bps);
+
+            let dc_opts = interceptor_options(None, profile);
+            assert!(
+                dc_opts.circuit_breaker,
+                "non-media scenarios keep the profile's circuit breaker default for {profile:?}"
+            );
+        }
     }
 }
