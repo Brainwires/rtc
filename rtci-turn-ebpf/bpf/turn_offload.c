@@ -287,7 +287,8 @@ TURN_INLINE __sum16 update_udp_csum(const struct csum_rewrite *rw)
     return res == 0 ? 0xffffU : res;
 }
 
-TURN_INLINE int resolve_l2(void *ctx, const struct l2_target *t,
+TURN_INLINE int resolve_l2(void *ctx, __u32 ingress_ifindex,
+                           const struct l2_target *t,
                            struct l2_resolved *out)
 {
     if ((t->flags & TURN_FLAG_STATIC_L2) && t->static_ifindex != 0) {
@@ -305,7 +306,7 @@ TURN_INLINE int resolve_l2(void *ctx, const struct l2_target *t,
     fib.tot_len = t->tot_len_host;
     fib.ipv4_src = t->src_ip;
     fib.ipv4_dst = t->dst_ip;
-    fib.ifindex = 0;
+    fib.ifindex = ingress_ifindex;
 
     long rc = bpf_fib_lookup(ctx, &fib, sizeof(fib), BPF_FIB_LOOKUP_OUTPUT);
     if (rc == BPF_FIB_LKUP_RET_SUCCESS) {
@@ -436,7 +437,7 @@ int turn_xdp(struct xdp_md *ctx)
                 __builtin_memcpy(target.static_dmac, c2p->dst_mac, 6);
 
                 struct l2_resolved l2 = {};
-                if (resolve_l2(ctx, &target, &l2) < 0) {
+                if (resolve_l2(ctx, ctx->ingress_ifindex, &target, &l2) < 0) {
                     if (stats)
                         stats->pass_fib++;
                     return XDP_PASS;
@@ -541,7 +542,7 @@ int turn_xdp(struct xdp_md *ctx)
         __builtin_memcpy(target.static_dmac, p2c->dst_mac, 6);
 
         struct l2_resolved l2 = {};
-        if (resolve_l2(ctx, &target, &l2) < 0) {
+        if (resolve_l2(ctx, ctx->ingress_ifindex, &target, &l2) < 0) {
             if (stats)
                 stats->pass_fib++;
             return XDP_PASS;
@@ -761,7 +762,7 @@ int turn_tc(struct __sk_buff *skb)
                 __builtin_memcpy(target.static_dmac, c2p->dst_mac, 6);
 
                 struct l2_resolved l2 = {};
-                if (resolve_l2(skb, &target, &l2) < 0) {
+                if (resolve_l2(skb, skb->ifindex, &target, &l2) < 0) {
                     if (stats)
                         stats->pass_fib++;
                     return TC_ACT_OK;
@@ -864,7 +865,7 @@ int turn_tc(struct __sk_buff *skb)
         __builtin_memcpy(target.static_dmac, p2c->dst_mac, 6);
 
         struct l2_resolved l2 = {};
-        if (resolve_l2(skb, &target, &l2) < 0) {
+        if (resolve_l2(skb, skb->ifindex, &target, &l2) < 0) {
             if (stats)
                 stats->pass_fib++;
             return TC_ACT_OK;
