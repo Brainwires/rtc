@@ -26,6 +26,13 @@ crypto.workspace = true
 thiserror.workspace = true
 zeroize.workspace = true
 
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "bench"
+harness = false
+
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = [
     'cfg(fuzzing)'

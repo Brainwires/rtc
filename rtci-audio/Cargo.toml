@@ -37,3 +37,10 @@ opus-rs = { version = "0.1", optional = true }
 sonora = { version = "0.3", optional = true }
 cpal = { version = "0.18", optional = true }
 rtrb = { version = "0.4", optional = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "neteq"
+harness = false

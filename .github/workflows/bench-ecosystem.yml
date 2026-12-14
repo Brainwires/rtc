@@ -1,0 +1,108 @@
+name: bench-ecosystem
+
+# Reproducible ecosystem benchmark suite for rtci 0.9+ (PQ/CNSA 2.0/FIPS 140-3 crypto profiles,
+# SFrame E2EE, NetEQ CPU + objective speech quality, SFU routing/simulcast/SVC, video pipeline +
+# codecs, live TURN relay vs coturn, C11 FFI overhead, and stripped binary/WASM footprint).
+#
+# Dispatched on demand (`workflow_dispatch`) on `ubuntu-latest` for reproducible, comparable
+# hardware matching `bench-compare.yml`. Emits unified `ecosystem-results.md` +
+# `ecosystem-results.json` to `$GITHUB_STEP_SUMMARY` and as a workflow artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      suites:
+        description: Comma-separated suites (crypto,sframe,neteq,sfu,video,turn,c-ffi,footprint) or 'all'
+        required: false
+        default: all
+        type: string
+      profile:
+        description: full (published benchmark windows) or quick (fast smoke run)
+        required: false
+        default: full
+        type: choice
+        options: [ full, quick ]
+      include_fips:
+        description: Include crypto-aws-lc-fips (FIPS 140-3) in the crypto suite
+        required: false
+        default: true
+        type: boolean
+
+run-name: "bench-ecosystem (${{ inputs.profile || 'full' }}: ${{ inputs.suites || 'all' }}) on ${{ github.ref_name }}"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_BUILD_JOBS: 2
+
+jobs:
+  ecosystem:
+    name: Ecosystem Benchmarks (${{ inputs.profile || 'full' }})
+    # runners-first: published ecosystem benchmarks run on ubuntu-latest for comparable, reproducible hardware matching bench-compare.yml
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: bench-ecosystem
+          workspaces: |
+            . -> target
+            benchmarks/ecosystem -> target
+            benchmarks/ecosystem/wasm-footprint -> target
+            benchmarks/turn-compare -> target
+
+      - name: Install system tools, FIPS toolchain, codecs, and coturn
+        run: |
+          for i in 1 2 3; do
+            sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends \
+              cmake ninja-build golang perl libssl-dev nasm \
+              libvpx-dev libdav1d-dev coturn && break
+            echo "apt-get attempt $i failed; retrying..."
+            sleep 5
+          done
+          # Ensure systemd coturn daemon is stopped so benchmark ports/resources stay clean.
+          sudo systemctl stop coturn 2>/dev/null || true
+
+      - name: Host hardware summary
+        run: |
+          lscpu
+          uname -a
+          free -m
+          turnserver --version || true
+
+      - name: Run ecosystem benchmark suite
+        env:
+          SUITES: ${{ inputs.suites || 'all' }}
+          PROFILE: ${{ inputs.profile || 'full' }}
+          INCLUDE_FIPS: ${{ inputs.include_fips }}
+        run: |
+          case "$SUITES" in *[!a-z0-9,-]*) echo "::error::suites must be a comma-separated list"; exit 2;; esac
+          providers="crypto-ring,crypto-aws-lc"
+          if [ "$INCLUDE_FIPS" = "true" ]; then
+            providers="${providers},crypto-aws-lc-fips"
+          fi
+          args=(--suites "$SUITES" --crypto-providers "$providers" --out "$PWD/ecosystem-results")
+          if [ "$PROFILE" = "quick" ]; then
+            args+=(--quick)
+          fi
+          python3 scripts/bench-ecosystem.py "${args[@]}"
+          cat ecosystem-results/ecosystem-results.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload ecosystem benchmark results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: bench-ecosystem-${{ inputs.profile || 'full' }}-${{ github.run_id }}
+          path: ecosystem-results
+          if-no-files-found: warn

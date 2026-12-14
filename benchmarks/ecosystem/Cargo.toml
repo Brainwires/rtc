@@ -1,0 +1,75 @@
+# Standalone ecosystem benchmark suite for rtci 0.9+.
+# Kept out of the root workspace so benchmark-only runners, codecs, and crypto feature matrices
+# never affect `cargo test --workspace`, `cargo publish`, or `cargo semver-checks`.
+[package]
+name = "rtci-bench-ecosystem"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace]
+
+[features]
+default = ["crypto-ring"]
+crypto-ring = [
+    "rtci/crypto-ring",
+    "rtci-crypto/crypto-ring",
+    "rtci-dtls/crypto-ring",
+    "rtci-srtp/crypto-ring",
+    "rtci-sframe/crypto-ring",
+    "rtci-c/crypto-ring",
+    "rcgen/ring",
+]
+crypto-aws-lc = [
+    "rtci/crypto-aws-lc-rs",
+    "rtci-crypto/crypto-aws-lc-rs",
+    "rtci-dtls/crypto-aws-lc-rs",
+    "rtci-srtp/crypto-aws-lc-rs",
+    "rtci-sframe/crypto-aws-lc-rs",
+    "rtci-c/crypto-aws-lc-rs",
+    "rcgen/aws_lc_rs",
+]
+crypto-aws-lc-rs = ["crypto-aws-lc"]
+crypto-aws-lc-fips = [
+    "crypto-aws-lc",
+    "rtci/crypto-aws-lc-fips",
+    "rtci-crypto/crypto-aws-lc-fips",
+    "rtci-dtls/crypto-aws-lc-fips",
+    "rtci-srtp/crypto-aws-lc-fips",
+    "rtci-sframe/crypto-aws-lc-fips",
+    "rtci-c/crypto-aws-lc-fips",
+    "rcgen/fips",
+]
+video-vp8 = ["rtci-video/vp8"]
+video-av1 = ["rtci-video/av1"]
+video-openh264 = ["rtci-video/openh264"]
+video-libvpx = ["rtci-video/libvpx"]
+video-dav1d = ["rtci-video/dav1d"]
+video-videotoolbox = ["rtci-video/videotoolbox"]
+
+[dependencies]
+rtci = { path = "../..", default-features = false }
+rtci-crypto = { path = "../../rtci-crypto", default-features = false }
+rtci-dtls = { path = "../../rtci-dtls", default-features = false }
+rtci-srtp = { path = "../../rtci-srtp", default-features = false }
+rtci-sframe = { path = "../../rtci-sframe", default-features = false }
+rtci-audio = { path = "../../rtci-audio", default-features = false }
+rtci-sfu = { path = "../../rtci-sfu", default-features = false }
+rtci-video = { path = "../../rtci-video", default-features = false }
+rtci-rtp = { path = "../../rtci-rtp" }
+rtci-shared = { path = "../../rtci-shared", default-features = false, features = ["marshal"] }
+rtci-c = { path = "../../rtci-c", default-features = false }
+
+bytes = "1"
+libc = "0.2"
+rcgen = { version = "0.14.12", default-features = false, features = ["pem"] }
+sansio = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
