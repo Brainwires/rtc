@@ -45,7 +45,7 @@ jobs:
           clang --version
           bpftool version || true
 
-      - name: Compile BPF C offload program (MIT, zero GPL helpers)
+      - name: Compile BPF C offload program (Dual MIT/GPL)
         run: |
           clang -target bpf -O2 -g -Wall -Werror -Wframe-larger-than=448 \
             -I/usr/include/$(uname -m)-linux-gnu \
@@ -54,17 +54,16 @@ jobs:
           ls -lh rtci-turn-ebpf/bpf/turn_offload.o
           readelf -SW rtci-turn-ebpf/bpf/turn_offload.o
 
-      - name: Linux kernel BPF verifier check (bpftool prog load)
+      - name: Linux kernel BPF verifier check (bpftool prog loadall)
         run: |
           BPFTOOL=$(command -v bpftool || find /usr/lib/linux-tools* /usr/sbin -name bpftool 2>/dev/null | head -n1)
           echo "Using bpftool: $BPFTOOL"
           sudo rm -rf /sys/fs/bpf/rtci_turn_verify
           sudo mkdir -p /sys/fs/bpf/rtci_turn_verify
           trap 'sudo rm -rf /sys/fs/bpf/rtci_turn_verify' EXIT
-          sudo "$BPFTOOL" prog load rtci-turn-ebpf/bpf/turn_offload.o \
-            /sys/fs/bpf/rtci_turn_verify/turn_xdp type xdp
-          sudo "$BPFTOOL" prog load rtci-turn-ebpf/bpf/turn_offload.o \
-            /sys/fs/bpf/rtci_turn_verify/turn_tc type classifier
+          sudo "$BPFTOOL" prog loadall rtci-turn-ebpf/bpf/turn_offload.o \
+            /sys/fs/bpf/rtci_turn_verify
+          sudo ls -la /sys/fs/bpf/rtci_turn_verify
           sudo "$BPFTOOL" prog show pinned /sys/fs/bpf/rtci_turn_verify/turn_xdp
           sudo "$BPFTOOL" prog show pinned /sys/fs/bpf/rtci_turn_verify/turn_tc
 

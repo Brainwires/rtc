@@ -100,8 +100,9 @@ def setup_netns() -> None:
     run(["ip", "netns", "exec", NS_PEER, "ip", "link", "set", "veth_p", "up"])
     run(["ip", "netns", "exec", NS_PEER, "ip", "route", "add", "default", "via", RELAY_IP])
 
-    # Explicitly keep IP forwarding disabled on turn_ns to verify BPF_FIB_LOOKUP_OUTPUT.
-    run(["ip", "netns", "exec", NS_TURN, "sysctl", "-q", "-w", "net.ipv4.ip_forward=0"])
+    # Enable IPv4 forwarding on the two-NIC turn_ns router so bpf_fib_lookup(flags=0)
+    # resolves cross-interface routes between veth_tc and veth_tp.
+    run(["ip", "netns", "exec", NS_TURN, "sysctl", "-q", "-w", "net.ipv4.ip_forward=1"])
 
     # Disable veth TX checksum offload so packets carry full RFC 768 UDP checksums on wire,
     # validating our RFC 1624 incremental checksum arithmetic end-to-end.
@@ -340,6 +341,8 @@ def run_mode(turn_bin: Path, bpf_obj: Path, mode: str, packets: int, payload_siz
         REALM,
         "--user",
         f"{USERNAME}:{PASSWORD}",
+        "--allowed-peer-ip",
+        f"{PEER_IP}/32",
         "--metrics-interval",
         "60",
     ]
@@ -378,7 +381,10 @@ def run_mode(turn_bin: Path, bpf_obj: Path, mode: str, packets: int, payload_siz
         client_proc.start()
         client_proc.join(timeout=60)
         if client_proc.exitcode != 0:
-            raise RuntimeError(f"client worker failed in mode {mode} (exit {client_proc.exitcode})")
+            log_file.flush()
+            raise RuntimeError(
+                f"client worker failed in mode {mode} (exit {client_proc.exitcode}); turn-server log:\n{log_path.read_text()}"
+            )
         metrics = result_q.get(timeout=5)
     finally:
         stop_ev.set()

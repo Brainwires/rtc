@@ -1,12 +1,14 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR GPL-2.0-only
 //
 // Copyright (c) The rtci authors.
 //
 // Linux eBPF XDP (`turn_xdp`) and TC (`turn_tc`) kernel fast-path offload for
 // RFC 8656 TURN UDP ChannelData relaying.
 //
-// License note: This program uses ONLY non-GPL Linux BPF helpers and declares
-// `SEC("license") = "MIT"`.
+// License note: Downstream users may use this file under MIT or Apache-2.0.
+// The BPF ELF section declares `"Dual MIT/GPL"` because Linux marks
+// `bpf_fib_lookup` (used for dynamic L3 route + neighbor MAC resolution) as a
+// GPL-only helper in `net/core/filter.c`.
 //
 // Build:
 //   clang -target bpf -O2 -g -Wall -Werror \
@@ -55,7 +57,7 @@
 #error "Unknown byte order"
 #endif
 
-/* Non-GPL Linux BPF helpers (uapi/linux/bpf.h) */
+/* Linux BPF helpers (uapi/linux/bpf.h); bpf_fib_lookup requires Dual MIT/GPL. */
 static void *(*bpf_map_lookup_elem)(void *map, const void *key) =
     (void *)BPF_FUNC_map_lookup_elem;
 static __u64 (*bpf_ktime_get_ns)(void) = (void *)BPF_FUNC_ktime_get_ns;
@@ -285,7 +287,8 @@ TURN_INLINE __sum16 update_udp_csum(const struct csum_rewrite *rw)
     return res == 0 ? 0xffffU : res;
 }
 
-TURN_INLINE int resolve_l2(void *ctx, const struct l2_target *t,
+TURN_INLINE int resolve_l2(void *ctx, __u32 ingress_ifindex,
+                           const struct l2_target *t,
                            struct l2_resolved *out)
 {
     if ((t->flags & TURN_FLAG_STATIC_L2) && t->static_ifindex != 0) {
@@ -303,9 +306,23 @@ TURN_INLINE int resolve_l2(void *ctx, const struct l2_target *t,
     fib.tot_len = t->tot_len_host;
     fib.ipv4_src = t->src_ip;
     fib.ipv4_dst = t->dst_ip;
-    fib.ifindex = 0;
+    fib.ifindex = ingress_ifindex;
 
-    long rc = bpf_fib_lookup(ctx, &fib, sizeof(fib), BPF_FIB_LOOKUP_OUTPUT);
+    /*
+     * 1. Ingress-perspective FIB lookup (flags = 0): resolves routes across any
+     *    egress interface (e.g. multi-NIC client <-> relay forwarding) when
+     *    IPv4 forwarding is enabled on the TURN node.
+     */
+    long rc = bpf_fib_lookup(ctx, &fib, sizeof(fib), 0);
+    if (rc == BPF_FIB_LKUP_RET_FWD_DISABLED) {
+        /*
+         * 2. Egress-perspective fallback (BPF_FIB_LOOKUP_OUTPUT): works even
+         *    when net.ipv4.ip_forward=0 for single-NIC hairpin deployments
+         *    (or when static_ifindex names the egress interface).
+         */
+        fib.ifindex = t->static_ifindex != 0 ? t->static_ifindex : ingress_ifindex;
+        rc = bpf_fib_lookup(ctx, &fib, sizeof(fib), BPF_FIB_LOOKUP_OUTPUT);
+    }
     if (rc == BPF_FIB_LKUP_RET_SUCCESS) {
         out->out_ifindex = fib.ifindex;
         __builtin_memcpy(out->smac, fib.smac, 6);
@@ -434,7 +451,7 @@ int turn_xdp(struct xdp_md *ctx)
                 __builtin_memcpy(target.static_dmac, c2p->dst_mac, 6);
 
                 struct l2_resolved l2 = {};
-                if (resolve_l2(ctx, &target, &l2) < 0) {
+                if (resolve_l2(ctx, ctx->ingress_ifindex, &target, &l2) < 0) {
                     if (stats)
                         stats->pass_fib++;
                     return XDP_PASS;
@@ -539,7 +556,7 @@ int turn_xdp(struct xdp_md *ctx)
         __builtin_memcpy(target.static_dmac, p2c->dst_mac, 6);
 
         struct l2_resolved l2 = {};
-        if (resolve_l2(ctx, &target, &l2) < 0) {
+        if (resolve_l2(ctx, ctx->ingress_ifindex, &target, &l2) < 0) {
             if (stats)
                 stats->pass_fib++;
             return XDP_PASS;
@@ -759,7 +776,7 @@ int turn_tc(struct __sk_buff *skb)
                 __builtin_memcpy(target.static_dmac, c2p->dst_mac, 6);
 
                 struct l2_resolved l2 = {};
-                if (resolve_l2(skb, &target, &l2) < 0) {
+                if (resolve_l2(skb, skb->ifindex, &target, &l2) < 0) {
                     if (stats)
                         stats->pass_fib++;
                     return TC_ACT_OK;
@@ -862,7 +879,7 @@ int turn_tc(struct __sk_buff *skb)
         __builtin_memcpy(target.static_dmac, p2c->dst_mac, 6);
 
         struct l2_resolved l2 = {};
-        if (resolve_l2(skb, &target, &l2) < 0) {
+        if (resolve_l2(skb, skb->ifindex, &target, &l2) < 0) {
             if (stats)
                 stats->pass_fib++;
             return TC_ACT_OK;
@@ -937,4 +954,4 @@ int turn_tc(struct __sk_buff *skb)
     return TC_ACT_OK;
 }
 
-char _license[] SEC("license") = "MIT";
+char _license[] SEC("license") = "Dual MIT/GPL";
