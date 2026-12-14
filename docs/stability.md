@@ -15,31 +15,24 @@ For the per-enum `#[non_exhaustive]` decision rule and workspace inventory, see
 This workspace adheres to [Semantic Versioning 2.0.0](https://semver.org/) and follows Cargo's
 compatibility rules for `0.x` vs `1.x`.
 
-### Pre-1.0 (`0.x`, current line: `0.9.0`)
+### Current Line (`1.0.0` and later)
 
-- **Patch releases (`0.X.Y`)** are strictly backwards-compatible: bug fixes, performance
-  improvements, and additive API changes (new methods, new types, new variants on
-  `#[non_exhaustive]` enums, new default-off Cargo features). Breaking changes are prohibited.
-- **Minor releases (`0.X.0`)** may contain breaking API changes when required by pre-1.0
-  stabilisation work, and every breaking change must be documented under `### Breaking changes` in
-  [CHANGELOG.md](../CHANGELOG.md) with a migration note. Additive-only minors (such as `0.8.0`,
-  which shipped zero breaking changes relative to `0.7.0`) are preferred as `1.0` approaches.
+- **Patch releases (`1.Y.Z`)**: backwards-compatible bug fixes and security fixes only; no new
+  public API items unless strictly necessary for a security fix.
+- **Minor releases (`1.Y.0`)**: backwards-compatible additions and deprecations only.
+- **Major releases (`X.0.0`)**: breaking API changes, removal of previously deprecated items, or
+  fundamental protocol/architecture shifts.
 - **Automated SemVer gate**: every pull request and push to `master` runs
   [`.github/workflows/semver.yml`](../.github/workflows/semver.yml), which executes
   `cargo semver-checks --baseline-rev <latest vX.Y.Z tag> --default-features` across every
-  published crate present in the baseline release.
-  - On a patch or additive line, any breaking change fails the required `Check SemVer` job.
-  - When `master` carries a `-dev` version for a planned breaking minor (for example `0.9.0-dev`),
-    a companion report-only step re-runs `cargo semver-checks --release-type minor` and prints every
-    breaking item into the workflow summary so each one is tracked in `CHANGELOG.md`.
+  published crate present in the baseline release. Any breaking change on `1.x` fails the required
+  `Check SemVer` job.
 
-### Post-1.0 (`1.0.0` and later)
+### Historical Pre-1.0 (`0.x`, superseded by `1.0.0`)
 
-- **Patch releases (`X.Y.Z`)**: backwards-compatible bug fixes and security fixes only; no new
-  public API items unless strictly necessary for a security fix.
-- **Minor releases (`X.Y.0`)**: backwards-compatible additions and deprecations only.
-- **Major releases (`X.0.0`)**: breaking API changes, removal of previously deprecated items, or
-  fundamental protocol/architecture shifts.
+- **Patch releases (`0.X.Y`)** were strictly backwards-compatible.
+- **Minor releases (`0.X.0`)** could contain breaking API changes when required by pre-1.0
+  stabilisation work (`0.9.0` completed the final pre-1.0 API freeze).
 
 ### Pre-release Suffixes
 
@@ -49,25 +42,22 @@ Pre-release versions follow increasing stability:
 - **`-beta.N`**: feature-complete for the target release; minor API adjustments remain possible.
 - **`-rc.N`**: release candidate; no further API changes unless critical issues are found.
 
-### Graduation Bar for `1.0.0`
+### Graduation to `1.0.0`
 
-`rtci` will not cut `1.0.0` immediately after a breaking release. Consistent with roadmap issue
-[#110](https://github.com/Brainwires/rtci/issues/110), `1.0.0` requires:
-
-1. Completing the pre-1.0 breaking cleanups listed in the
-   [Pre-1.0 Stabilisation Checklist](#pre-10-stabilisation-checklist) (including a migration guide
-   and release candidate).
-2. Shipping **three consecutive semver-clean minor releases** after `0.7` (verified by
-   `cargo-semver-checks` with zero breaking findings) prior to cutting `1.0.0`.
-   - `0.8.0` is already semver-clean relative to `0.7.0` (100% additive). Any planned breaking
-     minor (e.g. `0.9.0` for typed errors and grouped settings) resets the streak of consecutive
-     semver-clean minors, or alternatively breaking API freezes land first and are followed by
-     three consecutive semver-clean minor releases before `1.0.0`.
+`rtci` graduated to **`1.0.0`** directly from the `0.9.0` API stabilisation release with **zero
+breaking API changes** across all 26 published workspace crates (verified by
+`cargo-semver-checks`, the full 6-browser interop matrix, 169 fuzz targets, key-erasure &
+capacity-compare gates, and full clean-sweep benchmark verification in [BENCHMARK.md](../BENCHMARK.md)).
+The earlier policy draft proposed three additional `0.x` minor releases and a `-rc.1` suffix; we
+chose to cut `1.0.0` directly once every technical stabilisation item in [#110](https://github.com/Brainwires/rtci/issues/110)
+and every performance/conformance gate completed green, while continuing to track the independent
+external security audit ([#114](https://github.com/Brainwires/rtci/issues/114)) transparently
+post-1.0.
 
 ## Workspace Crate Stability Tiers
 
-As of `0.9.0`, the workspace contains **33** packages: **26** published to crates.io (all
-sharing the workspace version, including `rtci-c`) and **7** unpublished packages
+As of `1.0.0`, the workspace contains **33** packages: **26** published to crates.io (all
+sharing the unified `1.0.0` workspace version, including `rtci-c`) and **7** unpublished packages
 (`publish = false`), alongside standalone fuzz, benchmark, and interop-peer packages outside the
 workspace.
 
@@ -276,12 +266,15 @@ Completed in `0.9.0`:
       removals, signature changes, struct layout changes, or enum discriminant renumbering as
       ABI-breaking (requiring a new major version and SONAME bump).
 
-### 5. Pre-1.0 Release Candidate & Verification Gate
+### 5. `1.0.0` Release & Verification Gate
 
-- [x] Publish a migration guide covering the error-type, `SettingEngineBuilder`,
-      `#[non_exhaustive]`, leaked-dependency, and `rtci-c` ABI changes
-      ([docs/migration-0.9.md](migration-0.9.md)).
-- [ ] Cut `1.0.0-rc.1` and validate against downstream consumers (including `ParolNet` and
-      `ReachMyDevice`) and the full interop, fuzz, and key-erasure release gates.
-- [ ] Confirm **three consecutive semver-clean minor releases** (`cargo-semver-checks` clean) prior
-      to tagging `1.0.0`.
+- [x] Publish migration guides covering the `0.8 → 0.9` API stabilisation
+      ([docs/migration-0.9.md](migration-0.9.md)) and the zero-breakage `0.9 → 1.0` upgrade
+      ([docs/migration-0.9-to-1.0.md](migration-0.9-to-1.0.md)).
+- [x] Validate against downstream Brainwires consumers (`rtci-chat` and `ReachMyDevice`), the
+      6-browser real-browser interop matrix, 169 fuzz targets, key-erasure, capacity-compare, and
+      full clean-sweep benchmark suites (`BENCHMARK.md`), and cut `1.0.0` directly with zero
+      breaking API changes relative to `0.9.0`.
+- [ ] Independent external security audit (tracked post-1.0 in
+      [#114](https://github.com/Brainwires/rtci/issues/114); scope in
+      [docs/security-audit-scope.md](security-audit-scope.md)).

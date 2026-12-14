@@ -23,5 +23,5 @@ crypto-aws-lc-rs = ["rtci/crypto-aws-lc-rs"]
 crypto-aws-lc-fips = ["crypto-aws-lc-rs", "rtci/crypto-aws-lc-fips"]
 
 [dependencies]
-rtci = { version = "0.9.0", path = "..", default-features = false }
+rtci = { version = "1.0.0", path = "..", default-features = false }
 bytes.workspace = true

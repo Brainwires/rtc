@@ -27,16 +27,18 @@ Please give us time to release a fix before disclosing the issue publicly.
 
 ## Supported versions
 
-Fixes are released on the newest minor line only; while the version is `0.x`, a minor
-release may contain breaking changes (see the README's "Semantic Versioning").
+Fixes are released on the active `1.x` line (backwards-compatible patch releases under Semantic
+Versioning 2.0.0; see [docs/stability.md](docs/stability.md) and the README's "Semantic
+Versioning"). Earlier `0.9.x` and `0.8.x` lines receive security fixes during transition.
 
 | Version                                   | Supported |
 | ----------------------------------------- | --------- |
+| 1.0.x                                     | yes       |
 | 0.9.x                                     | yes       |
 | 0.8.x                                     | yes       |
-| 0.7.x                                     | yes       |
-| 0.6.x, from 0.6.9                         | yes       |
-| 0.6.0 to 0.6.8                            | no (see the advisories below; upgrade to 0.6.9 or later) |
+| 0.7.x                                     | no (upgrade to 1.0.x) |
+| 0.6.x, from 0.6.9                         | no (upgrade to 1.0.x) |
+| 0.6.0 to 0.6.8                            | no (see the advisories below; upgrade to 1.0.x) |
 | 0.5.x and older `0.x` minor releases      | no        |
 | `0.22.0+brainwires.N` and earlier builds  | no        |
 

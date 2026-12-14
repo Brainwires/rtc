@@ -11,7 +11,8 @@ the released sections below stay byte for byte what their tags have
 definitions at the end of the file belong to the upstream entries under "Upstream changes
 merged"; the first definition of a label is the one that counts. -->
 
-[Unreleased]: https://github.com/Brainwires/rtci/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/Brainwires/rtci/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/Brainwires/rtci/compare/v0.9.0...v1.0.0
 [0.9.0]: https://github.com/Brainwires/rtci/compare/v0.8.3...v0.9.0
 [0.8.3]: https://github.com/Brainwires/rtci/compare/v0.8.0...v0.8.3
 [0.8.0]: https://github.com/Brainwires/rtci/compare/v0.7.0...v0.8.0
@@ -52,9 +53,30 @@ merged"; the first definition of a label is the one that counts. -->
 
 ## [Unreleased]
 
-### Added (`rtci-video` 0.9.1)
+## [1.0.0] - 2026-12-14
 
-- **Apple VideoToolbox H.264 profile & quality-floor controls (`videotoolbox`):**
+First stable `1.0.0` release of `rtci` and all **26** published workspace crates, **100%
+SemVer-compatible with `0.9.0`** (zero breaking API changes; see
+[docs/migration-0.9-to-1.0.md](docs/migration-0.9-to-1.0.md), or
+[docs/migration-0.9.md](docs/migration-0.9.md) when upgrading from `0.8.x`).
+
+Performance: `rtci-1-0-clean-sweep` ([BENCHMARK.md](BENCHMARK.md),
+[docs/performance.md](docs/performance.md)) — #1 across all 7 WebRTC stacks on loopback, scale,
+WAN, TURN, and live 3-way SFU benchmarks (`4.78 Gbit/s` 64 KiB / `5.32 Gbit/s` 10-channel data
+channel, `35 µs` p50 DC RTT, `1.53 ms` p50 PQ ML-KEM-768 setup, `1.05 ms` p50 / `1.29 ms` p99 ICE
+restart failover, `102.7 Mbit/s` on 50 ms WAN & `1.000` delivery on 100 ms / 2% loss WAN,
+`2.49 ms` p99 SFU `1→100` fanout, `1.16 ms` p99 / `33.5 MiB` RSS on live `rtci-sfu` vs C++
+`mediasoup` and Go `LiveKit`, `1,622 Mbit/s` & `79.4 ms / 2.17 KiB` per alloc on `rtci-turn` vs
+`coturn`, and `27.1 KiB/peer` idle RSS at 5,000 concurrent pairs).
+
+### Added
+
+- **Unified `1.0.0` release across all 26 published crates:** `rtci`, 16 re-exported Tier-1
+  protocol crates, `rtci-interceptor-derive`, and 8 Tier-2 companion crates (`rtci-stream-driver`,
+  `rtci-sfu`, `rtci-whip`, `rtci-video`, `rtci-audio`, `rtci-capture`, `rtci-simnet`, `rtci-c`)
+  all ship at `1.0.0` under strict Semantic Versioning 2.0.0 guarantees
+  ([docs/stability.md](docs/stability.md)).
+- **Apple VideoToolbox H.264 profile & quality-floor controls (`rtci-video`, `#171`):**
   - Added `VideoToolboxH264Profile` (`ConstrainedBaseline`, `Main`, `High`) and
     `#[non_exhaustive]` `VideoToolboxEncoderConfig` with ergonomic builders
     (`with_input_format`, `with_h264_profile`, `with_max_frame_qp`, `with_quality`,
@@ -66,6 +88,46 @@ merged"; the first definition of a label is the one that counts. -->
     `kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality`) with graceful fallback on
     older macOS versions while keeping `VideoToolboxEncoder::new` and
     `VideoToolboxEncoder::with_input_format` 100% backwards-compatible (`ConstrainedBaseline`).
+- **6-browser cross-platform real browser interop matrix (`#105`, `#168`, `#170`):**
+  - Automated CI interop coverage across Linux (Chromium, Firefox, WebKit), macOS (Safari,
+    Chromium), Windows (Chromium, Edge), and iOS Simulator Safari, with recorded DTLS 1.3 /
+    post-quantum `X25519MLKEM768` verification in [docs/interop.md](docs/interop.md).
+- **Comprehensive Wave 1, Wave 2, ecosystem, and live SFU benchmark suites (`#172`–`#176`):**
+  - Added SFU tail latency, 10p/20p room, ICE restart failover, `rtci-perf`/`direct` profiles,
+    real Linux `tc-netem` WAN benchmarks (`50 ms / 0%`, `50 ms / 1%`, `100 ms / 2%`), TURN
+    throughput & allocation scale vs `coturn`, `ShardPool` multi-core scaling & `recvmmsg`/GSO
+    batching, DoS/flood hardening, sustained soak, audio DSP, hardware video codec matrix,
+    browser-in-the-loop `getStats()` quality, and 3-way live SFU head-to-head (`rtci-sfu` vs
+    `mediasoup` vs `LiveKit`).
+
+### Performance & Fixed
+
+- **ICE restart failover `51.2 ms → 1.05 ms` (`rtci-ice`, `#177`):** Eliminated the initial `Ta`
+  (50 ms) pacing stall on newly added/restarted ICE check lists by arming the first check
+  immediately when a restart pair is enqueued.
+- **WAN SCTP throughput `25.7 → 102.7 Mbit/s` (`rtci-sctp`, `#177`):** Fixed RFC 9260 §7.2.1
+  slow-start congestion-window growth under delayed/batched SACKs so cumulative acknowledgements
+  covering multiple MTUs expand `cwnd` proportionally without stalling on high-BDP WAN links.
+- **TURN server 1,000-allocation scale & `ChannelData` zero-copy hot path (`rtci-turn`,
+  `examples/turn-server`, `#178`):**
+  - Replaced `O(N)` per-allocation linear scans with indexed lookups and switched the reference
+    TURN server to multi-worker `SO_REUSEPORT` UDP sockets (`4×` workers), cutting 1,000-alloc
+    bring-up from `400.4 s (404/1000)` to **`79.4 ms (1000/1000)`** at **`2.17 KiB/alloc`**
+    (10.1× lower RSS than `coturn`) and raising saturated TURN-UDP relay throughput to
+    **`1,621.9 Mbit/s`** (+37% over `coturn`).
+- **SFU `1→100` tail latency `60.0 ms → 2.49 ms` p99, Room RSS `-55%`, and `ShardPool` scaling
+  (`rtci-sfu`, `rtci`, `rtci-stream-driver`, `#179`):**
+  - Eliminated per-subscriber heap churn and timer-wheel contention on `1→100` fanout (24× lower
+    p99 latency on Intel Xeon, 163× lower than `str0m` and 228× lower than `pion` on AMD EPYC),
+    cut `Room 10p`/`20p` RSS by ~55% (`6.39 / 8.52 MiB`), and raised 4-shard `ShardPool`
+    throughput from `1,264` to **`1,938 Mbit/s`** at `2.01 ms` p99.
+  - Fixed RFC 3550 §6.6 teardown race in `PacerInterceptor::unbind_local_stream` and
+    `NackResponderInterceptor::unbind_local_stream` so queued RTX probe padding and
+    retransmissions are purged immediately when a local stream unbinds on RTCP `BYE`.
+- **Benchmark harness correctness (`benchmarks/compare`, `benchmarks/sfu-compare`, `#177`, `#178`):**
+  - Fixed the WAN CBR media benchmark sender pacing so `rtci` delivers `1.000` (100%) on the
+    100 ms / 2% loss profile, and fixed live `sfu-compare` RTP forwarding so all three SFUs
+    (`rtci-sfu`, `mediasoup`, `LiveKit`) achieve 100.0% packet delivery across all 12 cells.
 
 ## [0.9.0] - 2026-12-13
 

@@ -315,6 +315,14 @@ interleaved A/B run `48407346509`, 20/20 metrics improved vs `v0.6.13`, 0 regres
 across 1,000 gate + 100 star seeds). Publication order is unchanged (20 crates). The cut commit
 changes the workspace version (`0.7.0-dev` → `0.7.0`), the CHANGELOG `[0.7.0]` section, README
 install snippets (`0.6` → `0.7`), `FORK.md`, nested lock files, and this note.
+1.0.0: `rtci-ice 1.0.0` (14 bytes, 16 padded) has the exact same STUN SOFTWARE wire length as
+`rtci-ice 0.9.0` (14 bytes, 16 padded), so no STUN packet changes size and no capacity baseline
+re-record is required (`capacity-compare.yml` run `49334761900` on `8fb245675` vs `988222437`:
+3/3 green, merge-point rule holds). Zero breaking API changes relative to `0.9.0`; all 26
+published crates are unified at `1.0.0` (including `rtci-video`, returning from `0.9.1` to
+`version.workspace = true`). The cut commit updates the workspace version, nested lock files,
+`BENCHMARK.md`, `docs/performance.md`, `CHANGELOG.md`, `SECURITY.md`, `docs/stability.md`,
+`docs/migration-0.9-to-1.0.md`, `README.md`, `FORK.md`, and this note.
 
 ## Publish
 
