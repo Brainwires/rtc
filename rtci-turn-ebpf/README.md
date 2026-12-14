@@ -4,7 +4,7 @@ Opt-in Linux eBPF XDP & TC kernel fast-path offload for `rtci-turn` UDP `Channel
 
 ## Design
 
-- **Zero GPL**: `bpf/turn_offload.c` declares `SEC("license") = "MIT"` and calls only non-GPL Linux BPF helpers (`bpf_map_lookup_elem`, `bpf_ktime_get_ns`, `bpf_xdp_adjust_head`, `bpf_skb_adjust_room`, `bpf_redirect`, `bpf_fib_lookup`, `bpf_l3_csum_replace`, `bpf_l4_csum_replace`, `bpf_csum_diff`).
+- **Permissive licensing (`MIT OR Apache-2.0`)**: the Rust crate is dual-licensed `MIT OR Apache-2.0`, and `bpf/turn_offload.c` uses `SPDX-License-Identifier: MIT OR Apache-2.0 OR GPL-2.0-only` with `SEC("license") = "Dual MIT/GPL"` so the Linux kernel allows `bpf_fib_lookup` for in-kernel route/ARP resolution while downstream users remain under MIT/Apache-2.0.
 - **Control-plane separation**: STUN control messages (`Allocate`, `Refresh`, `CreatePermission`, `ChannelBind`), IPv6, TCP/TLS, fragmented packets, expired routes, and FIB misses always return `XDP_PASS` / `TC_ACT_OK` to user space (`rtci-turn`).
 - **Zero impact on non-Linux targets**: `aya` is compiled only on `#[cfg(target_os = "linux")]`. macOS, Windows, WASM, iOS, Android, and FreeBSD compile a lightweight stub returning `OffloadError::UnsupportedPlatform`.
 

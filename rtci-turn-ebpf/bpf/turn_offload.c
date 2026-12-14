@@ -1,12 +1,14 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR GPL-2.0-only
 //
 // Copyright (c) The rtci authors.
 //
 // Linux eBPF XDP (`turn_xdp`) and TC (`turn_tc`) kernel fast-path offload for
 // RFC 8656 TURN UDP ChannelData relaying.
 //
-// License note: This program uses ONLY non-GPL Linux BPF helpers and declares
-// `SEC("license") = "MIT"`.
+// License note: Downstream users may use this file under MIT or Apache-2.0.
+// The BPF ELF section declares `"Dual MIT/GPL"` because Linux marks
+// `bpf_fib_lookup` (used for dynamic L3 route + neighbor MAC resolution) as a
+// GPL-only helper in `net/core/filter.c`.
 //
 // Build:
 //   clang -target bpf -O2 -g -Wall -Werror \
@@ -55,7 +57,7 @@
 #error "Unknown byte order"
 #endif
 
-/* Non-GPL Linux BPF helpers (uapi/linux/bpf.h) */
+/* Linux BPF helpers (uapi/linux/bpf.h); bpf_fib_lookup requires Dual MIT/GPL. */
 static void *(*bpf_map_lookup_elem)(void *map, const void *key) =
     (void *)BPF_FUNC_map_lookup_elem;
 static __u64 (*bpf_ktime_get_ns)(void) = (void *)BPF_FUNC_ktime_get_ns;
@@ -937,4 +939,4 @@ int turn_tc(struct __sk_buff *skb)
     return TC_ACT_OK;
 }
 
-char _license[] SEC("license") = "MIT";
+char _license[] SEC("license") = "Dual MIT/GPL";
