@@ -1,0 +1,47 @@
+# Standalone Wave 2 systems, DoS resilience, soak stability, and full audio DSP benchmark suite.
+# Kept out of the root workspace so benchmark-only runners and optional codec/DSP dependencies
+# never affect `cargo test --workspace`, `cargo publish`, or `cargo semver-checks`.
+[package]
+name = "rtci-bench-wave2"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace]
+
+[features]
+default = ["crypto-ring"]
+crypto-ring = [
+    "rtci/crypto-ring",
+    "rtci-crypto/crypto-ring",
+    "rtci-srtp/crypto-ring",
+    "rtci-stream-driver/shard",
+]
+crypto-aws-lc = [
+    "rtci/crypto-aws-lc-rs",
+    "rtci-crypto/crypto-aws-lc-rs",
+    "rtci-srtp/crypto-aws-lc-rs",
+    "rtci-stream-driver/shard",
+]
+
+[dependencies]
+rtci = { path = "../..", default-features = false }
+rtci-crypto = { path = "../../rtci-crypto", default-features = false }
+rtci-srtp = { path = "../../rtci-srtp", default-features = false }
+rtci-rtp = { path = "../../rtci-rtp" }
+rtci-audio = { path = "../../rtci-audio", default-features = false, features = ["opus", "aec3"] }
+rtci-stream-driver = { path = "../../examples/stream-driver", default-features = false, features = ["shard"] }
+
+bytes = "1"
+opus-rs = "0.1"
+sansio = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+socket2 = { version = "0.6", features = ["all"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

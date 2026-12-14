@@ -1,0 +1,107 @@
+name: bench-wave2
+
+# Reproducible Wave 2 systems, DoS resilience, soak stability, full audio DSP, and head-to-head
+# SFU server comparison (`rtci-sfu` vs `mediasoup` vs `LiveKit`) benchmark suite.
+#
+# Dispatched on demand (`workflow_dispatch`) on `ubuntu-latest` for reproducible, comparable
+# hardware matching `bench-ecosystem.yml` and `bench-compare.yml`. Emits unified
+# `wave2-results.md` + `wave2-results.json` to `$GITHUB_STEP_SUMMARY` and as a workflow artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      suites:
+        description: Comma-separated suites (shard,dos,soak,audio-dsp,sfu-compare) or 'all'
+        required: false
+        default: all
+        type: string
+      profile:
+        description: full (published benchmark windows) or quick (fast smoke run)
+        required: false
+        default: full
+        type: choice
+        options: [ full, quick ]
+      soak_minutes:
+        description: Duration of the soak stability benchmark in minutes
+        required: false
+        default: "10"
+        type: string
+
+run-name: "bench-wave2 (${{ inputs.profile || 'full' }}: ${{ inputs.suites || 'all' }}) on ${{ github.ref_name }}"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_BUILD_JOBS: 2
+  LIVEKIT_VERSION: "1.14.0"
+
+jobs:
+  wave2:
+    name: Wave 2 Benchmarks (${{ inputs.profile || 'full' }})
+    # runners-first: published benchmarks run on ubuntu-latest for comparable, reproducible hardware matching bench-ecosystem.yml
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: bench-wave2
+          workspaces: |
+            . -> target
+            benchmarks/wave2 -> target
+            benchmarks/sfu-compare -> target
+
+      - name: Install mediasoup and livekit-server
+        run: |
+          npm --prefix benchmarks/sfu-compare/mediasoup-server install --no-audit --no-fund
+          curl -fsSL -o /tmp/livekit.tar.gz \
+            "https://github.com/livekit/livekit/releases/download/v${LIVEKIT_VERSION}/livekit_${LIVEKIT_VERSION}_linux_amd64.tar.gz"
+          sudo tar -xzf /tmp/livekit.tar.gz -C /usr/local/bin livekit-server
+          sudo chmod +x /usr/local/bin/livekit-server
+          rm -f /tmp/livekit.tar.gz
+
+      - name: Host hardware summary
+        run: |
+          lscpu
+          uname -a
+          free -m
+          node --version
+          livekit-server --version || true
+
+      - name: Run Wave 2 benchmark suite
+        env:
+          SUITES: ${{ inputs.suites || 'all' }}
+          PROFILE: ${{ inputs.profile || 'full' }}
+          SOAK_MINUTES: ${{ inputs.soak_minutes || '10' }}
+        run: |
+          case "$SUITES" in *[!a-z0-9,-]*) echo "::error::suites must be a comma-separated list"; exit 2;; esac
+          case "$SOAK_MINUTES" in *[!0-9.]*) echo "::error::soak_minutes must be numeric"; exit 2;; esac
+          args=(--suites "$SUITES" --out "$PWD/wave2-results")
+          if [ "$PROFILE" = "quick" ]; then
+            args+=(--quick)
+          else
+            args+=(--soak-minutes "$SOAK_MINUTES")
+          fi
+          python3 scripts/bench-wave2.py "${args[@]}"
+          cat wave2-results/wave2-results.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Wave 2 benchmark results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: bench-wave2-${{ inputs.profile || 'full' }}-${{ github.run_id }}
+          path: wave2-results
+          if-no-files-found: warn

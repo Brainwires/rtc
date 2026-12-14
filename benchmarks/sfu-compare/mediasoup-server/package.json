@@ -1,0 +1,9 @@
+{
+  "name": "rtci-sfu-compare-mediasoup",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "mediasoup": "^3.15.0"
+  }
+}

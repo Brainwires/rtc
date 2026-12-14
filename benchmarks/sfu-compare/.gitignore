@@ -1,0 +1,4 @@
+/target
+Cargo.lock
+mediasoup-server/node_modules
+livekit-adapter/node_modules
