@@ -6,8 +6,9 @@ name: bench-compare
 # and runs for about half an hour (quick) to a few hours (full, scale).
 #
 #   profile: quick   every scenario once, short windows (a smoke pass)
-#            full    the published table: five runs of every cell
-#            scale   many connections in one process and fan-out to 1000 subscribers
+#            full    the published table: five runs of every cell (includes rtci-perf)
+#            scale   many connections in one process, fan-out to 1000 subscribers, rooms (includes rtci-perf)
+#            wan     impaired WAN / high-BDP matrix over loopback tc-netem
 #
 # The ref it is started on is the rtci tree measured. The results (results.json, results.md)
 # are an artifact and the job summary; figures from two runs on hosted runners are never
@@ -16,23 +17,23 @@ on:
   workflow_dispatch:
     inputs:
       profile:
-        description: quick (smoke pass), full (the published table) or scale (issue 101)
+        description: quick (smoke), full (published table), scale (issue 101), or wan (tc-netem)
         required: false
         default: quick
         type: choice
-        options: [ quick, full, scale ]
+        options: [ quick, full, scale, wan ]
       stacks:
-        description: Comma-separated stacks to build and run; empty = all six
+        description: Comma-separated stacks (rtci, rtci-perf, rtci-direct, str0m, webrtc-rs, rustrtc, pion, libdatachannel); empty = profile default
         required: false
         default: ''
         type: string
       scenarios:
-        description: Comma-separated scenarios (throughput, rtt, media, forward, setup, idle); empty = all
+        description: Comma-separated scenarios (throughput, rtt, media, forward, room, setup, failover, idle); empty = all
         required: false
         default: ''
         type: string
       runs:
-        description: Runs of every cell; empty = the profile's (quick 1, full 5, scale 1)
+        description: Runs of every cell; empty = the profile's (quick 1, full 5, scale 1, wan 3)
         required: false
         default: ''
         type: string
@@ -81,7 +82,7 @@ jobs:
       - name: Build tools
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q cmake libssl-dev
+          sudo apt-get install -y -q cmake libssl-dev iproute2
       - name: The machine
         run: |
           lscpu
@@ -103,8 +104,11 @@ jobs:
           SCENARIOS: ${{ inputs.scenarios }}
           RUNS: ${{ inputs.runs }}
         run: |
-          STACKS=${STACKS:-$ALL_STACKS}
-          args=(--profile "$PROFILE" --stacks "$STACKS" --out "$PWD/bench-compare-results")
+          args=(--profile "$PROFILE" --out "$PWD/bench-compare-results")
+          if [ -n "$STACKS" ]; then
+            case "$STACKS" in *[!a-z0-9,-]*) echo "::error::stacks is a comma-separated list"; exit 2;; esac
+            args+=(--stacks "$STACKS")
+          fi
           if [ -n "$SCENARIOS" ]; then
             case "$SCENARIOS" in *[!a-z,]*) echo "::error::scenarios is a comma-separated list"; exit 2;; esac
             args+=(--scenarios "$SCENARIOS")

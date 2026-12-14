@@ -42,12 +42,24 @@
 
 static struct {
 	const char *scenario;
-	int size, conns, count, pps, receivers;
+	int size, conns, count, pps, receivers, participants;
 	bool unordered, count_allocs;
 	double seconds, warmup, timeout;
 } A;
 
 static double started;
+static uint64_t started_ns;
+
+static uint64_t raw_mono_ns(void) {
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
+}
+
+static uint64_t now_ns(void) {
+	uint64_t cur = raw_mono_ns();
+	return cur > started_ns ? cur - started_ns : 1ULL;
+}
 
 static double now_s(void) {
 	struct timespec ts;
@@ -133,7 +145,10 @@ static void print_params(void) {
 	else if (!strcmp(s, "forward"))
 		printf(",\"size\":%d,\"receivers\":%d,\"pps\":%d,\"seconds\":%g", A.size, A.receivers,
 		       A.pps, A.seconds);
-	else if (!strcmp(s, "setup"))
+	else if (!strcmp(s, "room"))
+		printf(",\"participants\":%d,\"size\":%d,\"pps\":%d,\"seconds\":%g", A.participants, A.size,
+		       A.pps, A.seconds);
+	else if (!strcmp(s, "setup") || !strcmp(s, "failover"))
 		printf(",\"count\":%d", A.count);
 	else if (!strcmp(s, "idle"))
 		printf(",\"conns\":%d,\"seconds\":%g", A.conns, A.seconds);
@@ -171,14 +186,17 @@ static int parse_args(int argc, char **argv) {
 	if (argc < 2)
 		return -1;
 	A.scenario = argv[1];
-	const char *known[] = {"throughput", "rtt", "media", "forward", "setup", "idle"};
+	const char *known[] = {"throughput", "rtt", "media", "forward", "room", "setup", "failover",
+	                       "idle"};
 	bool ok = false;
 	for (size_t i = 0; i < sizeof known / sizeof *known; i++)
 		ok |= !strcmp(A.scenario, known[i]);
 	if (!ok)
 		return -1;
-	A.size = 1024, A.conns = 1, A.count = strcmp(A.scenario, "setup") ? 1000 : 20;
-	A.pps = 1000, A.receivers = 1, A.seconds = 10, A.warmup = 2, A.timeout = 60;
+	A.size = 1024, A.conns = 1;
+	A.count = (!strcmp(A.scenario, "setup") || !strcmp(A.scenario, "failover")) ? 20 : 1000;
+	A.pps = 1000, A.receivers = 1, A.participants = 10, A.seconds = 10, A.warmup = 2,
+	A.timeout = 60;
 	for (int i = 2; i < argc; i++) {
 		const char *f = argv[i];
 		if (!strcmp(f, "--unordered")) {
@@ -202,6 +220,8 @@ static int parse_args(int argc, char **argv) {
 			A.pps = atoi(v);
 		else if (!strcmp(f, "--receivers"))
 			A.receivers = atoi(v);
+		else if (!strcmp(f, "--participants"))
+			A.participants = atoi(v);
 		else if (!strcmp(f, "--seconds"))
 			A.seconds = atof(v);
 		else if (!strcmp(f, "--warmup"))
@@ -213,6 +233,10 @@ static int parse_args(int argc, char **argv) {
 	}
 	if (A.size < 8 || A.conns < 1 || A.count < 1 || A.pps < 1 || A.receivers < 1)
 		return -1;
+	if ((!strcmp(A.scenario, "forward") || !strcmp(A.scenario, "room")) && A.size < 16)
+		return -1;
+	if (!strcmp(A.scenario, "room") && A.participants < 2)
+		return -1;
 	return 0;
 }
 
@@ -220,10 +244,21 @@ static int parse_args(int argc, char **argv) {
 
 enum role { PLAIN, BULK, SINK, ECHO, PINGER, FORWARDER };
 
+struct lat_rec {
+	pthread_mutex_t lock;
+	uint32_t *samples;
+	int len, cap;
+	unsigned long long seen, stride;
+	int64_t prev_transit;
+	double jitter_ns;
+	unsigned long long jitter_count;
+};
+
 struct peer {
 	int pc, dc, tr;
 	enum role role;
 	atomic_int connected, open, gathered, failed;
+	struct lat_rec *lat;
 };
 
 struct out {
@@ -232,9 +267,129 @@ struct out {
 };
 
 static atomic_ullong g_bytes, g_msgs, g_sent;
+static atomic_int g_collect_lat;
+static bool g_stamp_payload;
 static char *g_message;
 static struct out *g_outs;
 static int g_nouts;
+
+static int recommended_cap(int num_receivers) {
+	if (num_receivers < 1)
+		num_receivers = 1;
+	int c = 200000 / num_receivers;
+	if (c < 256)
+		return 256;
+	if (c > 50000)
+		return 50000;
+	return c;
+}
+
+static struct lat_rec *lat_rec_new(unsigned long long expected, int max_samples) {
+	struct lat_rec *r = calloc(1, sizeof *r);
+	pthread_mutex_init(&r->lock, NULL);
+	int cap = max_samples > 0 ? max_samples : 1;
+	if (expected > 0 && expected < (unsigned long long)cap)
+		cap = (int)expected;
+	r->samples = malloc((size_t)cap * sizeof(uint32_t));
+	r->cap = cap;
+	r->stride = expected > (unsigned long long)cap ? expected / (unsigned long long)cap : 1ULL;
+	if (r->stride < 1)
+		r->stride = 1;
+	return r;
+}
+
+static void lat_rec_record(struct lat_rec *r, const char *message, int size) {
+	if (!r || size < 12)
+		return;
+	int hdr_len = 12 + ((uint8_t)message[0] & 0x0f) * 4;
+	if ((uint8_t)message[0] & 0x10) {
+		if (hdr_len + 4 > size)
+			return;
+		uint16_t ext_words = (uint16_t)(((uint8_t)message[hdr_len + 2] << 8) |
+		                                (uint8_t)message[hdr_len + 3]);
+		hdr_len += 4 + (int)ext_words * 4;
+	}
+	if (hdr_len + 8 > size)
+		return;
+	uint64_t send_ns = 0;
+	for (int i = 0; i < 8; i++)
+		send_ns |= ((uint64_t)(uint8_t)message[hdr_len + i]) << (8 * i);
+	if (send_ns == 0)
+		return;
+	uint64_t recv_ns = now_ns();
+	int64_t transit = (int64_t)recv_ns - (int64_t)send_ns;
+	pthread_mutex_lock(&r->lock);
+	if (r->jitter_count > 0) {
+		double d = fabs((double)(transit - r->prev_transit));
+		r->jitter_ns += (d - r->jitter_ns) / 16.0;
+	}
+	r->prev_transit = transit;
+	r->jitter_count++;
+	unsigned long long idx = r->seen++;
+	if (idx % r->stride == 0 && r->len < r->cap) {
+		uint64_t lat_ns = recv_ns > send_ns ? recv_ns - send_ns : 0;
+		uint64_t tenths = (lat_ns + 50) / 100;
+		if (tenths > UINT32_MAX)
+			tenths = UINT32_MAX;
+		r->samples[r->len++] = (uint32_t)tenths;
+	}
+	pthread_mutex_unlock(&r->lock);
+}
+
+static int cmp_u32(const void *x, const void *y) {
+	uint32_t a = *(const uint32_t *)x, b = *(const uint32_t *)y;
+	return (a > b) - (a < b);
+}
+
+static void emit_fwd_latency_metrics(struct lat_rec **recs, int nrecs, bool jitter_only) {
+	size_t total = 0;
+	double jsum = 0;
+	int jcnt = 0;
+	for (int i = 0; i < nrecs; i++) {
+		if (!recs[i])
+			continue;
+		pthread_mutex_lock(&recs[i]->lock);
+		total += (size_t)recs[i]->len;
+		if (recs[i]->jitter_count >= 2) {
+			jsum += recs[i]->jitter_ns / 1000.0;
+			jcnt++;
+		}
+		pthread_mutex_unlock(&recs[i]->lock);
+	}
+	if (!jitter_only && total > 0) {
+		uint32_t *all = malloc(total * sizeof(uint32_t));
+		size_t off = 0;
+		for (int i = 0; i < nrecs; i++) {
+			if (!recs[i])
+				continue;
+			pthread_mutex_lock(&recs[i]->lock);
+			size_t n = (size_t)recs[i]->len;
+			if (n > 0 && off + n <= total) {
+				memcpy(all + off, recs[i]->samples, n * sizeof(uint32_t));
+				off += n;
+			}
+			pthread_mutex_unlock(&recs[i]->lock);
+		}
+		total = off;
+		if (total > 0) {
+			qsort(all, total, sizeof(uint32_t), cmp_u32);
+			const double qs[] = {0.50, 0.95, 0.99, 0.999};
+			const char *keys[] = {"fwd_p50_us", "fwd_p95_us", "fwd_p99_us", "fwd_p999_us"};
+			for (int k = 0; k < 4; k++) {
+				size_t rank = (size_t)ceil(qs[k] * (double)total);
+				if (rank < 1)
+					rank = 1;
+				if (rank > total)
+					rank = total;
+				put_num(keys[k], round((double)all[rank - 1]) / 10.0);
+			}
+		}
+		free(all);
+	}
+	if (jcnt > 0)
+		put_num(jitter_only ? "jitter_us" : "fwd_jitter_us",
+		        round((jsum / (double)jcnt) * 100.0) / 100.0);
+}
 
 // The echo the pinger is waiting for.
 static pthread_mutex_t g_echo_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -337,6 +492,8 @@ static void on_track_message(int tr, const char *message, int size, void *ptr) {
 	if (p->role == SINK) {
 		atomic_fetch_add_explicit(&g_bytes, (unsigned long long)size, memory_order_relaxed);
 		atomic_fetch_add_explicit(&g_msgs, 1, memory_order_relaxed);
+		if (p->lat && atomic_load_explicit(&g_collect_lat, memory_order_relaxed))
+			lat_rec_record(p->lat, message, size);
 	} else if (p->role == FORWARDER) {
 		char buf[2048];
 		if (size > (int)sizeof buf)
@@ -483,6 +640,11 @@ static void *pacer(void *arg) {
 				pkt[7] = (char)ts;
 				pkt[8] = (char)(p->ssrc >> 24), pkt[9] = (char)(p->ssrc >> 16),
 				pkt[10] = (char)(p->ssrc >> 8), pkt[11] = (char)p->ssrc;
+				if (g_stamp_payload) {
+					uint64_t ns = now_ns();
+					for (int b = 0; b < 8; b++)
+						pkt[12 + b] = (char)(uint8_t)(ns >> (8 * b));
+				}
 				if (rtcSendMessage(p->a->tr, pkt, len) >= 0)
 					atomic_fetch_add_explicit(&g_sent, 1, memory_order_relaxed);
 			}
@@ -621,31 +783,50 @@ static void start_pacer(void) {
 
 static void measure_packets(unsigned long long receivers) {
 	sleep_s(A.warmup);
+	atomic_store_explicit(&g_collect_lat, 1, memory_order_release);
 	struct snap a = take();
 	sleep_s(A.seconds);
 	struct snap b = take();
+	atomic_store_explicit(&g_collect_lat, 0, memory_order_release);
 	packet_metrics(a, b, receivers);
 }
 
 static void media(void) {
+	bool measure_jitter = A.conns <= 10 && A.size >= 16;
+	g_stamp_payload = measure_jitter;
 	struct pair *pairs = calloc((size_t)A.conns, sizeof *pairs);
+	struct lat_rec **recs = calloc((size_t)A.conns, sizeof *recs);
 	g_senders = calloc((size_t)A.conns, sizeof *g_senders);
+	unsigned long long exp_per_rx = (unsigned long long)ceil((double)A.pps * A.seconds);
+	int cap = recommended_cap(A.conns);
 	for (int i = 0; i < A.conns; i++) {
 		if (connect_pair(&pairs[i], false, true, true, PLAIN, SINK, 1000u + (uint32_t)i) < 0)
 			emit("error", "a pair did not connect");
+		if (measure_jitter) {
+			recs[i] = lat_rec_new(exp_per_rx, cap);
+			pairs[i].b->lat = recs[i];
+		}
 		g_senders[g_nsenders++] = &pairs[i];
 	}
 	start_pacer();
 	measure_packets(1);
+	if (measure_jitter)
+		emit_fwd_latency_metrics(recs, A.conns, true);
 	emit("ok", NULL);
 }
 
 static void forward(void) {
+	g_stamp_payload = true;
 	struct pair *subs = calloc((size_t)A.receivers, sizeof *subs);
+	struct lat_rec **recs = calloc((size_t)A.receivers, sizeof *recs);
 	g_outs = calloc((size_t)A.receivers, sizeof *g_outs);
+	unsigned long long exp_per_rx = (unsigned long long)ceil((double)A.pps * A.seconds);
+	int cap = recommended_cap(A.receivers);
 	for (int i = 0; i < A.receivers; i++) {
 		if (connect_pair(&subs[i], false, true, true, PLAIN, SINK, 2000u + (uint32_t)i) < 0)
 			emit("error", "a subscriber did not connect");
+		recs[i] = lat_rec_new(exp_per_rx, cap);
+		subs[i].b->lat = recs[i];
 		g_outs[i].tr = subs[i].a->tr;
 		g_outs[i].ssrc = subs[i].ssrc;
 	}
@@ -658,6 +839,7 @@ static void forward(void) {
 	start_pacer();
 	measure_packets((unsigned long long)A.receivers);
 	put_num("receivers", A.receivers);
+	emit_fwd_latency_metrics(recs, A.receivers, false);
 	emit("ok", NULL);
 }
 
@@ -716,10 +898,15 @@ static void idle(void) {
 
 int main(int argc, char **argv) {
 	started = now_s();
+	started_ns = raw_mono_ns();
 	if (parse_args(argc, argv) < 0)
-		emit("error", "usage: bench-libdatachannel throughput|rtt|media|forward|setup|idle "
+		emit("error", "usage: bench-libdatachannel throughput|rtt|media|forward|room|setup|failover|idle "
 		              "[--size N] [--conns N] [--unordered] [--seconds S] [--warmup S] "
-		              "[--count N] [--pps N] [--receivers N] [--timeout S] [--count-allocs]");
+		              "[--count N] [--pps N] [--receivers N] [--participants N] [--timeout S] [--count-allocs]");
+	if (!strcmp(A.scenario, "room"))
+		emit("na", "room scenario not implemented");
+	if (!strcmp(A.scenario, "failover"))
+		emit("na", "ICE restart failover not implemented in libdatachannel driver");
 	if (A.count_allocs)
 		emit("na", "no allocator hook in the C driver");
 	rtcInitLogger(RTC_LOG_ERROR, NULL);

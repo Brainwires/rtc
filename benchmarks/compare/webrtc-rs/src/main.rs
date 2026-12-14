@@ -11,16 +11,16 @@
 
 use async_trait::async_trait;
 use bench_common::{
-    Args, Counters, Failure, HIGH_WATER, IDLE_CONCURRENCY, LOW_WATER, Outcome, Pacer, RTT_WARMUP,
-    Scenario, Snapshot, alloc,
+    Args, Counters, Failure, HIGH_WATER, IDLE_CONCURRENCY, LOW_WATER, LatencyRecorder, Outcome,
+    Pacer, RTT_WARMUP, Scenario, Snapshot, alloc,
 };
 use bytes::{Bytes, BytesMut};
 use rtc::media_stream::MediaStreamTrack;
 use rtc::rtp_transceiver::rtp_sender::{
     RTCRtpCodec, RTCRtpCodingParameters, RTCRtpEncodingParameters, RtpCodecKind,
 };
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::{Semaphore, mpsc, watch};
 use webrtc::data_channel::{DataChannel, DataChannelEvent, RTCDataChannelInit};
@@ -47,12 +47,22 @@ struct Out {
     payload_type: u8,
 }
 
+/// Pre-allocated per-receiver latency & jitter recorder handle.
+#[derive(Clone)]
+struct LatencySink {
+    counters: Arc<Counters>,
+    recorder: Arc<Mutex<LatencyRecorder>>,
+    collect: Arc<AtomicBool>,
+    epoch: Instant,
+}
+
 /// What a connection does with what it reads.
 #[derive(Clone)]
 enum Role {
     Plain,
     BulkSender(BytesMut),
     Sink(Arc<Counters>),
+    LatencySink(LatencySink),
     Echo,
     Pinger(mpsc::UnboundedSender<(u64, Instant)>),
     Forwarder(Arc<Vec<Out>>),
@@ -100,6 +110,14 @@ impl PeerConnectionEventHandler for Handler {
                 };
                 match &role {
                     Role::Sink(c) => c.add(p.payload.len()),
+                    Role::LatencySink(sink) => {
+                        sink.counters.add(p.payload.len());
+                        if sink.collect.load(Ordering::Relaxed)
+                            && let Ok(mut rec) = sink.recorder.lock()
+                        {
+                            rec.record_payload(p.header.ssrc, &p.payload, sink.epoch);
+                        }
+                    }
                     Role::Forwarder(outs) => {
                         for out in outs.iter() {
                             let packet = rtc::rtp::Packet {
@@ -221,14 +239,14 @@ async fn new_peer(role: Role) -> Result<Peer, BoxError> {
 struct PairSpec {
     channel: bool,
     ordered: bool,
-    video: bool,
+    video_tracks: usize,
 }
 
 struct Pair {
     a: Peer,
     b: Peer,
     channel: Option<Arc<dyn DataChannel>>,
-    video: Option<(Arc<TrackLocalStaticRTP>, u32, u8)>,
+    video: Vec<(Arc<TrackLocalStaticRTP>, u32, u8)>,
 }
 
 fn video_track(ssrc: u32) -> Arc<TrackLocalStaticRTP> {
@@ -286,18 +304,18 @@ async fn connect_pair(
     spec: PairSpec,
     role_a: Role,
     role_b: Role,
-    ssrc: u32,
+    ssrc_base: u32,
     timeout: Duration,
 ) -> Result<Pair, BoxError> {
     let a = new_peer(role_a.clone()).await?;
     let b = new_peer(role_b).await?;
-    let track = if spec.video {
+    let mut tracks = Vec::with_capacity(spec.video_tracks);
+    for k in 0..spec.video_tracks {
+        let ssrc = ssrc_base + k as u32;
         let track = video_track(ssrc);
         a.pc.add_track(track.clone() as Arc<dyn TrackLocal>).await?;
-        Some(track)
-    } else {
-        None
-    };
+        tracks.push((track, ssrc));
+    }
     let channel = if spec.channel {
         let dc =
             a.pc.create_data_channel(
@@ -328,22 +346,44 @@ async fn connect_pair(
         a,
         b,
         channel,
-        video: track.map(|t| (t, ssrc, payload_type)),
+        video: tracks
+            .into_iter()
+            .map(|(t, ssrc)| (t, ssrc, payload_type))
+            .collect(),
     })
 }
 
-/// Paces media on `pair`'s video track, counting what was written in `sent`.
-fn spawn_media_sender(pair: &Pair, pps: u32, payload: Bytes, sent: Arc<AtomicU64>) {
-    let (track, ssrc, payload_type) = pair.video.clone().expect("a video track");
+/// Paces media on `pair`'s first video track, counting what was written in `sent`.
+fn spawn_media_sender(
+    pair: &Pair,
+    pps: u32,
+    size: usize,
+    sent: Arc<AtomicU64>,
+    stamp_epoch: Option<Instant>,
+) {
+    let (track, ssrc, payload_type) = pair.video[0].clone();
+    let template = bench_common::payload(size, 0);
+    let static_payload = Bytes::from(template.clone());
     tokio::spawn(async move {
         let mut pacer = Pacer::new(pps);
         let mut seq: u16 = 0;
         let mut interval = tokio::time::interval(bench_common::PACING_TICK);
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut slab = stamp_epoch.map(|_| BytesMut::with_capacity(size * 4096));
         loop {
             interval.tick().await;
             for _ in 0..pacer.due(Instant::now()) {
                 seq = seq.wrapping_add(1);
+                let payload = if let (Some(epoch), Some(buf)) = (stamp_epoch, slab.as_mut()) {
+                    if buf.capacity() < size {
+                        *buf = BytesMut::with_capacity(size * 4096);
+                    }
+                    buf.extend_from_slice(&template);
+                    bench_common::stamp_payload_ns(buf, bench_common::mono_ns(epoch));
+                    buf.split_to(size).freeze()
+                } else {
+                    static_payload.clone()
+                };
                 let packet = rtc::rtp::Packet {
                     header: rtc::rtp::header::Header {
                         version: 2,
@@ -354,7 +394,7 @@ fn spawn_media_sender(pair: &Pair, pps: u32, payload: Bytes, sent: Arc<AtomicU64
                         ssrc,
                         ..Default::default()
                     },
-                    payload: payload.clone(),
+                    payload,
                 };
                 // A refused write (not bound yet) is not counted as sent; the next one is tried.
                 if track.write_rtp(packet).await.is_ok() {
@@ -365,9 +405,9 @@ fn spawn_media_sender(pair: &Pair, pps: u32, payload: Bytes, sent: Arc<AtomicU64
     });
 }
 
-fn media_spec() -> PairSpec {
+fn media_spec(tracks: usize) -> PairSpec {
     PairSpec {
-        video: true,
+        video_tracks: tracks,
         ..Default::default()
     }
 }
@@ -380,19 +420,35 @@ fn channel_spec(ordered: bool) -> PairSpec {
     }
 }
 
-async fn measure_packets(
+async fn measure_window(
     args: &Args,
     counters: &Counters,
     sent: &AtomicU64,
-    receivers: u64,
-) -> Outcome {
+    collect: Option<&AtomicBool>,
+) -> (Snapshot, Snapshot, u64) {
     tokio::time::sleep(args.warmup_time()).await;
+    if let Some(flag) = collect {
+        flag.store(true, Ordering::Release);
+    }
     alloc::enable(args.count_allocs);
     let (a, s0) = (Snapshot::take(counters), sent.load(Ordering::Relaxed));
     tokio::time::sleep(args.window()).await;
     let (b, s1) = (Snapshot::take(counters), sent.load(Ordering::Relaxed));
     alloc::enable(false);
-    Ok(bench_common::packet_metrics(&a, &b, (s1 - s0) * receivers))
+    if let Some(flag) = collect {
+        flag.store(false, Ordering::Release);
+    }
+    (a, b, s1 - s0)
+}
+
+fn take_recorders(handles: &[Arc<Mutex<LatencyRecorder>>]) -> Vec<LatencyRecorder> {
+    handles
+        .iter()
+        .map(|h| {
+            let mut g = h.lock().unwrap_or_else(|e| e.into_inner());
+            std::mem::replace(&mut *g, LatencyRecorder::empty())
+        })
+        .collect()
 }
 
 async fn throughput(args: &Args) -> Outcome {
@@ -452,17 +508,35 @@ async fn rtt(args: &Args) -> Outcome {
     Ok(bench_common::latency_metrics(&mut samples, "us"))
 }
 
-async fn media(args: &Args) -> Outcome {
+async fn media(args: &Args, started: Instant) -> Outcome {
     let counters = Arc::new(Counters::default());
     let sent = Arc::new(AtomicU64::new(0));
-    let payload = Bytes::from(bench_common::payload(args.size, 0));
+    let collect = Arc::new(AtomicBool::new(false));
+    let measure_jitter = args.conns <= 10 && args.size >= 16;
+    let mut recorder_handles = Vec::with_capacity(args.conns);
     let mut pairs = vec![];
     for i in 0..args.conns {
+        let rx_role = if measure_jitter {
+            let rec = Arc::new(Mutex::new(LatencyRecorder::new(
+                (f64::from(args.pps) * args.seconds) as u64,
+                LatencyRecorder::recommended_cap(args.conns),
+                2,
+            )));
+            recorder_handles.push(rec.clone());
+            Role::LatencySink(LatencySink {
+                counters: counters.clone(),
+                recorder: rec,
+                collect: collect.clone(),
+                epoch: started,
+            })
+        } else {
+            Role::Sink(counters.clone())
+        };
         pairs.push(
             connect_pair(
-                media_spec(),
+                media_spec(1),
                 Role::Plain,
-                Role::Sink(counters.clone()),
+                rx_role,
                 1000 + i as u32,
                 args.connect_timeout(),
             )
@@ -471,27 +545,56 @@ async fn media(args: &Args) -> Outcome {
         );
     }
     for pair in &pairs {
-        spawn_media_sender(pair, args.pps, payload.clone(), sent.clone());
+        spawn_media_sender(
+            pair,
+            args.pps,
+            args.size,
+            sent.clone(),
+            measure_jitter.then_some(started),
+        );
     }
-    measure_packets(args, &counters, &sent, 1).await
+    let (a, b, s) = measure_window(
+        args,
+        &counters,
+        &sent,
+        measure_jitter.then_some(collect.as_ref()),
+    )
+    .await;
+    let mut m = bench_common::packet_metrics(&a, &b, s);
+    if measure_jitter {
+        let recs = take_recorders(&recorder_handles);
+        bench_common::merge_media_jitter_metrics(&recs, &mut m);
+    }
+    Ok(m)
 }
 
-async fn forward(args: &Args) -> Outcome {
+async fn forward(args: &Args, started: Instant) -> Outcome {
     let counters = Arc::new(Counters::default());
     let sent = Arc::new(AtomicU64::new(0));
+    let collect = Arc::new(AtomicBool::new(false));
+    let cap = LatencyRecorder::recommended_cap(args.receivers);
+    let expected_per_rx = (f64::from(args.pps) * args.seconds).ceil() as u64;
+    let mut recorder_handles = Vec::with_capacity(args.receivers);
     let mut outs = vec![];
     let mut subscriptions = vec![];
     for i in 0..args.receivers {
+        let rec = Arc::new(Mutex::new(LatencyRecorder::new(expected_per_rx, cap, 2)));
+        recorder_handles.push(rec.clone());
         let pair = connect_pair(
-            media_spec(),
+            media_spec(1),
             Role::Plain,
-            Role::Sink(counters.clone()),
+            Role::LatencySink(LatencySink {
+                counters: counters.clone(),
+                recorder: rec,
+                collect: collect.clone(),
+                epoch: started,
+            }),
             2000 + i as u32,
             args.connect_timeout(),
         )
         .await
         .map_err(Failure::from)?;
-        let (track, ssrc, payload_type) = pair.video.clone().expect("a video track");
+        let (track, ssrc, payload_type) = pair.video[0].clone();
         outs.push(Out {
             track,
             ssrc,
@@ -500,7 +603,7 @@ async fn forward(args: &Args) -> Outcome {
         subscriptions.push(pair);
     }
     let publisher = connect_pair(
-        media_spec(),
+        media_spec(1),
         Role::Plain,
         Role::Forwarder(Arc::new(outs)),
         1000,
@@ -508,10 +611,83 @@ async fn forward(args: &Args) -> Outcome {
     )
     .await
     .map_err(Failure::from)?;
-    let payload = Bytes::from(bench_common::payload(args.size, 0));
-    spawn_media_sender(&publisher, args.pps, payload, sent.clone());
-    let mut m = measure_packets(args, &counters, &sent, args.receivers as u64).await?;
+    spawn_media_sender(&publisher, args.pps, args.size, sent.clone(), Some(started));
+    let (a, b, s) = measure_window(args, &counters, &sent, Some(&collect)).await;
+    let mut m = bench_common::packet_metrics(&a, &b, s * args.receivers as u64);
     m.insert("receivers".into(), serde_json::json!(args.receivers));
+    let recs = take_recorders(&recorder_handles);
+    bench_common::merge_fwd_latency_metrics(&recs, &mut m);
+    drop(subscriptions);
+    Ok(m)
+}
+
+async fn room(args: &Args, started: Instant) -> Outcome {
+    let n = args.participants;
+    let rss_before = bench_common::proc::rss_kib();
+    let counters = Arc::new(Counters::default());
+    let sent = Arc::new(AtomicU64::new(0));
+    let collect = Arc::new(AtomicBool::new(false));
+    let cap = LatencyRecorder::recommended_cap(n);
+    let expected_per_rx = ((n - 1) as f64 * f64::from(args.pps) * args.seconds).ceil() as u64;
+    let mut recorder_handles = Vec::with_capacity(n);
+    let mut forward_outs: Vec<Vec<Out>> = (0..n).map(|_| Vec::with_capacity(n - 1)).collect();
+    let mut subscriptions = Vec::with_capacity(n);
+
+    for j in 0..n {
+        let rec = Arc::new(Mutex::new(LatencyRecorder::new(expected_per_rx, cap, n)));
+        recorder_handles.push(rec.clone());
+        let pair = connect_pair(
+            media_spec(n - 1),
+            Role::Plain,
+            Role::LatencySink(LatencySink {
+                counters: counters.clone(),
+                recorder: rec,
+                collect: collect.clone(),
+                epoch: started,
+            }),
+            2000 + (j * n) as u32,
+            args.connect_timeout(),
+        )
+        .await
+        .map_err(Failure::from)?;
+        let mut track_idx = 0;
+        for (i, outs) in forward_outs.iter_mut().enumerate() {
+            if i == j {
+                continue;
+            }
+            let (track, ssrc, payload_type) = pair.video[track_idx].clone();
+            track_idx += 1;
+            outs.push(Out {
+                track,
+                ssrc,
+                payload_type,
+            });
+        }
+        subscriptions.push(pair);
+    }
+
+    let mut publishers = Vec::with_capacity(n);
+    for (i, outs) in forward_outs.into_iter().enumerate() {
+        let pair = connect_pair(
+            media_spec(1),
+            Role::Plain,
+            Role::Forwarder(Arc::new(outs)),
+            1000 + i as u32,
+            args.connect_timeout(),
+        )
+        .await
+        .map_err(Failure::from)?;
+        publishers.push(pair);
+    }
+    for pub_pair in &publishers {
+        spawn_media_sender(pub_pair, args.pps, args.size, sent.clone(), Some(started));
+    }
+
+    let (a, b, s) = measure_window(args, &counters, &sent, Some(&collect)).await;
+    let recs = take_recorders(&recorder_handles);
+    let m = bench_common::room_metrics(n, rss_before, &a, &b, s * (n - 1) as u64, &recs);
+    drop(publishers);
+    drop(subscriptions);
     Ok(m)
 }
 
@@ -589,9 +765,13 @@ async fn main() {
     let outcome = match args.scenario {
         Scenario::Throughput => throughput(&args).await,
         Scenario::Rtt => rtt(&args).await,
-        Scenario::Media => media(&args).await,
-        Scenario::Forward => forward(&args).await,
+        Scenario::Media => media(&args, started).await,
+        Scenario::Forward => forward(&args, started).await,
+        Scenario::Room => room(&args, started).await,
         Scenario::Setup => setup(&args).await,
+        Scenario::Failover => Err(Failure::NotApplicable(
+            "ICE restart failover not implemented in webrtc-rs driver".into(),
+        )),
         Scenario::Idle => idle(&args).await,
     };
     bench_common::emit(STACK, VERSION, &args, started, outcome);

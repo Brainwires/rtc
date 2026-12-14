@@ -16,8 +16,8 @@
 //! (`set_sctp_max_buffered_amount`; the default 128 KiB is below the high watermark).
 
 use bench_common::{
-    Args, Counters, Failure, HIGH_WATER, IDLE_CONCURRENCY, LOW_WATER, Outcome, PACING_TICK, Pacer,
-    RTT_WARMUP, Scenario, Snapshot, alloc,
+    Args, Counters, Failure, HIGH_WATER, IDLE_CONCURRENCY, LOW_WATER, LatencyRecorder, Outcome,
+    PACING_TICK, Pacer, RTT_WARMUP, Scenario, Snapshot, alloc,
 };
 use mio::net::UdpSocket;
 use mio::{Events, Interest, Poll, Token, Waker};
@@ -25,9 +25,8 @@ use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 use std::io::ErrorKind;
 use std::net::SocketAddr;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::mpsc;
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 use str0m::change::SdpOffer;
 use str0m::channel::{ChannelConfig, ChannelId};
@@ -62,15 +61,34 @@ struct Ping {
     done: Option<mpsc::Sender<Vec<Duration>>>,
 }
 
+/// Per-receiver RTP sink recording counters plus pre-allocated latency & jitter samples.
+struct LatencySink {
+    counters: Arc<Counters>,
+    recorder: LatencyRecorder,
+    collect: Arc<AtomicBool>,
+    epoch: Instant,
+    out: Arc<Mutex<Vec<LatencyRecorder>>>,
+}
+
+impl Drop for LatencySink {
+    fn drop(&mut self) {
+        let rec = std::mem::replace(&mut self.recorder, LatencyRecorder::empty());
+        if let Ok(mut guard) = self.out.lock() {
+            guard.push(rec);
+        }
+    }
+}
+
 /// What a connection does with what it reads.
 enum Role {
     Plain,
     BulkSender(Vec<u8>),
     Sink(Arc<Counters>),
+    LatencySink(Box<LatencySink>),
     Echo,
     Pinger(Ping),
-    /// The ids of the subscribers' connections (on this shard).
-    Forwarder(Vec<usize>),
+    /// `(conn_id, media_idx)` targets on this shard.
+    Forwarder(Vec<(usize, usize)>),
 }
 
 /// Paced media of a sending connection.
@@ -78,6 +96,7 @@ struct Paced {
     pps: u32,
     pacer: Option<Pacer>,
     payload: Arc<[u8]>,
+    stamp_epoch: Option<Instant>,
     sent: Arc<AtomicU64>,
 }
 
@@ -97,12 +116,13 @@ struct Conn {
     status: Arc<ConnStatus>,
     role: Role,
     channel: Option<ChannelId>,
-    media: Option<MediaTx>,
+    media: Vec<MediaTx>,
 }
 
 enum Cmd {
     Add(usize, Box<Conn>),
     Remove(usize),
+    Barrier(mpsc::SyncSender<()>),
 }
 
 /// A packet the forwarder passes on: sequence number, timestamp, marker, payload.
@@ -152,9 +172,13 @@ fn send_ping(rtc: &mut Rtc, id: ChannelId, ping: &mut Ping) {
     }
 }
 
-/// Writes RTP packets on the connection's video stream.
-fn write_media(conn: &mut Conn, packets: impl IntoIterator<Item = Forwarded>) -> u64 {
-    let Some(media) = conn.media.as_mut() else {
+/// Writes RTP packets on `conn.media[media_idx]`.
+fn write_media(
+    conn: &mut Conn,
+    media_idx: usize,
+    packets: impl IntoIterator<Item = Forwarded>,
+) -> u64 {
+    let Some(media) = conn.media.get_mut(media_idx) else {
         return 0;
     };
     if media.pt.is_none() {
@@ -256,7 +280,7 @@ impl Shard {
                         conn.status.failed.store(true, Ordering::SeqCst);
                         continue;
                     }
-                    if conn.media.as_ref().is_some_and(|m| m.paced.is_some()) {
+                    if conn.media.iter().any(|m| m.paced.is_some()) {
                         self.senders.push(id);
                     }
                     let _ = conn.rtc.handle_input(Input::Timeout(Instant::now()));
@@ -268,6 +292,9 @@ impl Shard {
                         let _ = self.poll.registry().deregister(&mut conn.socket);
                     }
                     self.senders.retain(|s| *s != id);
+                }
+                Ok(Cmd::Barrier(tx)) => {
+                    let _ = tx.send(());
                 }
                 Err(mpsc::TryRecvError::Empty) => return true,
                 Err(mpsc::TryRecvError::Disconnected) => return false,
@@ -327,7 +354,7 @@ impl Shard {
         let Some(conn) = self.conns.get_mut(&id) else {
             return;
         };
-        let Some(media) = conn.media.as_mut() else {
+        let Some(media) = conn.media.first_mut() else {
             return;
         };
         let Some(paced) = media.paced.as_mut() else {
@@ -335,19 +362,25 @@ impl Shard {
         };
         let pacer = paced.pacer.get_or_insert_with(|| Pacer::new(paced.pps));
         let n = pacer.due(now);
+        if n == 0 {
+            return;
+        }
         let first = media.seq;
         media.seq += n;
         let payload = paced.payload.clone();
+        let stamp_epoch = paced.stamp_epoch;
         let sent = paced.sent.clone();
         let packets = (first..first + n).map(|s| {
-            (
-                s + 1,
-                (s as u32 + 1).wrapping_mul(3000),
-                true,
-                payload.clone(),
-            )
+            let body: Arc<[u8]> = if let Some(epoch) = stamp_epoch {
+                let mut v = payload.to_vec();
+                bench_common::stamp_payload_ns(&mut v, bench_common::mono_ns(epoch));
+                v.into()
+            } else {
+                payload.clone()
+            };
+            (s + 1, (s as u32 + 1).wrapping_mul(3000), true, body)
         });
-        let written = write_media(conn, packets);
+        let written = write_media(conn, 0, packets);
         sent.fetch_add(written, Ordering::Relaxed);
         self.drain(id);
     }
@@ -355,7 +388,7 @@ impl Shard {
     /// Drains `poll_output` to its timeout, then passes on what a forwarder read.
     fn drain(&mut self, id: usize) {
         let mut forwarded: Vec<Forwarded> = vec![];
-        let outs: Vec<usize>;
+        let outs: Vec<(usize, usize)>;
         {
             let Shard { conns, heap, .. } = self;
             let Some(conn) = conns.get_mut(&id) else {
@@ -385,10 +418,10 @@ impl Shard {
                 _ => return,
             };
         }
-        for out in outs {
-            if let Some(conn) = self.conns.get_mut(&out) {
-                write_media(conn, forwarded.iter().cloned());
-                self.drain(out);
+        for (out_conn, media_idx) in outs {
+            if let Some(conn) = self.conns.get_mut(&out_conn) {
+                write_media(conn, media_idx, forwarded.iter().cloned());
+                self.drain(out_conn);
             }
         }
     }
@@ -431,8 +464,15 @@ fn on_event(conn: &mut Conn, event: Event, forwarded: &mut Vec<Forwarded>) {
             }
             _ => {}
         },
-        Event::RtpPacket(p) => match &conn.role {
+        Event::RtpPacket(p) => match &mut conn.role {
             Role::Sink(c) => c.add(p.payload.len()),
+            Role::LatencySink(sink) => {
+                sink.counters.add(p.payload.len());
+                if sink.collect.load(Ordering::Relaxed) {
+                    sink.recorder
+                        .record_payload(*p.header.ssrc, &p.payload, sink.epoch);
+                }
+            }
             Role::Forwarder(_) => forwarded.push((
                 *p.seq_no,
                 p.header.timestamp,
@@ -478,18 +518,26 @@ impl Pool {
     fn id(&self) -> usize {
         self.next_id.fetch_add(1, Ordering::Relaxed)
     }
+
+    fn barrier(&self) {
+        for s in &self.shards {
+            let (tx, rx) = mpsc::sync_channel(1);
+            s.send(Cmd::Barrier(tx));
+            let _ = rx.recv_timeout(Duration::from_secs(5));
+        }
+    }
 }
 
 #[derive(Clone, Copy, Default)]
 struct PairSpec {
     channel: bool,
     ordered: bool,
-    video: bool,
+    video_tracks: usize,
 }
 
 fn rtc(spec: PairSpec) -> Rtc {
     let mut config = RtcConfig::new().set_sctp_max_buffered_amount(4 << 20);
-    if spec.video {
+    if spec.video_tracks > 0 {
         config = config.clear_codecs().enable_vp8(true).set_rtp_mode(true);
     }
     config.build(Instant::now())
@@ -522,9 +570,10 @@ fn build_pair(spec: PairSpec, role_a: Role, role_b: Role) -> Result<Built, BoxEr
             ..Default::default()
         })
     });
-    let mid = spec
-        .video
-        .then(|| api.add_media(MediaKind::Video, Direction::SendOnly, None, None, None));
+    let mut mids = Vec::with_capacity(spec.video_tracks);
+    for _ in 0..spec.video_tracks {
+        mids.push(api.add_media(MediaKind::Video, Direction::SendOnly, None, None, None));
+    }
     let (offer, pending): (SdpOffer, _) = api.apply().ok_or("nothing to offer")?;
     let answer = rtc_b.sdp_api().accept_offer(offer)?;
     rtc_a.sdp_api().accept_answer(pending, answer)?;
@@ -536,16 +585,19 @@ fn build_pair(spec: PairSpec, role_a: Role, role_b: Role) -> Result<Built, BoxEr
         status: Arc::new(ConnStatus::default()),
         role,
         channel: None,
-        media: None,
+        media: Vec::new(),
     };
     let mut a = conn(rtc_a, socket_a, local_a, role_a);
     a.channel = channel;
-    a.media = mid.map(|mid| MediaTx {
-        mid,
-        pt: None,
-        seq: 0,
-        paced: None,
-    });
+    a.media = mids
+        .into_iter()
+        .map(|mid| MediaTx {
+            mid,
+            pt: None,
+            seq: 0,
+            paced: None,
+        })
+        .collect();
     Ok(Built {
         a,
         b: conn(rtc_b, socket_b, local_b, role_b),
@@ -588,29 +640,41 @@ fn channel_spec(ordered: bool) -> PairSpec {
     }
 }
 
-fn media_spec() -> PairSpec {
+fn media_spec(tracks: usize) -> PairSpec {
     PairSpec {
-        video: true,
+        video_tracks: tracks,
         ..Default::default()
     }
 }
 
-fn paced(pps: u32, size: usize, sent: &Arc<AtomicU64>) -> Paced {
+fn paced(pps: u32, size: usize, sent: &Arc<AtomicU64>, stamp_epoch: Option<Instant>) -> Paced {
     Paced {
         pps,
         pacer: None,
         payload: bench_common::payload(size, 0).into(),
+        stamp_epoch,
         sent: sent.clone(),
     }
 }
 
-fn window(args: &Args, counters: &Counters, sent: &AtomicU64) -> (Snapshot, Snapshot, u64) {
+fn window(
+    args: &Args,
+    counters: &Counters,
+    sent: &AtomicU64,
+    collect: Option<&AtomicBool>,
+) -> (Snapshot, Snapshot, u64) {
     std::thread::sleep(args.warmup_time());
+    if let Some(flag) = collect {
+        flag.store(true, Ordering::Release);
+    }
     alloc::enable(args.count_allocs);
     let (a, s0) = (Snapshot::take(counters), sent.load(Ordering::Relaxed));
     std::thread::sleep(args.window());
     let (b, s1) = (Snapshot::take(counters), sent.load(Ordering::Relaxed));
     alloc::enable(false);
+    if let Some(flag) = collect {
+        flag.store(false, Ordering::Release);
+    }
     (a, b, s1 - s0)
 }
 
@@ -628,7 +692,7 @@ fn throughput(args: &Args, pool: &Pool) -> Outcome {
         statuses.extend(s);
     }
     wait_up(&statuses, true, args.connect_timeout())?;
-    let (a, b, _) = window(args, &counters, &AtomicU64::new(0));
+    let (a, b, _) = window(args, &counters, &AtomicU64::new(0), None);
     Ok(bench_common::throughput_metrics(&a, &b))
 }
 
@@ -646,53 +710,201 @@ fn rtt(args: &Args, pool: &Pool) -> Outcome {
     let (_, statuses) = start(pool, built, 0, 1);
     wait_up(&statuses, true, args.connect_timeout())?;
     let mut samples = rx
-        .recv_timeout(Duration::from_secs(5) + Duration::from_millis(5 * args.count as u64))
+        .recv_timeout(Duration::from_secs(10) + Duration::from_millis(50 * args.count as u64))
         .map_err(|_| Failure::Error("the round trips did not complete".into()))?;
     Ok(bench_common::latency_metrics(&mut samples, "us"))
 }
 
-fn media(args: &Args, pool: &Pool) -> Outcome {
+fn media(args: &Args, pool: &Pool, started: Instant) -> Outcome {
     let counters = Arc::new(Counters::default());
     let sent = Arc::new(AtomicU64::new(0));
+    let collect = Arc::new(AtomicBool::new(false));
+    let measure_jitter = args.conns <= 10 && args.size >= 16;
+    let recorders_out = Arc::new(Mutex::new(Vec::with_capacity(args.conns)));
     let mut statuses = vec![];
+    let mut all_ids = vec![];
     for i in 0..args.conns {
-        let mut built = build_pair(media_spec(), Role::Plain, Role::Sink(counters.clone()))?;
-        if let Some(m) = built.a.media.as_mut() {
-            m.paced = Some(paced(args.pps, args.size, &sent));
+        let rx_role = if measure_jitter {
+            Role::LatencySink(Box::new(LatencySink {
+                counters: counters.clone(),
+                recorder: LatencyRecorder::new(
+                    (f64::from(args.pps) * args.seconds) as u64,
+                    LatencyRecorder::recommended_cap(args.conns),
+                    2,
+                ),
+                collect: collect.clone(),
+                epoch: started,
+                out: recorders_out.clone(),
+            }))
+        } else {
+            Role::Sink(counters.clone())
+        };
+        let mut built = build_pair(media_spec(1), Role::Plain, rx_role)?;
+        if let Some(m) = built.a.media.first_mut() {
+            m.paced = Some(paced(
+                args.pps,
+                args.size,
+                &sent,
+                measure_jitter.then_some(started),
+            ));
         }
-        let (_, s) = start(pool, built, 2 * i, 2 * i + 1);
+        let (ids, s) = start(pool, built, 2 * i, 2 * i + 1);
+        all_ids.push((2 * i, ids[0]));
+        all_ids.push((2 * i + 1, ids[1]));
         statuses.extend(s);
     }
     wait_up(&statuses, false, args.connect_timeout())?;
     pool.go.store(true, Ordering::SeqCst);
-    let (a, b, expected) = window(args, &counters, &sent);
-    Ok(bench_common::packet_metrics(&a, &b, expected))
+    let (a, b, expected) = window(
+        args,
+        &counters,
+        &sent,
+        measure_jitter.then_some(collect.as_ref()),
+    );
+    let mut m = bench_common::packet_metrics(&a, &b, expected);
+    if measure_jitter {
+        for (s, id) in all_ids {
+            pool.shard(s).send(Cmd::Remove(id));
+        }
+        pool.barrier();
+        let recs = recorders_out.lock().unwrap_or_else(|e| e.into_inner());
+        bench_common::merge_media_jitter_metrics(&recs, &mut m);
+    }
+    Ok(m)
 }
 
-fn forward(args: &Args, pool: &Pool) -> Outcome {
+fn forward(args: &Args, pool: &Pool, started: Instant) -> Outcome {
     let counters = Arc::new(Counters::default());
     let sent = Arc::new(AtomicU64::new(0));
+    let collect = Arc::new(AtomicBool::new(false));
+    let recorders_out = Arc::new(Mutex::new(Vec::with_capacity(args.receivers)));
+    let cap = LatencyRecorder::recommended_cap(args.receivers);
+    let expected_per_rx = (f64::from(args.pps) * args.seconds).ceil() as u64;
     // Shard 0 holds the forwarder; the publisher and the subscribers use the others.
     let others = pool.shards.len().max(2) - 1;
     let mut statuses = vec![];
     let mut outs = vec![];
+    let mut all_ids = vec![];
     for i in 0..args.receivers {
-        let built = build_pair(media_spec(), Role::Plain, Role::Sink(counters.clone()))?;
-        let (ids, s) = start(pool, built, 0, 1 + (i % others));
-        outs.push(ids[0]);
+        let built = build_pair(
+            media_spec(1),
+            Role::Plain,
+            Role::LatencySink(Box::new(LatencySink {
+                counters: counters.clone(),
+                recorder: LatencyRecorder::new(expected_per_rx, cap, 2),
+                collect: collect.clone(),
+                epoch: started,
+                out: recorders_out.clone(),
+            })),
+        )?;
+        let sub_shard = 1 + (i % others);
+        let (ids, s) = start(pool, built, 0, sub_shard);
+        outs.push((ids[0], 0));
+        all_ids.push((0, ids[0]));
+        all_ids.push((sub_shard, ids[1]));
         statuses.extend(s);
     }
-    let mut built = build_pair(media_spec(), Role::Plain, Role::Forwarder(outs))?;
-    if let Some(m) = built.a.media.as_mut() {
-        m.paced = Some(paced(args.pps, args.size, &sent));
+    let mut built = build_pair(media_spec(1), Role::Plain, Role::Forwarder(outs))?;
+    if let Some(m) = built.a.media.first_mut() {
+        m.paced = Some(paced(args.pps, args.size, &sent, Some(started)));
     }
-    let (_, s) = start(pool, built, 1, 0);
+    let (pub_ids, s) = start(pool, built, 1, 0);
+    all_ids.push((1, pub_ids[0]));
+    all_ids.push((0, pub_ids[1]));
     statuses.extend(s);
     wait_up(&statuses, false, args.connect_timeout())?;
     pool.go.store(true, Ordering::SeqCst);
-    let (a, b, sent_in_window) = window(args, &counters, &sent);
+    let (a, b, sent_in_window) = window(args, &counters, &sent, Some(&collect));
     let mut m = bench_common::packet_metrics(&a, &b, sent_in_window * args.receivers as u64);
     m.insert("receivers".into(), serde_json::json!(args.receivers));
+    for (s, id) in all_ids {
+        pool.shard(s).send(Cmd::Remove(id));
+    }
+    pool.barrier();
+    let recs = recorders_out.lock().unwrap_or_else(|e| e.into_inner());
+    bench_common::merge_fwd_latency_metrics(&recs, &mut m);
+    Ok(m)
+}
+
+fn room(args: &Args, pool: &Pool, started: Instant) -> Outcome {
+    let n = args.participants;
+    let rss_before = bench_common::proc::rss_kib();
+    let counters = Arc::new(Counters::default());
+    let sent = Arc::new(AtomicU64::new(0));
+    let collect = Arc::new(AtomicBool::new(false));
+    let recorders_out = Arc::new(Mutex::new(Vec::with_capacity(n)));
+    let cap = LatencyRecorder::recommended_cap(n);
+    let expected_per_rx = ((n - 1) as f64 * f64::from(args.pps) * args.seconds).ceil() as u64;
+    let others = pool.shards.len().max(2) - 1;
+
+    let mut statuses = Vec::with_capacity(n * 4);
+    let mut all_ids = Vec::with_capacity(n * 4);
+    let mut forward_outs: Vec<Vec<(usize, usize)>> =
+        (0..n).map(|_| Vec::with_capacity(n - 1)).collect();
+
+    for j in 0..n {
+        let built = build_pair(
+            media_spec(n - 1),
+            Role::Plain,
+            Role::LatencySink(Box::new(LatencySink {
+                counters: counters.clone(),
+                recorder: LatencyRecorder::new(expected_per_rx, cap, n),
+                collect: collect.clone(),
+                epoch: started,
+                out: recorders_out.clone(),
+            })),
+        )?;
+        let sub_shard = 1 + (j % others);
+        let (ids, s) = start(pool, built, 0, sub_shard);
+        let mut track_idx = 0;
+        for (i, outs) in forward_outs.iter_mut().enumerate() {
+            if i == j {
+                continue;
+            }
+            outs.push((ids[0], track_idx));
+            track_idx += 1;
+        }
+        all_ids.push((0, ids[0]));
+        all_ids.push((sub_shard, ids[1]));
+        statuses.extend(s);
+    }
+
+    for (i, outs) in forward_outs.into_iter().enumerate() {
+        let mut built = build_pair(media_spec(1), Role::Plain, Role::Forwarder(outs))?;
+        if let Some(m) = built.a.media.first_mut() {
+            m.paced = Some(paced(args.pps, args.size, &sent, Some(started)));
+        }
+        let pub_shard = 1 + (i % others);
+        let (ids, s) = start(pool, built, pub_shard, 0);
+        all_ids.push((pub_shard, ids[0]));
+        all_ids.push((0, ids[1]));
+        statuses.extend(s);
+    }
+
+    wait_up(&statuses, false, args.connect_timeout())?;
+    pool.go.store(true, Ordering::SeqCst);
+    let (a, b, sent_in_window) = window(args, &counters, &sent, Some(&collect));
+    let rss_after = bench_common::proc::rss_kib();
+    for (s, id) in all_ids {
+        pool.shard(s).send(Cmd::Remove(id));
+    }
+    pool.barrier();
+    let recs = recorders_out.lock().unwrap_or_else(|e| e.into_inner());
+    let mut m = bench_common::room_metrics(
+        n,
+        rss_before,
+        &a,
+        &b,
+        sent_in_window * (n - 1) as u64,
+        &recs,
+    );
+    if let (Some(before), Some(after)) = (rss_before, rss_after) {
+        m.insert("rss_after_kib".into(), serde_json::json!(after));
+        m.insert(
+            "rss_per_participant_bytes".into(),
+            serde_json::json!(((after as f64 - before as f64) * 1024.0 / n as f64).round()),
+        );
+    }
     Ok(m)
 }
 
@@ -752,9 +964,13 @@ fn main() {
         Ok(pool) => match args.scenario {
             Scenario::Throughput => throughput(&args, &pool),
             Scenario::Rtt => rtt(&args, &pool),
-            Scenario::Media => media(&args, &pool),
-            Scenario::Forward => forward(&args, &pool),
+            Scenario::Media => media(&args, &pool, started),
+            Scenario::Forward => forward(&args, &pool, started),
+            Scenario::Room => room(&args, &pool, started),
             Scenario::Setup => setup(&args, &pool),
+            Scenario::Failover => Err(Failure::NotApplicable(
+                "ICE restart failover not implemented in str0m driver".into(),
+            )),
             Scenario::Idle => idle(&args, &pool),
         },
     };
