@@ -1,0 +1,27 @@
+# Live head-to-head TURN relay benchmark harness: `rtci-turn` vs `coturn`.
+# Standalone workspace so it never affects root workspace Cargo.lock or crate publishing.
+[package]
+name = "turn-bench"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace]
+
+[dependencies]
+rtci-turn = { path = "../../rtci-turn", default-features = false, features = ["crypto-ring"] }
+rtci-crypto = { path = "../../rtci-crypto", default-features = false, features = ["crypto-ring"] }
+rtci-shared = { path = "../../rtci-shared", default-features = false, features = ["marshal"] }
+bytes = "1"
+rcgen = { version = "0.14.12", default-features = false, features = ["pem", "ring"] }
+rustls = { version = "0.23.49", default-features = false, features = ["std", "ring", "tls12"] }
+sansio = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

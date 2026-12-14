@@ -1,0 +1,27 @@
+# Minimal wasm32-unknown-unknown cdylib measuring pure-Rust rtci media/protocol footprint.
+[package]
+name = "rtci-wasm-footprint"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+rtci-rtp = { path = "../../../rtci-rtp" }
+rtci-rtcp = { path = "../../../rtci-rtcp" }
+rtci-sdp = { path = "../../../rtci-sdp" }
+rtci-shared = { path = "../../../rtci-shared", default-features = false, features = ["marshal"] }
+rtci-audio = { path = "../../../rtci-audio", default-features = false }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
