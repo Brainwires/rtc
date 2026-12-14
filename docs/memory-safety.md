@@ -18,6 +18,9 @@ is at four kinds of boundary:
 - **rtci-stream-driver**: socket options and batched UDP syscalls the standard library does not
   expose (`recvmsg` / `recvmmsg` / `sendmmsg` with ancillary data, Linux `UDP_GRO` / `UDP_SEGMENT`,
   `if_nametoindex`).
+- **rtci-turn-ebpf**: opt-in Linux eBPF loader (`aya::Pod` marker impls for explicitly padded
+  `#[repr(C)]` map ABI structs and `clock_gettime(CLOCK_MONOTONIC)` for kernel expiry sync),
+  compiled only on `target_os = "linux"`; `rtci-turn` itself remains `#![forbid(unsafe_code)]`.
 
 The tests use more (custom global allocators that look for key bytes in freed memory, threads
 on stacks they own to read dead frames), as does the benchmark harness's allocation counter;
@@ -62,9 +65,10 @@ crate without unsafe code does not forbid it, or when the table below is out of 
 | `rtci-srtp` | 0 | 45 | `forbid(unsafe_code)` |
 | `rtci-stun` | 0 | 0 | `forbid(unsafe_code)` |
 | `rtci-turn` | 0 | 0 | `forbid(unsafe_code)` |
+| `rtci-turn-ebpf` | 6 | 0 | `deny(unsafe_op_in_unsafe_fn)` |
 | `rtci-video` | 231 | 0 | `deny(unsafe_op_in_unsafe_fn)` |
 | `rtci-whip` | 0 | 0 | `forbid(unsafe_code)` |
-| **Total** | **456** | **163** | |
+| **Total** | **462** | **163** | |
 <!-- unsafe-inventory:end -->
 
 ## Miri and the sanitizers

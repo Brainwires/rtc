@@ -21,6 +21,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant, SystemTime};
@@ -40,6 +41,9 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
 use tokio::sync::{Notify, Semaphore, mpsc, oneshot};
 use tokio::task::JoinHandle;
+use turn_ebpf::{
+    ChannelOffloadRoute, OffloadConfig, OffloadEngine, TURN_OFFLOAD_MAX_ENTRIES, TurnOffload,
+};
 
 /// The environment variable the REST secret may come from.
 const SECRET_ENV: &str = "RTCI_TURN_STATIC_AUTH_SECRET";
@@ -67,6 +71,9 @@ struct Settings {
     idle_timeout: Duration,
     metrics_interval: Duration,
     no_stdout_log: bool,
+    offload_engine: OffloadEngine,
+    offload_interfaces: Vec<String>,
+    offload_bpf: Option<PathBuf>,
     config: ServerConfig,
 }
 
@@ -190,6 +197,15 @@ fn apply(
         "idle-timeout" => settings.idle_timeout = secs(need()?)?,
         "metrics-interval" => settings.metrics_interval = secs(need()?)?,
         "no-stdout-log" => settings.no_stdout_log = flag()?,
+        "offload" => {
+            settings.offload_engine = need()?.parse().context("offload")?;
+        }
+        "offload-iface" => {
+            settings.offload_interfaces.push(need()?.to_owned());
+        }
+        "offload-bpf" => {
+            settings.offload_bpf = Some(PathBuf::from(need()?));
+        }
         // What this server always does, or never does: accepted so a coturn file loads.
         "lt-cred-mech"
         | "fingerprint"
@@ -290,7 +306,9 @@ fn parse_ranges(v: &str) -> Result<Vec<IpRange>> {
 fn usage() -> ! {
     eprintln!(
         "usage: turn-server [--config FILE] [--NAME[=VALUE] | --NAME VALUE]...\n\
-         options are coturn's names; see examples/turn-server/README.md"
+         options are coturn's names; see examples/turn-server/README.md\n\
+         eBPF kernel offload (Linux): --offload <none|auto|xdp|xdp-generic|tc>\n\
+         \x20 --offload-iface <iface> (repeatable) --offload-bpf <path>"
     );
     std::process::exit(2);
 }
@@ -315,6 +333,9 @@ fn settings() -> Result<Settings> {
         idle_timeout: Duration::from_secs(600),
         metrics_interval: Duration::from_secs(60),
         no_stdout_log: false,
+        offload_engine: OffloadEngine::None,
+        offload_interfaces: vec![],
+        offload_bpf: None,
         config: ServerConfig::default(),
     };
     let mut secret: Option<Vec<u8>> = None;
@@ -461,6 +482,7 @@ struct RelayAddress {
 
 struct RelayUdpSocket {
     socket: Arc<UdpSocket>,
+    local_addr: SocketAddr,
     task: JoinHandle<()>,
     ipv6: bool,
     df_enabled: bool,
@@ -1666,10 +1688,96 @@ struct Core {
     relays: Relays,
     inputs: mpsc::Sender<Input>,
     fast_routes: Arc<FastRoutes>,
+    offload: Option<Arc<TurnOffload>>,
+    offloaded_channels: HashMap<FiveTuple, HashSet<u16>>,
     peer_out_buf: Vec<u8>,
 }
 
 impl Core {
+    fn sync_offload_channel(
+        &mut self,
+        now: Instant,
+        tuple: FiveTuple,
+        channel: u16,
+        relay_local: SocketAddr,
+        peer: SocketAddr,
+        valid_until: Instant,
+    ) {
+        let Some(offload) = &self.offload else {
+            return;
+        };
+        if tuple.protocol != TransportProtocol::UDP || self.server.config().max_bps > 0 {
+            return;
+        }
+        let (
+            SocketAddr::V4(client_v4),
+            SocketAddr::V4(server_v4),
+            SocketAddr::V4(relay_v4),
+            SocketAddr::V4(peer_v4),
+        ) = (tuple.client, tuple.server, relay_local, peer)
+        else {
+            return;
+        };
+        if server_v4.ip().is_unspecified() || relay_v4.ip().is_unspecified() {
+            return;
+        }
+        let ttl = valid_until.saturating_duration_since(now);
+        let expiry_ns = turn_ebpf::expiry_after(ttl);
+        let route =
+            ChannelOffloadRoute::new(client_v4, server_v4, relay_v4, peer_v4, channel, expiry_ns);
+        match offload.upsert_channel_route(route) {
+            Ok(()) => {
+                self.offloaded_channels
+                    .entry(tuple)
+                    .or_default()
+                    .insert(channel);
+            }
+            Err(e) => {
+                debug!("ebpf offload upsert ({tuple}, ch=0x{channel:04x}): {e}");
+            }
+        }
+    }
+
+    fn sync_offload_control_refresh(&mut self, now: Instant, tuple: FiveTuple) {
+        if self.offload.is_none() {
+            return;
+        }
+        let Some(channels) = self.offloaded_channels.get(&tuple) else {
+            return;
+        };
+        let channels: Vec<u16> = channels.iter().copied().collect();
+        for ch in channels {
+            if let Some((r_id, r_peer, valid_until)) = self.server.channel_route(now, tuple, ch)
+                && let Some(entry) = self.relays.sockets.get(&r_id)
+            {
+                let relay_local = entry.local_addr;
+                self.sync_offload_channel(now, tuple, ch, relay_local, r_peer, valid_until);
+            } else if let (Some(offload), SocketAddr::V4(client_v4), SocketAddr::V4(server_v4)) =
+                (&self.offload, tuple.client, tuple.server)
+            {
+                let _ = offload.remove_channel_route(client_v4, server_v4, ch);
+                if let Some(set) = self.offloaded_channels.get_mut(&tuple) {
+                    set.remove(&ch);
+                    if set.is_empty() {
+                        self.offloaded_channels.remove(&tuple);
+                    }
+                }
+            }
+        }
+    }
+
+    fn remove_offload_allocation(&mut self, tuple: FiveTuple) {
+        self.offloaded_channels.remove(&tuple);
+        let Some(offload) = &self.offload else {
+            return;
+        };
+        if let (SocketAddr::V4(client_v4), SocketAddr::V4(server_v4)) = (tuple.client, tuple.server)
+            && let Err(e) = offload.remove_allocation(client_v4, server_v4)
+        {
+            debug!("ebpf offload remove_allocation ({tuple}): {e}");
+        }
+    }
+
     #[inline]
     fn handle_client_slice(&mut self, now: Instant, tuple: FiveTuple, data: &[u8]) {
         if data.first().map(|b| b >> 6) == Some(0b01) {
@@ -1677,6 +1785,8 @@ impl Core {
                 && let Some(entry) = self.relays.sockets.get_mut(&relay)
             {
                 entry.send_to(payload, peer, false, relay);
+                let relay_socket = entry.socket.clone();
+                let relay_local = entry.local_addr;
                 if data.len() >= 2 {
                     let ch = u16::from_be_bytes([data[0], data[1]]);
                     if let Some((r_id, r_peer, valid_until)) =
@@ -1687,11 +1797,12 @@ impl Core {
                             tuple,
                             ch,
                             FastRoute {
-                                socket: entry.socket.clone(),
+                                socket: relay_socket,
                                 peer: r_peer,
                                 valid_until,
                             },
                         );
+                        self.sync_offload_channel(now, tuple, ch, relay_local, r_peer, valid_until);
                     }
                 }
             }
@@ -1699,6 +1810,7 @@ impl Core {
         }
         self.server.handle_client(now, tuple, data);
         self.dispatch(now);
+        self.sync_offload_control_refresh(now, tuple);
     }
 
     fn handle_peer_slice(&mut self, now: Instant, relay: RelayId, peer: SocketAddr, data: &[u8]) {
@@ -1733,6 +1845,36 @@ impl Core {
                 _ => {
                     if let Some(socket) = self.listeners.get(&tuple.server) {
                         let _ = socket.try_send_to(&self.peer_out_buf, tuple.client);
+                    }
+                    // If the peer sent first on a bound ChannelData channel, also populate
+                    // FastRoutes and eBPF offload immediately.
+                    if self.peer_out_buf.len() >= 4 && (self.peer_out_buf[0] >> 6) == 0b01 {
+                        let ch = u16::from_be_bytes([self.peer_out_buf[0], self.peer_out_buf[1]]);
+                        if let Some((r_id, r_peer, valid_until)) =
+                            self.server.channel_route(now, tuple, ch)
+                            && r_id == relay
+                            && let Some(entry) = self.relays.sockets.get(&relay)
+                        {
+                            let relay_socket = entry.socket.clone();
+                            let relay_local = entry.local_addr;
+                            self.fast_routes.insert(
+                                tuple,
+                                ch,
+                                FastRoute {
+                                    socket: relay_socket,
+                                    peer: r_peer,
+                                    valid_until,
+                                },
+                            );
+                            self.sync_offload_channel(
+                                now,
+                                tuple,
+                                ch,
+                                relay_local,
+                                r_peer,
+                                valid_until,
+                            );
+                        }
                     }
                 }
             }
@@ -1831,12 +1973,14 @@ impl Core {
                     tuple,
                 } => match self.relays.open(relay, family) {
                     Ok((socket, advertised)) => {
+                        let local_addr = socket.local_addr().unwrap_or(advertised);
                         let task =
                             tokio::spawn(serve_relay(socket.clone(), relay, self.inputs.clone()));
                         self.relays.sockets.insert(
                             relay,
                             RelayUdpSocket {
                                 socket,
+                                local_addr,
                                 task,
                                 ipv6: family == AddressFamily::Ipv6,
                                 df_enabled: false,
@@ -1952,6 +2096,7 @@ impl Core {
                     } => debug!("allocation {tuple} at {relayed} for {username:?}"),
                     ServerEvent::AllocationDeleted { tuple, reason, .. } => {
                         self.fast_routes.remove_tuple(tuple);
+                        self.remove_offload_allocation(tuple);
                         debug!("allocation {tuple} ended: {reason:?}")
                     }
                     ServerEvent::PeerDenied { tuple, peer } => {
@@ -1995,6 +2140,27 @@ impl Core {
             m.malformed,
             m.bindings,
         );
+        if let Some(offload) = &self.offload {
+            match offload.stats() {
+                Ok(s) => info!(
+                    "ebpf offload ({}, routes {}): c2p {} packets / {} bytes, \
+                     p2c {} packets / {} bytes; pass(control {}, miss {}, expired {}, fib {}); \
+                     drop(malformed {})",
+                    offload.active_engine(),
+                    offload.route_count(),
+                    s.c2p_packets,
+                    s.c2p_bytes,
+                    s.p2c_packets,
+                    s.p2c_bytes,
+                    s.pass_control,
+                    s.pass_miss,
+                    s.pass_expired,
+                    s.pass_fib,
+                    s.drop_malformed,
+                ),
+                Err(e) => debug!("ebpf offload stats: {e}"),
+            }
+        }
     }
 }
 
@@ -2172,6 +2338,47 @@ async fn main() -> Result<()> {
         settings.config.max_bps,
         settings.tcp_relay,
     );
+    let offload = if settings.offload_engine != OffloadEngine::None {
+        if settings.config.max_bps > 0 {
+            warn!(
+                "max-bps={} is set; per-allocation rate-limited routes stay in user space",
+                settings.config.max_bps
+            );
+        }
+        if settings.listening_ips.iter().any(|ip| ip.is_unspecified()) {
+            warn!(
+                "offload enabled with unspecified listening-ip (0.0.0.0/::); bind concrete \
+                 IPv4 addresses with --listening-ip for kernel offload"
+            );
+        }
+        let cfg = OffloadConfig {
+            engine: settings.offload_engine,
+            interfaces: settings.offload_interfaces.clone(),
+            bpf_elf_path: settings.offload_bpf.clone(),
+            max_entries: TURN_OFFLOAD_MAX_ENTRIES,
+        };
+        match TurnOffload::attach(cfg) {
+            Ok(attached) => {
+                info!(
+                    "eBPF TURN offload active: engine={}, interfaces=[{}]",
+                    attached.active_engine(),
+                    attached.interfaces().join(", ")
+                );
+                Some(Arc::new(attached))
+            }
+            Err(e) if settings.offload_engine == OffloadEngine::Auto => {
+                warn!("eBPF TURN offload unavailable ({e}); continuing with user-space fast path");
+                None
+            }
+            Err(e) => bail!(
+                "eBPF TURN offload ({}) failed to attach: {e}",
+                settings.offload_engine
+            ),
+        }
+    } else {
+        None
+    };
+
     let mut core = Core {
         server,
         listeners,
@@ -2191,13 +2398,30 @@ async fn main() -> Result<()> {
         },
         inputs,
         fast_routes,
+        offload,
+        offloaded_channels: HashMap::new(),
         peer_out_buf: Vec::with_capacity(MAX_DATAGRAM),
     };
 
     let mut metrics = tokio::time::interval(settings.metrics_interval);
     let mut tick = tokio::time::interval(Duration::from_secs(1));
-    let ctrl_c = tokio::signal::ctrl_c();
-    tokio::pin!(ctrl_c);
+    let shutdown = async {
+        #[cfg(unix)]
+        {
+            let mut sigterm =
+                tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+                    .expect("install SIGTERM handler");
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                _ = sigterm.recv() => {}
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = tokio::signal::ctrl_c().await;
+        }
+    };
+    tokio::pin!(shutdown);
     loop {
         tokio::select! {
             input = rx.recv() => {
@@ -2220,7 +2444,7 @@ async fn main() -> Result<()> {
                 core.dispatch(now);
             }
             _ = metrics.tick() => core.log_metrics(),
-            _ = &mut ctrl_c => {
+            _ = &mut shutdown => {
                 info!("stopping");
                 break;
             }
@@ -2280,6 +2504,53 @@ mod tests {
         );
         assert_eq!(decode_hex("abc"), None);
         assert_eq!(decode_hex("zz"), None);
+    }
+
+    #[test]
+    fn offload_cli_options_parse_and_repeat_interfaces() {
+        let mut s = Settings {
+            listening_ips: vec![],
+            listening_port: turn::proto::DEFAULT_PORT,
+            tls_listening_port: 5349,
+            udp: true,
+            tcp: true,
+            tls: true,
+            tcp_relay: true,
+            cert: None,
+            pkey: None,
+            relay_ips: vec![],
+            external_ips: vec![],
+            min_port: 49152,
+            max_port: 65535,
+            max_connections: 4096,
+            idle_timeout: Duration::from_secs(600),
+            metrics_interval: Duration::from_secs(60),
+            no_stdout_log: false,
+            offload_engine: OffloadEngine::None,
+            offload_interfaces: vec![],
+            offload_bpf: None,
+            config: ServerConfig::default(),
+        };
+        let mut secret = None;
+        apply(&mut s, "offload", Some("auto"), &mut secret).unwrap();
+        apply(&mut s, "offload-iface", Some("eth0"), &mut secret).unwrap();
+        apply(&mut s, "offload-iface", Some("eth1"), &mut secret).unwrap();
+        apply(
+            &mut s,
+            "offload-bpf",
+            Some("/opt/turn_offload.o"),
+            &mut secret,
+        )
+        .unwrap();
+        assert_eq!(s.offload_engine, OffloadEngine::Auto);
+        assert_eq!(s.offload_interfaces, vec!["eth0", "eth1"]);
+        assert_eq!(s.offload_bpf, Some(PathBuf::from("/opt/turn_offload.o")));
+
+        apply(&mut s, "offload", Some("xdp-generic"), &mut secret).unwrap();
+        assert_eq!(s.offload_engine, OffloadEngine::XdpGeneric);
+        apply(&mut s, "offload", Some("tc"), &mut secret).unwrap();
+        assert_eq!(s.offload_engine, OffloadEngine::Tc);
+        assert!(apply(&mut s, "offload", Some("invalid"), &mut secret).is_err());
     }
 
     #[test]

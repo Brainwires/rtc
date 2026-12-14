@@ -35,18 +35,18 @@ cd "$(dirname "$0")/.."
 LIBS=(
     -p rtci -p rtci-audio -p rtci-c -p rtci-capture -p rtci-crypto -p rtci-datachannel -p rtci-dtls -p rtci-ice -p rtci-interceptor
     -p rtci-interceptor-derive -p rtci-mdns -p rtci-media -p rtci-rtcp -p rtci-rtp -p rtci-sctp
-    -p rtci-sdp -p rtci-sframe -p rtci-sfu -p rtci-shared -p rtci-simnet -p rtci-srtp -p rtci-stun -p rtci-turn -p rtci-whip
+    -p rtci-sdp -p rtci-sframe -p rtci-sfu -p rtci-shared -p rtci-simnet -p rtci-srtp -p rtci-stun -p rtci-turn -p rtci-turn-ebpf -p rtci-whip
 )
 
 # The crates that build for wasm32-unknown-unknown (docs/platforms.md lists the others and why).
-WASM_DEFAULT=(-p rtci-sdp -p rtci-rtp -p rtci-rtcp -p rtci-sctp -p rtci-shared -p rtci-simnet -p rtci-media -p rtci-interceptor -p rtci-datachannel -p rtci-whip -p rtci-audio -p rtci-capture)
+WASM_DEFAULT=(-p rtci-sdp -p rtci-rtp -p rtci-rtcp -p rtci-sctp -p rtci-shared -p rtci-simnet -p rtci-media -p rtci-interceptor -p rtci-datachannel -p rtci-turn-ebpf -p rtci-whip -p rtci-audio -p rtci-capture)
 # These depend on a crypto provider: checked without a built-in one (the application brings its
 # own `CryptoProvider`, rtci-crypto's `custom` path).
 WASM_NO_PROVIDER=(-p rtci-crypto -p rtci-stun -p rtci-srtp -p rtci-sframe -p rtci-turn)
 # Pure-Rust crates whose `--lib` unit tests run unmodified under wasm32-wasip1 (wasmtime).
 # Excluded: `rtci-sctp` (its dev-dependency `rtci-crypto/crypto-ring` compiles C/asm) and
 # `rtci-capture` (`SyntheticScreen` spawns an OS worker thread, unsupported in single-threaded WASI).
-WASM_WASI_TESTS=(-p rtci-sdp -p rtci-rtp -p rtci-rtcp -p rtci-shared -p rtci-simnet -p rtci-media -p rtci-interceptor -p rtci-datachannel -p rtci-whip -p rtci-audio)
+WASM_WASI_TESTS=(-p rtci-sdp -p rtci-rtp -p rtci-rtcp -p rtci-shared -p rtci-simnet -p rtci-media -p rtci-interceptor -p rtci-datachannel -p rtci-turn-ebpf -p rtci-whip -p rtci-audio)
 
 run() {
     echo "==> $*"

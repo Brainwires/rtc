@@ -53,6 +53,14 @@ merged"; the first definition of a label is the one that counts. -->
 
 ## [Unreleased]
 
+### Added
+
+- **Linux eBPF XDP & TC kernel fast-path offload for TURN `ChannelData` relaying (`rtci-turn-ebpf`, `examples/turn-server`, `#180`):**
+  - Added new opt-in workspace crate `rtci-turn-ebpf` (MIT OR Apache-2.0, zero GPL/LGPL/AGPL) with an MIT-licensed BPF C program (`bpf/turn_offload.c`, using only non-GPL Linux BPF helpers) implementing bidirectional IPv4 UDP `ChannelData` header stripping/prepending, RFC 1624 incremental IPv4/UDP checksum updates, monotonic expiry enforcement, per-CPU stats (`OFFLOAD_STATS`), and `bpf_fib_lookup` + `XDP_TX` / `bpf_redirect` forwarding for both XDP (`turn_xdp`) and TC ingress (`turn_tc`).
+  - Added C-compatible `#[repr(C)]` ABI types (`rtci_turn_ebpf::abi`), pure-Rust packet-rewrite & RFC 1624 checksum reference tests (`rtci_turn_ebpf::rewrite`), Linux `aya` loader (`OffloadEngine::{None, Auto, XdpNative, XdpGeneric, Tc}` with `Auto` native-XDP-to-TC fallback), and a lightweight non-Linux stub so macOS, Windows, WASM, iOS, Android, and FreeBSD build with zero Linux dependencies while keeping `rtci-turn` 100% `#![forbid(unsafe_code)]`.
+  - Integrated `--offload <none|auto|xdp|xdp-generic|tc>`, `--offload-iface <iface>`, and `--offload-bpf <path>` into `examples/turn-server`, synchronizing kernel BPF maps alongside `FastRoutes` and logging periodic/shutdown offload stats.
+  - Added Linux CI verifier, 3-netns `veth` integration test, and `none` vs `tc` vs `xdp-generic` benchmark workflow (`.github/workflows/bench-turn-ebpf.yml`, `scripts/test-turn-ebpf-netns.py`).
+
 ## [1.0.0] - 2026-12-14
 
 First stable `1.0.0` release of `rtci` and all **26** published workspace crates, **100%

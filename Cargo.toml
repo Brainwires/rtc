@@ -22,6 +22,7 @@ members = [
     "rtci-srtp",
     "rtci-stun",
     "rtci-turn",
+    "rtci-turn-ebpf",
     "rtci-video",
     "rtci-video/interop",
     "rtci-whip",
@@ -81,6 +82,9 @@ shared = { version = "1.0.0", path = "rtci-shared", package = "rtci-shared", def
 srtp = { version = "1.0.0", path = "rtci-srtp", package = "rtci-srtp", default-features = false }
 stun = { version = "1.0.0", path = "rtci-stun", package = "rtci-stun", default-features = false }
 turn = { version = "1.0.0", path = "rtci-turn", package = "rtci-turn", default-features = false }
+# Opt-in Linux eBPF XDP/TC offload used by examples/turn-server (not published in 1.0.0; path-only
+# here so `cargo publish` drops the root crate's dev-dependency on it).
+turn-ebpf = { path = "rtci-turn-ebpf", package = "rtci-turn-ebpf" }
 # The examples' signalling helper is not published: path only, so `cargo publish` drops the
 # root crate's dev-dependency on it.
 signal = { path = "examples/signal", package = "rtci-signal" }
@@ -338,8 +342,9 @@ serde_json.workspace = true
 # examples/stun-server: IPv6-only listeners, so IPv4 and IPv6 share a port.
 socket2.workspace = true
 # examples/turn-server: the TURN server core (`rtci::turn::server`), which the library's own
-# dependency on rtci-turn leaves out.
+# dependency on rtci-turn leaves out, plus optional Linux eBPF XDP/TC offload (`rtci-turn-ebpf`).
 turn = { workspace = true, features = ["server"] }
+turn-ebpf.workspace = true
 
 # benches/peer_connection.rs: the engine's per-packet paths through two peer connections in
 # memory (issue #121), named `RTCI/...` (scripts/check-bench-names.py).
