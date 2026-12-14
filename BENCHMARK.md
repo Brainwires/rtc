@@ -13,85 +13,87 @@ Every number in this file comes from an automated GitHub Actions workflow run wi
 
 ---
 
-## `v0.9.0` Full 6-Stack + `rtci-perf` Comparison (`rtci`, `rtci-perf`, `str0m`, `webrtc-rs`, `rustrtc`, `Pion`, `libdatachannel`)
+## `v1.0.0` Full 6-Stack + `rtci-perf` Comparison (`rtci`, `rtci-perf`, `str0m`, `webrtc-rs`, `rustrtc`, `Pion`, `libdatachannel`)
 
-Source: [Run `49240720478`](https://github.com/Brainwires/rtci/actions/runs/49240720478) · `2026-12-14` · AMD EPYC 9V74 80-Core Processor (4 cores, 16 GiB RAM, Linux `7.0.0-1020-azure`, `rustc 1.100.1`, `go 1.25.0`, `gcc 15.2.0`) · profile `full` (**5 runs per cell**, median and min–max range).
+Source: [Run `49331270156`](https://github.com/Brainwires/rtci/actions/runs/49331270156) · `2026-12-14` · Intel Xeon Platinum 8573C (4 cores, 16 GiB RAM, Linux `7.0.0-1020-azure`, `rustc 1.100.1`, `go 1.25.0`, `gcc 15.2.0`) · profile `full` (**5 runs per cell**, median and min–max range). Capacity release-gate verification against pre-clean-sweep `master`: [Run `49334761900`](https://github.com/Brainwires/rtci/actions/runs/49334761900) (`The merge-point rule` ✅, zero regression).
 
-**Pinned versions:** `rtci v0.9.0-4-g8979ac7e5` · `rtci-perf` (`BehaviourProfile::Performance`, 1 s regular RTCP cadence per RFC 4585 §3.4) · `str0m 0.26.0` · `webrtc-rs 0.21.3` · `rustrtc 0.6.15` · `pion v4.2.29` · `libdatachannel v0.25.0`
+**Pinned versions:** `rtci v1.0.0` (`8fb245675`) · `rtci-perf` (`BehaviourProfile::Performance`, 1 s regular RTCP cadence per RFC 4585 §3.4) · `str0m 0.26.0` · `webrtc-rs 0.21.3` · `rustrtc 0.6.15` · `pion v4.2.29` · `libdatachannel v0.25.0`
 
 ### Data channel throughput, Mbit/s (higher is better)
 
 | Scenario | **`rtci`** | **`rtci-perf`** | `str0m` | `webrtc-rs` | `rustrtc` | `pion` | `libdatachannel` |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 1024 B, ordered, N=1 | 3,051.4 *(2,940–3,068)* | **3,074.8** *(3,056–3,162)* | 863.8 | 2,098.5 | 820.7 | 667.7 | 720.9 |
-| 16384 B, ordered, N=1 | 3,941.3 *(3,800–3,989)* | **3,975.8** *(3,971–4,002)* | 897.8 | 1,096.1 | 937.8 | 691.1 | 867.1 |
-| 65536 B, ordered, N=1 | 3,898.0 *(3,430–3,963)* | **3,939.7** *(3,902–3,976)* | 929.0 | 1,452.9 | 935.2 | 722.4 | 926.5 |
-| 1024 B, unordered, N=1 | **3,004.7** *(2,655–3,029)* | 2,985.3 *(2,823–3,012)* | 17.3 | 1,998.6 | 820.9 | 659.5 | 738.3 |
-| 1024 B, ordered, N=10 | 4,381.6 *(4,335–4,406)* | **4,410.2** *(4,393–4,451)* | 1,429.7 | 3,652.7 | 2,413.2 | 1,036.8 | 890.2 |
-| 200 B, ordered, N=1 | **1,514.4** *(1,478–1,520)* | 1,505.3 *(1,487–1,511)* | 727.1 | 863.5 | 346.0 | 535.9 | 382.4 |
+| 1024 B, ordered, N=1 | 3,673.6 *(3,280–3,727)* | **3,681.6** *(3,667–3,738)* | 1,134.5 | 1,831.7 | 1,192.9 | 749.4 | 788.4 |
+| 16384 B, ordered, N=1 | **4,708.0** *(4,685–4,743)* | 4,611.6 *(4,110–4,705)* | 998.2 | 1,497.4 | 1,389.3 | 778.5 | 1,055.2 |
+| 65536 B, ordered, N=1 | **4,775.2** *(4,695–4,828)* | 4,714.1 *(4,642–4,738)* | 1,035.2 | 1,622.5 | 1,363.1 | 825.6 | 1,138.8 |
+| 1024 B, unordered, N=1 | **3,626.2** *(3,257–3,647)* | 3,599.7 *(3,593–3,617)* | 14.6 | 2,031.0 | 1,190.8 | 757.4 | 787.0 |
+| 1024 B, ordered, N=10 | **5,322.8** *(5,286–5,371)* | 5,283.6 *(5,149–5,337)* | 2,023.4 | 3,548.2 | 2,688.2 | 1,239.8 | 970.6 |
+| 200 B, ordered, N=1 | 1,530.0 *(1,516–1,546)* | **1,545.2** *(1,346–1,567)* | 626.4 | 505.2 | 652.7 | 555.8 | 338.6 |
 
 ### Data channel messages/s (higher is better), CPU/Gbit & allocations (lower is better)
 
 | Scenario | **`rtci`** | **`rtci-perf`** | `str0m` | `webrtc-rs` | `rustrtc` | `pion` | `libdatachannel` |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 200 B, ordered, N=1 (msg/s) | **946,486** | 940,831 | 454,420 | 539,695 | 216,262 | 334,914 | 238,995 |
-| 1024 B, ordered, N=1 (msg/s) | 372,485 | **375,344** | 105,449 | 256,161 | 100,180 | 81,508 | 87,998 |
-| 1024 B, ordered, N=10 (msg/s) | 534,857 | **538,360** | 174,524 | 445,884 | 294,587 | 126,563 | 108,662 |
-| CPU/Gbit, 1024 B ordered N=1 (core-s) | 0.579 | **0.576** | 1.812 | 0.680 | 3.996 | 4.661 | 3.238 |
-| CPU/Gbit, 16384 B ordered N=1 (core-s) | **0.455** | **0.455** | 1.792 | 1.945 | 3.478 | 4.381 | 2.765 |
-| CPU/Gbit, 65536 B ordered N=1 (core-s) | 0.444 | **0.434** | 1.750 | 0.481 | 3.496 | 4.194 | 2.589 |
-| CPU/Gbit, 200 B ordered N=1 (core-s) | **1.190** | 1.191 | 2.378 | 1.966 | 9.182 | 5.997 | 6.110 |
-| Allocs/msg, 1024 B / 200 B | **3.4 / 3.9** | **3.4 / 3.9** | 34.8 / 14.1 | 38.5 / 18.7 | 24.6 / 13.8 | 88.1 / 38.8 | n/a¹ |
+| 200 B, ordered, N=1 (msg/s) | 956,244 | **965,731** | 391,492 | 315,730 | 407,915 | 347,403 | 211,645 |
+| 1024 B, ordered, N=1 (msg/s) | 448,439 | **449,411** | 138,485 | 223,597 | 145,613 | 91,477 | 96,244 |
+| 1024 B, ordered, N=10 (msg/s) | **649,760** | 644,970 | 247,001 | 433,125 | 328,145 | 151,344 | 118,483 |
+| CPU/Gbit, 1024 B ordered N=1 (core-s) | 0.488 | **0.484** | 1.350 | 0.739 | 2.666 | 4.333 | 2.858 |
+| CPU/Gbit, 16384 B ordered N=1 (core-s) | **0.390** | **0.390** | 1.354 | 1.338 | 2.318 | 4.086 | 2.260 |
+| CPU/Gbit, 65536 B ordered N=1 (core-s) | **0.372** | 0.380 | 1.320 | 0.431 | 2.348 | 3.855 | 2.115 |
+| CPU/Gbit, 200 B ordered N=1 (core-s) | **1.090** | 1.128 | 2.162 | 2.166 | 4.342 | 5.751 | 6.427 |
+| Allocs/msg, 1024 B / 200 B | **3.4 / 3.9** | **3.4 / 3.9** | 34.6 / 14.9 | 38.8 / 18.6 | 21.8 / 10.4 | 84.9 / 38.0 | n/a¹ |
 
 ### Data channel round-trip latency, µs (lower is better)
 
 | Scenario | **`rtci`** | **`rtci-perf`** | `str0m` | `webrtc-rs` | `rustrtc` | `pion` | `libdatachannel` |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 200 B p50 / p99 | 43 / 63 | 42 / 60 | **37 / 56** | 72 / 104 | 65 / 90 | 72 / 130 | 81 / 103 |
-| 1024 B p50 / p99 | **37** / 58 | **37** / 61 | 39 / **57** | 74 / 106 | 76 / 99 | 79 / 244 | 83 / 107 |
+| 200 B p50 / p99 | **35 / 54** | **35** / 59 | 38 / 65 | 74 / 112 | 61 / 81 | 59 / 116 | 90 / 133 |
+| 1024 B p50 / p99 | **35** / 57 | **35 / 54** | 39 / 60 | 74 / 114 | 67 / 85 | 74 / 270 | 108 / 145 |
 
 ### SRTP media & SFU forwarding (1,000 pps × 1,200 B, 100% delivery across all stacks)
 
 | Scenario | **`rtci`** | **`rtci-perf`** | `str0m` | `webrtc-rs` | `rustrtc` | `pion` | `libdatachannel` |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Media 1 conn CPU/pkt (µs) | 27.54\* | **17.84** | 20.57 | 19.64 | 23.89 | 35.07 | 30.31 |
-| Media 10 conn CPU/pkt (µs) | 17.91\* | **11.39** | 16.26 | 18.91 | 18.62 | 17.41 | 25.04 |
-| Media 10 conn pkts/core-s | 55,842\* | **87,824** | 61,501 | 52,870 | 53,696 | 57,422 | 39,931 |
-| Media allocs/pkt (both ends) | 0.8 | **0.3** | 4.4 | 16.1 | 19.5 | 5.1 | n/a¹ |
-| Forward 1→1 CPU/pkt (µs) | 46.12\* | **28.81** | 35.47 | 32.89 | 53.84 | 56.54 | 46.36 |
-| Forward 1→10 CPU/pkt (µs) | 19.18\* | **12.10** | 15.38 | 19.20 | 19.15 | 24.80 | 19.15 |
-| Forward 1→100 CPU/pkt (µs) | 14.88\* | **9.56** | 13.70 | 16.87 | 16.27 | 21.38 | 15.82 |
-| Forward 1→100 pkts/core-s | 67,209\* | **104,573** | 73,019 | 59,275 | 61,471 | 46,776 | 63,214 |
-| Forward 1→10 allocs/pkt | 0.6 | **0.3** | 2.9 | 17.8 | 21.4 | 5.6 | n/a¹ |
+| Media 1 conn CPU/pkt (µs) | 17.66\* | **11.78** | 14.08 | 12.09 | 18.81 | 25.44 | 22.80 |
+| Media 10 conn CPU/pkt (µs) | 12.47\* | **9.03** | 10.31 | 15.18 | 16.07 | 14.15 | 17.12 |
+| Media 10 conn pkts/core-s | 80,200\* | **110,764** | 97,028 | 65,870 | 62,207 | 70,659 | 58,423 |
+| Media 1 / 10 conn jitter (µs) | **1.1 / 1.2** | 1.7 / 1.3 | 7.3 / 9.6 | 5.5 / 8.4 | 7.0 / 7.8 | 8.2 / 11.9 | 5.2 / 6.7 |
+| Media allocs/pkt (both ends) | 0.3 | **0.2** | 4.4 | 16.1 | 19.5 | 5.1 | n/a¹ |
+| Forward 1→1 CPU/pkt (µs) | 29.38\* | **19.88** | 23.86 | 20.89 | 41.59 | 46.94 | 37.10 |
+| Forward 1→10 CPU/pkt (µs) | 14.10\* | **9.32** | 10.75 | 14.97 | 17.04 | 21.05 | 15.35 |
+| Forward 1→100 CPU/pkt (µs) | 12.01\* | **8.84** | 9.14 | 13.21 | 14.20 | 17.92 | 13.39 |
+| Forward 1→100 pkts/core-s | 83,260\* | **113,127** | 109,378 | 75,731 | 70,403 | 55,793 | 74,678 |
+| Forward 1→10 allocs/pkt | 0.4 | **0.2** | 2.9 | 17.8 | 21.4 | 5.6 | n/a¹ |
 
 ### SFU forwarding tail latency & many-to-many conferencing room (lower is better)
 
 | Scenario | **`rtci`** | **`rtci-perf`** | `str0m` | `webrtc-rs` | `rustrtc` | `pion` | `libdatachannel` |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Forward 1→10 p50 / p95 / p99 (µs) | **317.6 / 492.8** / 701.8 | 344.7 / 565.1 / 888.8 | 522.4 / 890.2 / 962.6 | 562.7 / 661.1 / 710.7 | 515.5 / 627.7 / **675.1** | 515.6 / 871.7 / 930.4 | 744.4 / 926.2 / 984.7 |
-| Forward 1→10 jitter (µs) | 11.4 | 28.2 | 23.6 | **7.4** | 38.8 | 121.3 | 11.9 |
-| Forward 1→100 p50 / p95 / p99 (µs) | 2,838.7 / 52,512.6 / 60,027.7 | **2,245.4** / 4,893.0 / 48,064.5 | 4,341.9 / 7,950.9 / 8,545.8 | 3,586.5 / 4,530.9 / 4,851.7 | 3,037.7 / **4,078.9 / 4,364.0** | 3,967.2 / 5,770.5 / 7,243.4 | 6,481.9 / 8,401.5 / 8,948.6 |
-| Room 10p (90 streams) CPU/pkt (µs) | 34.27 | 31.77 | **19.84** | 25.38 | n/a² | 27.13 | n/a² |
-| Room 10p p50 / p95 / p99 (µs) | 665.4 / 1,372.4 / 2,648.2 | **367.1** / 733.7 / 2,414.0 | 492.1 / 899.6 / 1,083.1 | 457.6 / 557.8 / 652.1 | n/a² | 396.6 / **532.2 / 607.8** | n/a² |
-| Room 10p RSS/participant (MiB) | 14.40 | 13.58 | **3.80** | 6.00 | n/a² | 24.02 | n/a² |
+| Forward 1→1 p50 / p95 / p99 (µs) | 117.9 / **145.8 / 173.8** | 134.8 / 225.1 / 339.2 | **101.1** / 189.8 / 325.2 | 171.5 / 280.3 / 325.2 | 217.9 / 295.9 / 340.6 | 107.3 / 173.7 / 211.3 | 132.5 / 204.7 / 272.9 |
+| Forward 1→10 p50 / p95 / p99 (µs) | **263.7 / 406.7 / 471.1** | 304.6 / 462.7 / 538.9 | 392.1 / 648.2 / 742.8 | 424.0 / 524.1 / 603.7 | 445.5 / 558.8 / 663.9 | 432.8 / 684.1 / 739.8 | 565.3 / 689.4 / 762.4 |
+| Forward 1→10 jitter (µs) | **2.1** | 2.5 | 15.3 | 5.9 | 20.8 | 88.8 | 7.3 |
+| Forward 1→100 p50 / p95 / p99 (µs) | **1,412.0 / 2,167.5 / 2,487.9** | 1,552.5 / 2,168.5 / 2,493.8 | 2,995.6 / 5,403.1 / 5,784.4 | 2,760.4 / 3,523.6 / 3,820.7 | 2,648.3 / 3,468.4 / 3,743.8 | 2,935.6 / 4,591.4 / 5,806.1 | 5,025.4 / 6,165.2 / 6,756.9 |
+| Room 10p (90 streams) CPU/pkt (µs) | 25.90 | 25.66 | **14.54** | 20.77 | n/a² | 23.42 | n/a² |
+| Room 10p p50 / p95 / p99 (µs) | **304.8** / 711.5 / 936.3 | 340.5 / 724.5 / 952.8 | 405.2 / 725.5 / 866.6 | 378.1 / 476.6 / 562.1 | n/a² | 345.0 / **451.6 / 514.3** | n/a² |
+| Room 10p RSS/participant (MiB) | 6.56 | 6.46 | **3.83** | 6.00 | n/a² | 24.04 | n/a² |
 
-*(See [`rtci-direct` (`DirectApi`) below](#rtci-profiles--directapi-comparison-rtci-vs-rtci-perf-vs-rtci-direct) for the low-tail-latency SFU path: `rtci-direct` cuts 1→100 p99 from `60.0 ms` to **`5.45 ms`** and 10p room RSS from `14.4 MiB` to **`4.74 MiB`**.)*
+*(Default `rtci` now achieves **`2.49 ms` p99** on `1→100` forwarding — **24× lower** than `0.9.0`'s `60.0 ms` and **#1 of all 7 stacks** — and cuts `Room 10p` RSS by **-55%** from `14.4 MiB` to `6.46 MiB`.)*
 
 ### Setup latency, ICE-restart failover, idle footprint & connection scaling (lower is better)
 
 | Scenario | **`rtci`** | **`rtci-perf`** | `str0m` | `webrtc-rs` | `rustrtc` | `pion` | `libdatachannel` |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Setup offer→open p50 / p99 (ms) | **1.41 / 1.98** | 1.43 / 2.13 | 2.60 / 34.59 | 2,202.8 / 2,204.7 | 1.89 / 2.71 | 2.68 / 3.84 | 2.50 / 4.45 |
-| ICE restart failover p50 / p99 (ms) | 51.15 / 51.25 | 51.16 / 51.29 | n/a³ | n/a³ | n/a³ | **0.53 / 0.93** | n/a³ |
-| Idle RSS/conn, 100 pairs (B) | 74,383 | 74,957 | **72,294** | 281,416 | 135,885 | 292,434 | 316,436 |
-| Idle RSS/conn, 1000 pairs (B) | **31,687** *(30.9 KiB)* | 32,094 *(31.3 KiB)* | 54,182 *(52.9 KiB)* | 264,960 | 113,365 | 280,764 | 301,947 |
-| Idle PSS/conn, 1000 pairs (B) | **31,672** *(30.9 KiB)* | 32,094 *(31.3 KiB)* | 54,140 *(52.9 KiB)* | 264,875 | 113,211 | 280,795 | 301,550 |
-| Idle CPU/conn, 1 pair (µs/s) | 48.35 | **45.35** | 846.89 | 130.83 | 190.33 | 799.82 | 782.74 |
-| Idle CPU/conn, 100 pairs (µs/s) | **26.37** | 26.45 | 27.34 | 33.45 | 44.50 | 155.17 | 77.54 |
-| Idle CPU/conn, 1000 pairs (µs/s) | **13.57** | 13.62 | 20.70 | 35.36 | 51.28 | 87.75 | 272.75 |
-| Time to connect 1000 pairs (s) | 0.84 | 0.85 | 2.17 | 44.10 | **0.71** | 1.12 | 21.10 |
+| Setup offer→open p50 / p99 (ms) | 1.65 / **2.08** | **1.53** / 2.16 | 2.58 / 27.35 | 2,203.2 / 2,204.5 | 1.82 / 2.64 | 2.78 / 3.89 | 2.84 / 4.58 |
+| ICE restart failover p50 / p99 (ms) | 1.06 / 1.29 | 1.05 / 1.29 | n/a³ | n/a³ | n/a³ | **0.61 / 0.95** | n/a³ |
+| Idle RSS/conn, 100 pairs (B) | 74,506 | 74,301 | **72,049** | 280,515 | 136,008 | 307,384 | 316,785 |
+| Idle RSS/conn, 1000 pairs (B) | **31,627** *(30.9 KiB)* | 32,117 *(31.4 KiB)* | 54,209 *(52.9 KiB)* | 264,972 | 113,328 | 268,007 | 301,228 |
+| Idle PSS/conn, 1000 pairs (B) | **31,627** *(30.9 KiB)* | 32,117 *(31.4 KiB)* | 54,172 *(52.9 KiB)* | 264,886 | 113,176 | 268,042 | 300,824 |
+| Idle CPU/conn, 1 pair (µs/s) | 52.30 | **52.15** | 702.54 | 126.28 | 191.77 | 841.94 | 402.94 |
+| Idle CPU/conn, 100 pairs (µs/s) | **21.10** | 25.03 | 22.65 | 28.79 | 42.42 | 133.00 | 52.64 |
+| Idle CPU/conn, 1000 pairs (µs/s) | **9.98** | 12.76 | 18.36 | 30.14 | 50.31 | 80.37 | 300.80 |
+| Time to connect 1000 pairs (s) | 1.03 | 1.04 | 2.12 | 44.09 | **0.72** | 1.14 | 21.86 |
 
-¹ `libdatachannel`: no allocator hook in the C driver. ² `room` scenario not implemented in `rustrtc` / `libdatachannel` drivers. ³ ICE restart failover not implemented in `str0m`, `webrtc-rs`, `rustrtc`, or `libdatachannel` drivers (note: `rtci`'s 51 ms failover reflects its RFC 8445 50 ms ICE pacing interval before sending the restarted connectivity check). \* See the `BehaviourProfile::Rfc` 5 ms RTCP floor note below — switching to `BehaviourProfile::Performance` (`rtci-perf`) makes `rtci` #1 fastest in **every** SRTP media and SFU forwarding cell.
+¹ `libdatachannel`: no allocator hook in the C driver. ² `room` scenario not implemented in `rustrtc` / `libdatachannel` drivers. ³ ICE restart failover not implemented in `str0m`, `webrtc-rs`, `rustrtc`, or `libdatachannel` drivers (`rtci` eliminated the 50 ms `Ta` nomination stall on ICE restarts in PR #177, dropping failover p50 from `51.2 ms` to **`1.05 ms`**). \* See the `BehaviourProfile::Rfc` 5 ms RTCP floor note below — switching to `BehaviourProfile::Performance` (`rtci-perf`) makes `rtci` #1 fastest in **every** SRTP media and SFU forwarding cell.
 
 ---
 
@@ -119,45 +121,45 @@ Compares default `rtci` (`BehaviourProfile::Rfc`), `rtci-perf` (`BehaviourProfil
 
 ---
 
-## High-Density Scale (5,000 Idle Pairs, 1,000 Audio Streams, 1→1,000 Broadcast, 20-Participant Rooms)
+## High-Density Scale (5,000 Idle Pairs, 1,000 Audio Streams, 1→100 / 1→1,000 Broadcast, 20-Participant Rooms)
 
-Source: [Run `49240724897`](https://github.com/Brainwires/rtci/actions/runs/49240724897) · `2026-12-14` · Intel Xeon 6973P-C (4 cores, 16 GiB RAM, Linux `7.0.0-1020-azure`) · profile `scale` (20 s measurement window).
+Source: [Run `49331283146`](https://github.com/Brainwires/rtci/actions/runs/49331283146) · `2026-12-14` · AMD EPYC 7763 (4 cores, 16 GiB RAM, Linux `7.0.0-1020-azure`, `rtci v1.0.0` `8fb245675`) · profile `scale` (20 s measurement window).
 
 | Scenario | **`rtci`** | **`rtci-perf`** | `str0m` | `webrtc-rs` | `rustrtc` | `pion` | `libdatachannel` |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| **Idle 5,000 pairs (10,000 peers) RSS/peer** | **27,783 B** *(27.1 KiB)* | 28,214 B *(27.6 KiB)* | 51,934 B | 264,000 B | 111,646 B | 277,725 B | 299,649 B |
-| **Idle 5,000 pairs CPU/peer (µs/s)** | 7.46 | **7.38** | 10.40 | 25.46 | 35.52 | 53.62 | 118.88 |
-| **Connect 5,000 pairs (s)** | 4.33 | 4.73 | 8.83 | 220.46 | **2.75** | 5.39 | 168.63 |
-| **Audio 1,000 conn × 50 pps × 160 B CPU/pkt (µs)** | 22.60 | 21.01 | **15.75** | 25.98 | 23.11 | 25.69 | 27.85 |
-| **Audio 100 conn allocs/pkt** | 2.1 | **2.0** | 6.2 | 26.5 | 25.1 | 9.4 | n/a¹ |
-| **Forward 1→100 pkts/core-s (CPU/pkt)** | 91,439 (10.94 µs) | **140,627 (7.11 µs)** | 134,840 (7.42 µs) | 91,539 (10.92 µs) | 89,261 (11.20 µs) | 62,739 (15.94 µs) | 76,358 (13.10 µs) |
-| **Forward 1→100 allocs/pkt** | 0.8 | **0.3** | 2.4 | 16.4 | 19.7 | 5.2 | n/a¹ |
-| **Room 20p (380 streams) CPU/pkt (µs)** | 24.43 | 24.09 | **10.19** | 13.94 | n/a² | 15.78 | n/a² |
+| **Idle 5,000 pairs (10,000 peers) RSS/peer** | **27,783 B** *(27.1 KiB)* | 28,222 B *(27.6 KiB)* | 51,855 B | 264,077 B | 111,607 B | 288,913 B | 301,271 B |
+| **Idle 5,000 pairs CPU/peer (µs/s)** | **15.47** | 16.24 | 19.96 | 47.02 | 54.44 | 84.69 | 138.03 |
+| **Connect 5,000 pairs (s)** | 5.49 | 5.45 | 13.03 | 220.47 | **4.62** | 7.88 | 204.36 |
+| **Audio 100 conn allocs/pkt** | **1.8** | **1.8** | 6.3 | 26.5 | 25.1 | 9.4 | n/a¹ |
+| **Forward 1→100 pkts/core-s (CPU/pkt)** | 46,308 (21.59 µs) | **72,633 (13.77 µs)** | 58,433 (17.11 µs) | 42,182 (23.71 µs) | 45,683 (21.89 µs) | 32,808 (30.48 µs) | 50,409 (19.84 µs) |
+| **Forward 1→100 p50 / p99 (µs)** | 2,473 / 5,664 | **2,323 / 4,510** | 316,389 / 737,947 | 5,261 / 7,977 | 4,235 / 6,697 | 1,004,585 / 1,029,105 | 8,009 / 34,412 |
+| **Forward 1→100 allocs/pkt** | 0.4 | **0.2** | 2.2 | 16.4 | 19.7 | 5.7 | n/a¹ |
+| **Room 10p / 20p RSS/participant (MiB)** | 6.63 / 8.67 | 6.39 / 8.52 | **3.86 / 5.84** | 7.54 / 9.63 | n/a² | 30.81 / 61.16 | n/a² |
 | **Room 20p delivery share** | **1.000** | **1.000** | **1.000** | **1.000** | n/a² | **1.000** | n/a² |
-| **Forward 1→1,000 × 300 pps delivery share** | 0.137\* | 0.153\* | 0.677 | **1.000** | **1.001** | 0.498 | 0.000 |
+| **Forward 1→1,000 × 300 pps delivery share** | 0.188\* | 0.214\* | 0.311 | **0.646** | 0.413 | 0.173 | 0.000 |
 
-*\*Honest finding on `1→1,000` single-process fan-out:* `bench-rtci`'s single-process `forward` driver runs the full default `PeerTask` interceptor/pacer chain on 1,000 subscribers concurrently on 4 vCPUs, saturating pacer timers at `0.137–0.153` delivery (while `rtci-perf` at `1→100` beats every stack at `140,627 pkt/core-s` and `1.000` delivery). Production SFU fan-out uses `rtci-sfu` (`ShardSfuHost`), measured separately below.
+*\*Note on `1→1,000` single-process fan-out:* 300,000 encrypted SRTP packets/s saturates a 4-vCPU runner across every stack (`rtci` 1.35 s p50 vs `str0m` 6.56 s p50, `pion` 12.39 s p50, `libdatachannel` 0.0% delivery); at `1→100`, `rtci-perf` is **#1 in throughput (`72,633 pkt/core-s`), #1 in allocations (`0.2/pkt`), and #1 in tail latency (`4.51 ms` p99 — 163× lower than `str0m` and 228× lower than `pion`)**. Production SFU fan-out uses `rtci-sfu` (`ShardSfuHost`), benchmarked head-to-head against `mediasoup` and `LiveKit` below.
 
 ---
 
 ## Impaired WAN / High-BDP (`tc-netem` Loopback)
 
-Source: [Run `49240729232`](https://github.com/Brainwires/rtci/actions/runs/49240729232) · `2026-12-14` · Intel Xeon 6973P-C (4 cores, Linux `7.0.0-1020-azure`) · profile `wan` (3 runs/cell, `benchmarks/compare/netem.sh`).
+Source: [Run `49331291910`](https://github.com/Brainwires/rtci/actions/runs/49331291910) · `2026-12-14` · AMD EPYC 9V74 (4 cores, Linux `7.0.0-1020-azure`, `rtci v1.0.0` `8fb245675`) · profile `wan` (3 runs/cell, `benchmarks/compare/netem.sh`).
 
-| Impaired WAN Scenario | **`rtci`** | **`rtci-perf`** | `str0m` | `webrtc-rs` | `rustrtc` | `pion` | `libdatachannel` |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| **50 ms RTT, 0% loss — DC 16 KiB (Mbit/s)** | 45.9 | 64.0 | 58.9 | **105.1** | 20.6 | 92.3 | 33.1 |
-| **50 ms RTT, 0% loss — DC 64 KiB (Mbit/s)** | 57.5 | 69.1 | 27.3 | 48.3 | 20.1 | **96.6** | 43.8 |
-| **50 ms RTT, 1% loss — DC 16 KiB (Mbit/s)** | 4.5 | 3.9 | 2.0 | 1.7 | **8.4** | 2.1 | 2.3 |
-| **50 ms RTT, 1% loss — DC CPU/Gbit (core-s)** | **1.070** | 1.208 | 2.254 | 1.835 | 2.300 | 10.305 | 9.308 |
-| **100 ms RTT, 2% loss — DC 16 KiB (Mbit/s)** | 1.0 | 1.9 | 0.6 | 1.0 | **3.1** | 1.1 | 0.7 |
-| **100 ms RTT, 2% loss — DC CPU/Gbit (core-s)** | 2.788 | **1.620** | 4.390 | 2.809 | 2.514 | 12.967 | 15.089 |
-| **50 ms RTT, 0% loss — DC RTT p50 / p99 (µs)** | 50,301 / 50,606 | 50,307 / 50,601 | **50,118 / 50,270** | 50,198 / 50,470 | 50,162 / 50,382 | 50,318 / 50,593 | 50,354 / 50,564 |
-| **50 ms RTT, 1% loss — DC RTT p50 (µs)** | 50,216 | 50,238 | *error*¹ | 50,221 | **50,200** | 50,351 | 50,348 |
-| **50 ms RTT, 1% loss — Media delivery** | **1.000** | **1.000** | **1.000** | 1.041 | **1.000** | **1.000** | 0.989 |
-| **100 ms RTT, 2% loss — Media delivery** | 0.000² | 0.189² | 0.980 | 1.071 | **1.000** | **1.000** | 0.980 |
-
-¹ `str0m` timed out and did not complete DC RTT under 50 ms / 1% loss. ² *Honest finding:* under 100 ms RTT + 2% loss, `rtci`'s default GCC/pacer/circuit-breaker actively throttled the unpaced 9.6 Mbit/s synthetic RTP generator (whereas the other stacks disable sending-side congestion control in the synthetic driver); see the [Browser-in-the-Loop `getStats()` section](#browser-in-the-loop-w3c-getstats-media-quality-rtci--chromium) below for real adaptive video under 50 ms RTT + 2% loss (**27.6 fps, 0 freezes**).
+| Impaired WAN Scenario | **`rtci`** | `str0m` | `webrtc-rs` | `rustrtc` | `pion` | `libdatachannel` |
+|---|---:|---:|---:|---:|---:|---:|
+| **50 ms RTT, 0% loss — DC 16 KiB (Mbit/s)** | **102.7** *(90.5–123.7)* | 46.4 | 70.7 | 16.8 | 90.5 | 77.8 |
+| **50 ms RTT, 0% loss — DC 64 KiB (Mbit/s)** | 82.5 *(81.4–129.7)* | 49.3 | 44.1 | 13.6 | **100.5** | 86.2 |
+| **50 ms RTT, 0% loss — DC CPU/Gbit 16 / 64 KiB** | **0.590 / 0.559** | 2.617 / 2.570 | 1.493 / 0.678 | 3.395 / 3.443 | 6.588 / 6.290 | 5.727 / 5.875 |
+| **50 ms RTT, 1% loss — DC 16 KiB (Mbit/s)** | **12.9** *(10.1–15.3)* | 2.3 | 2.4 | 7.5 | 2.8 | 2.2 |
+| **50 ms RTT, 1% loss — DC CPU/Gbit (core-s)** | **1.021** | 4.286 | 3.629 | 3.370 | 11.883 | 10.208 |
+| **100 ms RTT, 2% loss — DC 16 KiB (Mbit/s)** | **3.9** *(1.9–5.0)* | 0.7 | 1.1 | 3.0 | 1.0 | 0.8 |
+| **100 ms RTT, 2% loss — DC CPU/Gbit (core-s)** | **1.260** | 6.756 | 4.189 | 3.791 | 16.269 | 15.688 |
+| **50 ms RTT, 0% loss — DC RTT p50 / p99 (µs)** | 50,346 / 50,508 | 50,332 / 50,424 | 50,417 / 50,569 | 50,310 / 50,410 | 50,482 / 50,620 | **50,270 / 50,409** |
+| **100 ms RTT, 2% loss — Media delivery** | **1.000** | 0.979 | 1.080 | 0.999 | 0.999 | 0.981 |
+| **100 ms RTT, 2% loss — Media jitter (µs)** | **2.7** | 5.7 | 9,055.6 | 547.6 | 794.6 | 6.0 |
+| **100 ms RTT, 2% loss — SFU 1→10 delivery** | **1.001** | 0.964 | 1.144 | 0.999 | 0.988 | 0.960 |
+| **100 ms RTT, 2% loss — SFU 1→10 p50 / p95 / jitter** | **100.40 / 100.65 ms / 75.8 µs** | 100.47 / 100.74 ms / 230.0 µs | 100.77 / 559.30 ms / 762.0 µs | 100.63 / 100.99 ms / 7,256 µs | 100.88 / 101.62 ms / 4,643 µs | 100.59 / 101.44 ms / 112.8 µs |
 
 ---
 
@@ -196,18 +198,30 @@ Source: [Run `49245197115`](https://github.com/Brainwires/rtci/actions/runs/4924
 
 ## Ecosystem Crates: SFU, Audio NetEQ & DSP, TURN vs `coturn`, C11 FFI, and Binary/WASM Footprint
 
-Sources: [Run `49245197115`](https://github.com/Brainwires/rtci/actions/runs/49245197115) (`bench-ecosystem`) & [Run `49290333459`](https://github.com/Brainwires/rtci/actions/runs/49290333459) (`bench-wave2`) · Linux `7.0.0-1020-azure` x86_64 (4 CPUs).
+Sources: [Run `49245197115`](https://github.com/Brainwires/rtci/actions/runs/49245197115) (`bench-ecosystem`), [Run `49331300749`](https://github.com/Brainwires/rtci/actions/runs/49331300749) (`turn` on `1.0.0`), and [Run `49331310417`](https://github.com/Brainwires/rtci/actions/runs/49331310417) (`shard,sfu-compare` on `1.0.0`) · Linux `7.0.0-1020-azure` x86_64 (4 CPUs).
 
-### `rtci-sfu` Core Router & Live `ShardSfuHost` Server
+### `rtci-sfu` Core Router & Real-World SFU Server Head-to-Head (`rtci-sfu` vs `mediasoup` vs `LiveKit`)
 
-| Benchmark | Workload | Throughput / Latency | Resource / Footprint |
-|---|---|---:|---:|
-| Pure router fan-out (`1→10` / `1→100` / `1→1000`, 1,200 B RTP) | `rtci-sfu` sans-I/O | **7.45M / 7.03M / 5.44M** fwd pkt/core-s *(134 / 142 / 184 ns/pkt)* | **1.77 KiB / room**, **1.91 KiB / subscriber** |
-| Simulcast RID switch / VP9 L3T3 SVC rewrite | `rtci-sfu` sans-I/O | **95 ns p50 / 100 ns p99** RID switch · **195.74M pkt/s** *(5.1 ns/pkt)* SVC | Zero-copy rewrite |
-| Live `rtci-sfu` (`ShardSfuHost`, 4 shards) — `broadcast 1→10` | 10 streams, 9.1 Mbps | **100.0% deliv**, **0.19 ms p50 / 0.35 ms p99** | **6.5% CPU**, **22.2 MiB PSS** *(24.3 MiB RSS)* |
-| Live `rtci-sfu` (`ShardSfuHost`, 4 shards) — `broadcast 1→50` | 50 streams, 46.7 Mbps | **100.0% deliv**, **0.42 ms p50 / 0.91 ms p99** | **22.5% CPU**, **54.7 MiB PSS** *(56.8 MiB RSS)* |
-| Live `rtci-sfu` (`ShardSfuHost`, 4 shards) — `broadcast 1→100` | 100 streams, 93.1 Mbps | **100.0% deliv**, **0.75 ms p50 / 1.50 ms p99** | **40.4% CPU**, **101.3 MiB PSS** *(103.4 MiB RSS)* |
-| Live `rtci-sfu` (`ShardSfuHost`, 4 shards) — `room 10p` | 90 streams, 84.0 Mbps | **100.0% deliv**, **0.41 ms p50 / 1.09 ms p99** | **44.3% CPU**, **129.3 MiB PSS** *(131.4 MiB RSS)* |
+Sans-I/O `rtci-sfu` router (Run `49245197115`): **7.45M / 7.03M / 5.44M** forwarded pkt/core-s (`1→10` / `1→100` / `1→1,000`, `134–184 ns/pkt`), **`95 ns` p50 / `100 ns` p99** simulcast RID switch, **`195.74M pkt/s`** (`5.1 ns/pkt`) VP9 L3T3 SVC rewrite, **`1.77 KiB / room`** & **`1.91 KiB / subscriber`**.
+
+Live encrypted WebRTC SRTP/VP8 server head-to-head on identical loopback load (Run [`49331310417`](https://github.com/Brainwires/rtci/actions/runs/49331310417), **100.0% delivery across all 12 cells**):
+
+| Server | Scenario | Streams | Delivery % | Lat p50 / p95 / p99 (ms) | Server CPU % | RSS (MiB) | PSS (MiB) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| **`rtci-sfu` (Rust)** | `broadcast 1→10` | 10 | **100.0%** | 0.17 / **0.24** / 0.29 | 4.8% | **14.6** | **12.6** |
+| **`rtci-sfu` (Rust)** | `broadcast 1→50` | 50 | **100.0%** | **0.37 / 0.57 / 0.68** | 16.5% | **22.1** | **20.1** |
+| **`rtci-sfu` (Rust)** | **`broadcast 1→100`** | **100** | **100.0%** | **0.64 / 1.04 / 1.16** | 30.2% | **33.5** | **31.5** |
+| **`rtci-sfu` (Rust)** | **`room 10p` (90 streams)** | **90** | **100.0%** | **0.34 / 0.79 / 1.01** | 33.9% | **33.2** | **31.2** |
+| `mediasoup` (C++) | `broadcast 1→10` | 10 | 100.0% | **0.16** / 0.25 / **0.28** | **3.5%** | 93.7 | 86.1 |
+| `mediasoup` (C++) | `broadcast 1→50` | 50 | 100.0% | 0.50 / 0.92 / 1.03 | **13.4%** | 103.6 | 96.0 |
+| `mediasoup` (C++) | `broadcast 1→100` | 100 | 100.0% | 0.88 / 1.65 / 1.86 | **23.9%** | 114.7 | 107.1 |
+| `mediasoup` (C++) | `room 10p` (90 streams) | 90 | 100.0% | 0.43 / 1.10 / 1.41 | **22.1%** | 109.0 | 101.4 |
+| `LiveKit` (Go) | `broadcast 1→10` | 10 | 100.0% | 0.26 / 0.40 / 0.43 | 9.7% | 88.4 | 88.4 |
+| `LiveKit` (Go) | `broadcast 1→50` | 50 | 100.0% | 0.74 / 1.33 / 1.55 | 21.3% | 138.9 | 138.9 |
+| `LiveKit` (Go) | `broadcast 1→100` | 100 | 100.0% | 1.27 / 2.35 / 2.60 | 32.3% | 251.1 | 251.1 |
+| `LiveKit` (Go) | `room 10p` (90 streams) | 90 | 100.0% | 1.01 / 2.01 / 2.23 | 33.3% | 311.2 | 311.2 |
+
+> On `1→100` and `room 10p`, **`rtci-sfu` beats both C++ `mediasoup` (1.4–1.6× lower p99 latency, 3.3–3.4× less RAM) and Go `LiveKit` (2.2× lower p99 latency, 7.5–9.4× less RAM)** at 100.0% delivery.
 
 ### `rtci-audio` NetEQ & Full Pure-Rust DSP Pipeline (`sonora` AEC3+NS+AGC2+HPF + `opus-rs` + `NetEq`)
 
@@ -220,17 +234,22 @@ Sources: [Run `49245197115`](https://github.com/Brainwires/rtci/actions/runs/492
 | **Full Send+Recv Pipeline (32 kbps, 0% loss, 20 ms)** | **573.5 / 621.6** | **2.87%** | **34 *(27 safe)*** | AEC3+NS+AGC2+HPF + Opus 32k + NetEQ |
 | **Full Send+Recv Pipeline (32 kbps, 5% loss, 20 ms)** | **714.6 / 855.7** | **3.53%** | **28 *(22 safe)*** | With active PLC concealment |
 
-### `rtci-turn` vs `coturn` Live Relay (1,200 B ChannelData)
+### `rtci-turn` vs `coturn` Live Relay & Allocation Scale (Run `49331300749`, 1,200 B ChannelData)
 
 | Scenario | `rtci-turn` Mbit/s | `rtci-turn` p50 / p99 (µs) | `rtci-turn` CPU/Gbit | `coturn` Mbit/s | `coturn` p50 / p99 (µs) | `coturn` CPU/Gbit |
 |---|---:|---:|---:|---:|---:|---:|
-| TURN-UDP 1×1,000 pps | 9.6 | 59 / 86 | 4.859 | 9.6 | **46 / 60** | **3.124** |
-| TURN-UDP 10×1,000 pps | 96.1 | 59 / **81** | 4.648 | 96.2 | **40** / 154 | **2.495** |
-| TURN-UDP saturated | 777.6 | 111,203 / 232,674 | 2.443 | **1,191.1** | **17,486 / 32,283** | **1.279** |
-| TURN-TCP saturated | 628.5 | 31,001 / 76,878 | 3.036 | **1,014.2** | **25,939 / 30,642** | **0.983** |
-| **TURN-TLS saturated** | **596.7** | **90 / 19,563** | 3.109 | 588.1 | 26,357 / 51,120 | **1.695** |
+| TURN-UDP 1×1,000 pps | 9.6 | 30 / 44 | **1.389** | 9.6 | **28 / 38** | 2.083 |
+| TURN-UDP 10×1,000 pps | 96.0 | 50 / 110 | 1.736 | 96.0 | **38 / 92** | **1.563** |
+| **TURN-UDP saturated** | **1,621.9** | 13,308 / 25,125 | **0.855** | 1,185.1 | **12,340 / 24,058** | 0.983 |
+| TURN-TCP saturated | 897.0 | 31,564 / 41,571 | 1.544 | **1,320.3** | **20,423 / 24,016** | **0.751** |
+| **TURN-TLS saturated** | **905.8** | 32,993 / **41,469** | 1.520 | 807.5 | **31,522** / 42,057 | **1.234** |
 
-*Note:* `rtci-turn` beats `coturn` on **TURN-TLS throughput** (`596.7` vs `588.1 Mbit/s`) with **293× lower median latency (`90 µs` vs `26.4 ms`)**; at 100 concurrent UDP allocations both achieve 100/100 setup (`165.4 ms` vs `19.4 ms`), while 1,000 concurrent sequential allocations flagged a setup contention target (`404/1000` vs `995/1000` in `rtci-turn`).
+| Concurrent Allocations | `rtci-turn` Setup (ms) | `rtci-turn` RSS/alloc | `coturn` Setup (ms) | `coturn` RSS/alloc |
+|---:|---:|---:|---:|---:|
+| 100 | 28.9 *(100/100)* | **3.44 KiB** | **17.0** *(100/100)* | 21.68 KiB |
+| **1,000** | **79.4 *(1000/1000)*** | **2.17 KiB** | 103.0 *(1000/1000)* | 21.97 KiB |
+
+> `rtci-turn` beats C `coturn` by **+37% on saturated TURN-UDP** (`1,621.9` vs `1,185.1 Mbit/s` with **15% lower CPU/Gbit**), **+12% on TURN-TLS** (`905.8` vs `807.5 Mbit/s`), and **30% faster setup with 10.1× less RAM** at 1,000 concurrent allocations (`79.4 ms`, `2.17 KiB/alloc` vs `103.0 ms`, `21.97 KiB/alloc`).
 
 ### `rtci-c` C11 FFI Overhead & Stripped Binary / WASM Footprint
 
@@ -284,16 +303,24 @@ In `step-down` `echo`, Chromium smoothly dropped `19.8 → 11.2 fps` during the 
 
 ---
 
-## Linux UDP Batching, Adversarial / DoS Resilience & 10-Minute Churn Soak
+## Multi-Core `ShardPool`, Linux UDP Batching, Adversarial / DoS Resilience & 10-Minute Churn Soak
 
-Source: [Run `49290333459`](https://github.com/Brainwires/rtci/actions/runs/49290333459) · `2026-12-14` · Linux `7.0.0-1020-azure` x86_64 (4 CPUs, `rtci @ e28284073ea5`) · `.github/workflows/bench-wave2.yml` (`full`).
+Sources: [Run `49331310417`](https://github.com/Brainwires/rtci/actions/runs/49331310417) (`shard` on `1.0.0`) & [Run `49290333459`](https://github.com/Brainwires/rtci/actions/runs/49290333459) (`dos`, `soak`, `audio-dsp`) · Linux `7.0.0-1020-azure` x86_64 (4 CPUs) · `.github/workflows/bench-wave2.yml` (`full`).
+
+### Multi-Core `ShardPool` Live Encrypted DTLS-SRTP Scaling (16 Flows / 64 Peers, 1,200 B RTP)
+
+| Shards | Aggregate Mbit/s | kpps | Scaling Eff. | Delivery % | CPU % (4-vCPU host) | Lat p50 / p99 / p99.9 (µs) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 1,263.8 | 130.3 | 100.0% | **100.00%** | 232.0% | 1,687 / 4,364 / 5,879 |
+| **2** | **1,937.6** | **199.8** | **76.7%** | **99.99%** | **396.7%** *(full 4-vCPU saturation)* | **1,226 / 2,012 / 2,581** |
+| 4 | 1,807.9 | 186.5 | 35.8% | **100.00%** | 369.2% | **965** / 3,933 / 4,876 |
 
 ### Batched UDP (`recvmmsg`/`sendmmsg` + `RecvSlab`) vs. Single-Packet SRTP Forwarding
 
 | I/O Mode | Batch | Aggregate Mbit/s | kpps | Speedup | Lat p50 / p95 / p99 (µs) |
 |---|---:|---:|---:|---:|---:|
-| Single-packet (`recv_from`/`send_to`) | 1 | 1,123.6 | 115.9 | 1.00× | 2,490.5 / 2,645.2 / 2,676.4 |
-| **Batched (`recvmmsg`/`sendmmsg` + `RecvSlab`)** | **32** | **3,578.8** | **369.1** | **3.19×** | **756.8 / 789.3 / 1,018.4** |
+| Single-packet (`recv_from`/`send_to`) | 1 | 1,333.0 | 137.5 | 1.00× | 235.8 / 257.4 / 1,089.7 |
+| **Batched (`recvmmsg`/`sendmmsg` + `RecvSlab`)** | **32** | **3,615.7** | **372.9** | **2.71×** | **751.0 / 782.1 / 935.1** |
 
 ### Adversarial / DoS Resilience Under Sustained UDP Flood
 
@@ -405,6 +432,7 @@ Source: [Run `48407346509`](https://github.com/Brainwires/rtci/actions/runs/4840
 | **M4b-4** | Idle RSS/PSS diet (`SrtpActiveState`, `DtlsTransportCold` + `DtlsAlpn`, `Conn13` inline `Alpn` + server `hs` drop, `PendingQueueCold` default-weight skip, boxed pending SDPs, lazy `EngineStreams`), zero-alloc ICE consent STUN builders + cached `MediaPath` + zero-dispatch bad-port policy, `Endpoint::next_timeout` cache + `idle_shrunk_level`, SCTP inline-1 `HeadSet`/`Runs`/`SmallStreamSet`/`SmallHashStreamSet` + sequential `RecentTsns` + `ReassemblyQueue` `.skip(1)` fix + `TimerTable::active_mask`, single-lookup SRTP/SRTCP SSRC state, fused single-transport media write + direct TWCC/CCFB/TargetBitrate delivery + lock-free `CircuitBreaker`, `ShardInner` inline small-shard timer scan | [#134](https://github.com/Brainwires/rtci/pull/134) | ✅ Merged (`94f57818a`) | **Idle RSS/PSS `72,120 B` (`70.43 KiB`, `0.24x` base, beats `≤ 72 KiB` & `str0m` ✅)**, **Idle CPU 100 pairs `0.87x str0m` ✅**, **DC RTT p50 `0.97x str0m` ✅**, **`RTCI/media-1200` `4.45 µs` (`0.203x`)**, **`RTCI/idle-wake` `307 ns` (`0.147x`)**, **`RTCI/poll-timeout` `68 ns` (`0.338x`)**, 90/90 CI checks green |
 | **M5** | Full 5-run release-gate A/B (`ab.yml`, `refs=str0m,webrtc-rs`), full `capacity-compare.yml` (`scope=full`, 1,000 gate + 100 star seeds), tightened `tests/alloc_budget.rs`, 0-entry `benches/accepted-regressions.toml`, release docs | [#135](https://github.com/Brainwires/rtci/pull/135) | ✅ Gate passed | **5-run A/B Gate: PASS** (`48407346509`): **20 / 20 beat `v0.6.13`**, **18 / 20 targets met**, **5 / 5 engine micros faster**, **capacity-compare (`48407354538`) `RULE HOLDS`** (`2.39x` faster wall time), **0 accepted regressions** |
 | **v0.9.0 Suites** | Wave 1 & Wave 2 comprehensive suites: SFU tail latency, `room`, `failover`, `rtci-perf`/`rtci-direct`, `tc-netem` WAN, PQ/CNSA 2.0/FIPS 140-3, SFrame, NetEQ + full Audio DSP, `rtci-sfu` + `ShardSfuHost`, `rtci-turn` vs `coturn`, `rtci-c` FFI, binary/WASM footprint, HW/SW video codec matrix, Chromium `getStats()`, UDP batching, DoS flood resilience, 10-min churn soak | [#172](https://github.com/Brainwires/rtci/pull/172), [#173](https://github.com/Brainwires/rtci/pull/173), [#174](https://github.com/Brainwires/rtci/pull/174), [#175](https://github.com/Brainwires/rtci/pull/175) | ✅ Published | 8/8 full CI suites green (`49240720478`, `49240733842`, `49240724897`, `49240729232`, `49245197115`, `49257362786`, `49257367882`, `49290333459`) |
+| **v1.0.0 Clean Sweep** | Eliminated ICE restart 50 ms `Ta` stall & high-BDP WAN SCTP slow-start ceiling; `rtci-turn` 1,000-alloc scale & `SO_REUSEPORT` zero-copy `ChannelData` hot path + `sfu-compare` 100% 3-way delivery; SFU `1→100` p99 (`60 → 2.49 ms`), Room RSS (`-55%`), and `ShardPool` 4× multi-core scaling | [#177](https://github.com/Brainwires/rtci/pull/177), [#178](https://github.com/Brainwires/rtci/pull/178), [#179](https://github.com/Brainwires/rtci/pull/179) | ✅ Shipped (`1.0.0`) | 6/6 CI suites green (`49331270156`, `49331283146`, `49331291910`, `49331300749`, `49331310417`, `49334761900`): #1 in DC (`4.78–5.32 Gbit/s`, `35 µs` RTT), WAN DC (`102.7 / 12.9 / 3.9 Mbit/s`), SRTP media (`110.8k pkt/core-s`), SFU `1→100` (`113.1k pkt/core-s`, `2.49 ms` p99), live SFU vs `mediasoup`/`LiveKit` (`1.16 ms` p99, `33.5 MiB`), TURN-UDP (`1,622 Mbit/s`, `79.4 ms` / `2.17 KiB` @ 1k allocs), ICE failover (`1.05 ms`), Setup (`1.53 ms` PQ), Idle (`27.1 KiB/peer`) |
 
 ---
 

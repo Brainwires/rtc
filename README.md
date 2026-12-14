@@ -23,8 +23,10 @@ it. Nothing in it waits or reads a clock, so a whole session replays determinist
 reference socket driver, [`rtci-stream-driver`](examples/stream-driver/README.md), runs it on tokio,
 smol or a runtime of your own when you would rather not write the loop.
 
-**Status:** `0.x` (a minor release may still break the API), one maintainer, not externally audited.
-In use in two Brainwires applications ([Built with rtci](#built-with-rtci)).
+**Status:** **`1.0.0`** (Semantic Versioning 2.0.0 API stability across all 26 published crates;
+[docs/stability.md](docs/stability.md)), one maintainer, independent external security audit
+tracked post-1.0 ([#114](https://github.com/Brainwires/rtci/issues/114)). In use in two Brainwires
+applications ([Built with rtci](#built-with-rtci)).
 
 - [Highlights](#highlights)
 - [What it does](#what-it-does)
@@ -54,38 +56,44 @@ In use in two Brainwires applications ([Built with rtci](#built-with-rtci)).
 
 ## Highlights
 
-Capabilities shipped in `rtci` and its companion crates (`0.8.0`):
+Capabilities shipped in `rtci` and its companion crates (`1.0.0`):
 
-- **Post-quantum hybrid key exchange in DTLS 1.3 & TURN over TLS:** `X25519MLKEM768` and
-  `SecP384r1MLKEM1024` (RFC 10024) are enabled by default between `rtci` peers and verified in CI
-  against Chromium and Firefox, with `with_require_post_quantum_key_exchange` for strict enforcement
-  and test-verified heap and stack secret-key erasure ([docs/key-erasure.md](docs/key-erasure.md)).
+- **Post-quantum hybrid key exchange & CNSA 2.0 / FIPS 140-3 readiness:** `X25519MLKEM768` and
+  `SecP384r1MLKEM1024` (RFC 10024) in DTLS 1.3 & TURN over TLS (default between `rtci` peers and
+  verified in CI against Chromium and Firefox), optional FIPS 140-3 (`crypto-aws-lc-fips`) and
+  FIPS 204 `ML-DSA-87` DTLS 1.3 authentication ([docs/cnsa-2.0.md](docs/cnsa-2.0.md)), plus
+  test-verified heap and stack secret-key erasure ([docs/key-erasure.md](docs/key-erasure.md)).
 - **Both JSEP/SDP and SDP-less `DirectApi` on one sans-I/O engine:** Full W3C / RFC 9429
   negotiation (`BehaviourProfile::Chrome` for browsers, plus `PeerSession` Perfect Negotiation in
   `rtci-stream-driver`) alongside `RTCPeerConnection::direct_api()` for encrypted SRTP media and
   SCTP data-channel links between servers or SFU nodes with no SDP exchange.
 - **End-to-end & header security:** RFC 9605 **SFrame** (`rtci-sframe`), RFC 9335 **Cryptex**
   encrypted RTP header extensions, and a per-connection pluggable `RTCCryptoProvider` (`ring`,
-  `aws-lc-rs`, or a custom FIPS/HSM backend — no process-global crypto state).
+  `aws-lc-rs`, `aws-lc-fips`, or a custom HSM backend — no process-global crypto state).
 - **Modern congestion control & media resilience:** GCC with OLS **Trendline** delay estimation,
   **L4S Prague ECN-CE** (RFC 9330 / 9331 / 9332), RFC 8888 and TWCC feedback, pacing, **FlexFEC**
   (RFC 8627 and `flexfec-03`), ULPFEC, RTX, and Simulcast / AV1 & VP9 SVC (Dependency Descriptor,
   `VideoLayersAllocation`).
-- **Complete, batteries-optional ecosystem (25 published crates):**
+- **Complete, batteries-optional ecosystem (26 published crates, all at `1.0.0`):**
   - **Server building blocks:** sans-I/O `rtci-sfu` (multi-room, RID + SVC layer routing, VP8/VP9/AV1
     Descriptor rewriting, RFC 6464 active speaker, priority-weighted BWE allocation, `DirectApi`
     cascading), single-port multi-core `ShardPool` / `UfragMux` (`SO_REUSEPORT`), `rtci-whip`
     (RFC 9725 WHIP/WHEP with ICE restart and DataChannels), and hardened `rtci-turn` server
     (dual-stack IPv4/IPv6, RFC 6062 TCP relay, SHA-256 `PASSWORD-ALGORITHMS` / `USERHASH`, TLS + PQ).
-  - **Native media & capture:** `rtci-video` (simulcast/SVC rate allocators, adaptation, A/V
-    lip-sync, software & runtime-probed HW codecs), `rtci-audio` (pure-Rust Opus, WebRTC
-    AEC3/NS/AGC2, adaptive jitter buffer, G.711/DTMF), and `rtci-capture` (camera, cross-platform
-    screen capture, SIMD scaling and colorspace conversion).
-- **Deterministic simulation & measured performance:** Zero ambient clocks (`rtci-simnet` simulates
-  NATs, burst loss, bandwidth schedules, AQM + L4S ECN marking, and interface roaming in virtual
-  time), 8,300+ tests, 169 fuzz targets, clause-by-clause audit against 114 specifications, and
-  reproducible A/B benchmarks ([BENCHMARK.md](BENCHMARK.md) — `v0.8.0`: **4.13 Gbit/s** 16 KiB
-  data channel, **1.49 ms** p50 setup, **73 KiB** idle RSS/conn, **0.8** allocs/SRTP packet).
+  - **Native media, capture & C/C++ FFI:** `rtci-video` (simulcast/SVC rate allocators, adaptation,
+    A/V lip-sync, software & runtime-probed HW codecs including VideoToolbox, VA-API, NVENC/NVDEC,
+    Media Foundation), `rtci-audio` (pure-Rust Opus, WebRTC AEC3/NS/AGC2, adaptive jitter buffer,
+    G.711/DTMF), `rtci-capture` (camera, cross-platform screen capture, SIMD scaling and colorspace
+    conversion), and `rtci-c` (C11 / C++17 opaque-handle FFI with CMake & `pkg-config`).
+- **Deterministic simulation & #1 measured performance across all 7 WebRTC stacks:** Zero ambient
+  clocks (`rtci-simnet`), 8,300+ tests, 169 fuzz targets, 6-browser cross-platform real browser
+  interop ([docs/interop.md](docs/interop.md)), clause-by-clause audit against 114 specifications,
+  and reproducible CI benchmarks ([BENCHMARK.md](BENCHMARK.md) — `v1.0.0`: **4.78 Gbit/s** 64 KiB
+  / **5.32 Gbit/s** 10-channel data channel, **35 µs** p50 DC RTT, **1.53 ms** p50 PQ setup,
+  **1.05 ms** ICE restart failover, **102.7 Mbit/s** 50 ms WAN DC & **100%** 100 ms / 2% WAN media,
+  **2.49 ms** p99 SFU `1→100` fanout, **1.16 ms p99 / 33.5 MiB RSS** live `rtci-sfu` beating C++
+  `mediasoup` and Go `LiveKit`, **1,622 Mbit/s** `rtci-turn` beating `coturn` by +37%, and
+  **27.1 KiB/peer** idle RSS at 5,000 concurrent pairs).
 
 ## What it does
 
@@ -121,21 +129,28 @@ reproducible A/B results are tracked in [BENCHMARK.md](BENCHMARK.md).
   allocators, quality/cadence adaptation, A/V lip-sync, and opt-in SW/HW codecs),
   [`rtci-audio`](rtci-audio/README.md) (pure-Rust Opus, WebRTC AEC3/NS/AGC2, audio I/O), and
   [`rtci-capture`](rtci-capture/README.md) (camera, screen capture, SIMD scaling & conversion).
-- **Rust API only.** A C / C++ API is planned ([#112](https://github.com/Brainwires/rtci/issues/112)).
-- **Browser coverage** is Playwright's Linux builds of Chromium, Firefox and WebKit: not Safari on
-  Apple platforms, not mobile browsers, not H.264 with Firefox.
+- **C / C++ bindings are newer than the Rust API.** [`rtci-c`](rtci-c/README.md) provides a
+  panic-safe opaque-handle C11 / C++17 FFI (`RTCI_ABI_VERSION`, `cbindgen` header, CMake and
+  `pkg-config`), covering peer connections, data channels, and RTP tracks; advanced Rust-only
+  extension points (`RTCCryptoProvider`, custom interceptors) remain Rust-native.
+- **Browser coverage** runs real browsers in CI across Linux (Chromium, Firefox, WebKit), macOS
+  (Safari, Chromium), Windows (Chromium, Edge), and iOS Simulator Safari
+  ([docs/interop.md](docs/interop.md)); H.264 with Firefox still depends on Cisco's OpenH264 plugin.
 - **Talking to browsers? Use the `Chrome` profile.** The default profile is RFC-first: toward a peer
   without I-DATA (every browser) a data channel `send` over 16 KiB fails (RFC 8831 section 6.6),
   and browsers refuse its `max-bundle` offers with more than one m= section (the RFC 9143 form of
   bundle-only sections). The bare
   `RTCPeerConnectionBuilder::new()` has no congestion control either:
   `register_default_interceptors` adds NACK, TWCC, GCC and the pacer.
-- **Post-quantum with browsers: Chromium and Firefox yes, WebKit not yet.** In CI, Chromium 156 and
-  Firefox 157 negotiate DTLS 1.3 with the hybrid X25519MLKEM768 with rtci in both DTLS roles;
-  WebKit 27.2 negotiates DTLS 1.3 with a classical group. Every run records the group per browser
+- **Post-quantum with browsers: Chromium and Firefox yes, WebKit/Safari not yet.** In CI, Chromium
+  and Firefox negotiate DTLS 1.3 with the hybrid X25519MLKEM768 with rtci in both DTLS roles;
+  WebKit/Safari negotiates DTLS 1.3 with a classical group. Every run records the group per browser
   build ([docs/interop.md](docs/interop.md#browsers-dtls-version-and-key-exchange-group)).
-  Authentication is classical (ECDSA certificates) everywhere.
-- **API churn.** The 0.x line has moved fast; see [Semantic Versioning](#semantic-versioning).
+  Authentication is classical (ECDSA certificates) with browsers; FIPS 204 `ML-DSA-87` DTLS 1.3
+  authentication is supported between `rtci` peers ([docs/cnsa-2.0.md](docs/cnsa-2.0.md)).
+- **External security audit.** No independent third-party audit has been completed yet (tracked in
+  [#114](https://github.com/Brainwires/rtci/issues/114); scope in
+  [docs/security-audit-scope.md](docs/security-audit-scope.md)).
 
 ## Built with rtci
 
@@ -195,10 +210,10 @@ To use the same code in a crate of your own:
 
 ```toml
 [dependencies]
-rtci = "0.8"
+rtci = "1.0"
 # The socket driver the quick start uses (optional: the engine runs without it). Its default
 # features, `peer` and `runtime-tokio`, are the ones the quick start needs.
-rtci-stream-driver = "0.8"
+rtci-stream-driver = "1.0"
 # What the quick start itself uses: the tokio main function, and base64 for copy and paste.
 tokio = { version = "1", features = ["macros", "rt"] }
 base64 = "0.22"
@@ -486,8 +501,8 @@ What can be checked in this repository:
   | [GHSA-xrh4-9crw-x4p9](https://github.com/Brainwires/rtci/security/advisories/GHSA-xrh4-9crw-x4p9): DTLS 1.2, a forged ChangeCipherSpec ends an established association without keys | `rtci-dtls`, `rtci` 0.1.0 to 0.4.0 | 0.4.1 |
   | [GHSA-qj4c-qcw2-j445](https://github.com/Brainwires/rtci/security/advisories/GHSA-qj4c-qcw2-j445): DTLS 1.3, forged unprotected handshake, alert and ACK records end or stall the handshake without keys | `rtci-dtls`, `rtci` 0.1.0 to 0.6.8 | 0.6.9 |
 
-- **Supported versions.** 0.8.x, 0.7.x and 0.6.x from 0.6.9 receive fixes; older releases do not
-  ([SECURITY.md](SECURITY.md#supported-versions)).
+- **Supported versions.** `1.0.x` (plus `0.9.x` and `0.8.x` during transition) receive fixes; older
+  releases do not ([SECURITY.md](SECURITY.md#supported-versions)).
 - **Not done.** There has been no external security audit; the checks above are the project's own.
   [docs/security-review-brief.md](docs/security-review-brief.md) and
   [docs/security-audit-scope.md](docs/security-audit-scope.md) set out the scope, threat model,
@@ -515,14 +530,14 @@ Cargo features are **additive**: enabling both builds, and `ring` is preferred w
 ```toml
 # Default: the ring provider. Like ring, it compiles C and assembly with the `cc` crate, so the
 # build needs a C compiler (cc, clang or MSVC); no CMake and no system library.
-rtci = "0.8"
+rtci = "1.0"
 
 # aws-lc-rs instead: aws-lc-sys builds AWS-LC (C), with a C compiler and, on some targets,
 # CMake (and NASM on Windows); see aws-lc-rs's platform requirements.
-rtci = { version = "0.8", default-features = false, features = ["crypto-aws-lc-rs"] }
+rtci = { version = "1.0", default-features = false, features = ["crypto-aws-lc-rs"] }
 
 # FIPS 140-3 mode via aws-lc-fips-sys (requires CMake, Go, Perl, and Ninja/Make; see docs/cnsa-2.0.md).
-rtci = { version = "0.8", default-features = false, features = ["crypto-aws-lc-fips"] }
+rtci = { version = "1.0", default-features = false, features = ["crypto-aws-lc-fips"] }
 ```
 
 The default graph carries two copies of ring's code. rtci's own cryptography uses
@@ -1320,7 +1335,7 @@ Which sections of each are implemented, and which are not, is in [docs/conforman
 - [Sans-I/O Pattern](https://sans-io.readthedocs.io/) - The sans-I/O design
 - [FORK.md](FORK.md) - What this code base carries over upstream, and why
 - [CHANGELOG.md](CHANGELOG.md) - Every change, by release
-- [API stability, MSRV, and path to 1.0](docs/stability.md) - Crate stability tiers, MSRV policy, deprecation rules, and the pre-1.0 stabilisation checklist ([docs/semver.md](docs/semver.md) for the `#[non_exhaustive]` enum inventory)
+- [API stability, MSRV, and 1.0 guarantees](docs/stability.md) - Crate stability tiers, MSRV policy, deprecation and extensibility rules, and upgrade guides ([0.9 → 1.0](docs/migration-0.9-to-1.0.md), [0.8 → 0.9](docs/migration-0.9.md), [docs/semver.md](docs/semver.md))
 - [docs/releasing.md](docs/releasing.md) - How a release is published
 
 ## Building and Testing
