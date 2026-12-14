@@ -10,10 +10,10 @@
 //! configuration otherwise (NACK, TWCC/GCC on; rustrtc does not throttle sends itself).
 
 use bench_common::{
-    Args, Counters, Failure, HIGH_WATER, IDLE_CONCURRENCY, LOW_WATER, Outcome, Pacer, RTT_WARMUP,
-    Scenario, Snapshot, alloc,
+    Args, Counters, Failure, HIGH_WATER, IDLE_CONCURRENCY, LOW_WATER, LatencyRecorder, Outcome,
+    Pacer, RTT_WARMUP, Scenario, Snapshot, alloc,
 };
-use bytes::Bytes;
+use bytes::{Bytes, BytesMut};
 use rustrtc::media::track::{SampleStreamSource, sample_track};
 use rustrtc::media::{MediaKind, MediaSample, MediaStreamTrack, VideoFrame};
 use rustrtc::{
@@ -21,8 +21,8 @@ use rustrtc::{
     RtcConfiguration, RtpCodecParameters,
 };
 use std::net::{IpAddr, Ipv4Addr};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::{Semaphore, mpsc, watch};
 
@@ -34,12 +34,21 @@ const VP8_PT: u8 = 96;
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
+#[derive(Clone)]
+struct LatencySink {
+    counters: Arc<Counters>,
+    recorder: Arc<Mutex<LatencyRecorder>>,
+    collect: Arc<AtomicBool>,
+    epoch: Instant,
+}
+
 /// What a connection does with what it reads.
 #[derive(Clone)]
 enum Role {
     Plain,
     BulkSender(Bytes),
     Sink(Arc<Counters>),
+    LatencySink(LatencySink),
     Echo,
     Pinger(mpsc::UnboundedSender<(u64, Instant)>),
     /// Every subscriber's sample source.
@@ -117,6 +126,18 @@ fn run_track(track: Arc<dyn MediaStreamTrack>, role: Role) {
                         MediaSample::Audio(f) => f.data.len(),
                     };
                     c.add(len);
+                }
+                Role::LatencySink(sink) => {
+                    let data: &[u8] = match &sample {
+                        MediaSample::Video(f) => &f.data,
+                        MediaSample::Audio(f) => &f.data,
+                    };
+                    sink.counters.add(data.len());
+                    if sink.collect.load(Ordering::Relaxed)
+                        && let Ok(mut rec) = sink.recorder.lock()
+                    {
+                        rec.record_payload(0, data, sink.epoch);
+                    }
                 }
                 Role::Forwarder(outs) => {
                     // As rustrtc_sfu: the subscriber's sender sets its own payload type and
@@ -246,20 +267,39 @@ async fn connect_pair(
 }
 
 /// Paces media on a sample source, counting what was written in `sent`.
-fn spawn_media_sender(source: SampleStreamSource, pps: u32, payload: Bytes, sent: Arc<AtomicU64>) {
+fn spawn_media_sender(
+    source: SampleStreamSource,
+    pps: u32,
+    size: usize,
+    sent: Arc<AtomicU64>,
+    stamp_epoch: Option<Instant>,
+) {
+    let template = bench_common::payload(size, 0);
+    let static_payload = Bytes::from(template.clone());
     tokio::spawn(async move {
         let mut pacer = Pacer::new(pps);
         let mut ts: u32 = 0;
         let mut interval = tokio::time::interval(bench_common::PACING_TICK);
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut slab = stamp_epoch.map(|_| BytesMut::with_capacity(size * 4096));
         loop {
             interval.tick().await;
             for _ in 0..pacer.due(Instant::now()) {
                 ts = ts.wrapping_add(3000);
+                let data = if let (Some(epoch), Some(buf)) = (stamp_epoch, slab.as_mut()) {
+                    if buf.capacity() < size {
+                        *buf = BytesMut::with_capacity(size * 4096);
+                    }
+                    buf.extend_from_slice(&template);
+                    bench_common::stamp_payload_ns(buf, bench_common::mono_ns(epoch));
+                    buf.split_to(size).freeze()
+                } else {
+                    static_payload.clone()
+                };
                 let frame = VideoFrame {
                     rtp_timestamp: ts,
                     is_last_packet: true,
-                    data: payload.clone(),
+                    data,
                     ..Default::default()
                 };
                 if source.send(MediaSample::Video(frame)).is_err() {
@@ -286,19 +326,35 @@ fn channel_spec(ordered: bool) -> PairSpec {
     }
 }
 
-async fn measure_packets(
+async fn measure_window(
     args: &Args,
     counters: &Counters,
     sent: &AtomicU64,
-    receivers: u64,
-) -> Outcome {
+    collect: Option<&AtomicBool>,
+) -> (Snapshot, Snapshot, u64) {
     tokio::time::sleep(args.warmup_time()).await;
+    if let Some(flag) = collect {
+        flag.store(true, Ordering::Release);
+    }
     alloc::enable(args.count_allocs);
     let (a, s0) = (Snapshot::take(counters), sent.load(Ordering::Relaxed));
     tokio::time::sleep(args.window()).await;
     let (b, s1) = (Snapshot::take(counters), sent.load(Ordering::Relaxed));
     alloc::enable(false);
-    Ok(bench_common::packet_metrics(&a, &b, (s1 - s0) * receivers))
+    if let Some(flag) = collect {
+        flag.store(false, Ordering::Release);
+    }
+    (a, b, s1 - s0)
+}
+
+fn take_recorders(handles: &[Arc<Mutex<LatencyRecorder>>]) -> Vec<LatencyRecorder> {
+    handles
+        .iter()
+        .map(|h| {
+            let mut g = h.lock().unwrap_or_else(|e| e.into_inner());
+            std::mem::replace(&mut *g, LatencyRecorder::empty())
+        })
+        .collect()
 }
 
 async fn throughput(args: &Args) -> Outcome {
@@ -359,40 +415,82 @@ async fn rtt(args: &Args) -> Outcome {
     Ok(bench_common::latency_metrics(&mut samples, "us"))
 }
 
-async fn media(args: &Args) -> Outcome {
+async fn media(args: &Args, started: Instant) -> Outcome {
     let counters = Arc::new(Counters::default());
     let sent = Arc::new(AtomicU64::new(0));
-    let payload = Bytes::from(bench_common::payload(args.size, 0));
+    let collect = Arc::new(AtomicBool::new(false));
+    let measure_jitter = args.conns <= 10 && args.size >= 16;
+    let mut recorder_handles = Vec::with_capacity(args.conns);
     let mut pairs = vec![];
     for _ in 0..args.conns {
+        let rx_role = if measure_jitter {
+            let rec = Arc::new(Mutex::new(LatencyRecorder::new(
+                (f64::from(args.pps) * args.seconds) as u64,
+                LatencyRecorder::recommended_cap(args.conns),
+                2,
+            )));
+            recorder_handles.push(rec.clone());
+            Role::LatencySink(LatencySink {
+                counters: counters.clone(),
+                recorder: rec,
+                collect: collect.clone(),
+                epoch: started,
+            })
+        } else {
+            Role::Sink(counters.clone())
+        };
         pairs.push(
-            connect_pair(
-                media_spec(),
-                Role::Plain,
-                Role::Sink(counters.clone()),
-                args.connect_timeout(),
-            )
-            .await
-            .map_err(Failure::from)?,
+            connect_pair(media_spec(), Role::Plain, rx_role, args.connect_timeout())
+                .await
+                .map_err(Failure::from)?,
         );
     }
     for pair in &pairs {
         let source = pair.video.clone().expect("a video source");
-        spawn_media_sender(source, args.pps, payload.clone(), sent.clone());
+        spawn_media_sender(
+            source,
+            args.pps,
+            args.size,
+            sent.clone(),
+            measure_jitter.then_some(started),
+        );
     }
-    measure_packets(args, &counters, &sent, 1).await
+    let (a, b, s) = measure_window(
+        args,
+        &counters,
+        &sent,
+        measure_jitter.then_some(collect.as_ref()),
+    )
+    .await;
+    let mut m = bench_common::packet_metrics(&a, &b, s);
+    if measure_jitter {
+        let recs = take_recorders(&recorder_handles);
+        bench_common::merge_media_jitter_metrics(&recs, &mut m);
+    }
+    Ok(m)
 }
 
-async fn forward(args: &Args) -> Outcome {
+async fn forward(args: &Args, started: Instant) -> Outcome {
     let counters = Arc::new(Counters::default());
     let sent = Arc::new(AtomicU64::new(0));
+    let collect = Arc::new(AtomicBool::new(false));
+    let cap = LatencyRecorder::recommended_cap(args.receivers);
+    let expected_per_rx = (f64::from(args.pps) * args.seconds).ceil() as u64;
+    let mut recorder_handles = Vec::with_capacity(args.receivers);
     let mut outs = vec![];
     let mut subscriptions = vec![];
     for _ in 0..args.receivers {
+        let rec = Arc::new(Mutex::new(LatencyRecorder::new(expected_per_rx, cap, 2)));
+        recorder_handles.push(rec.clone());
         let pair = connect_pair(
             media_spec(),
             Role::Plain,
-            Role::Sink(counters.clone()),
+            Role::LatencySink(LatencySink {
+                counters: counters.clone(),
+                recorder: rec,
+                collect: collect.clone(),
+                epoch: started,
+            }),
             args.connect_timeout(),
         )
         .await
@@ -408,11 +506,14 @@ async fn forward(args: &Args) -> Outcome {
     )
     .await
     .map_err(Failure::from)?;
-    let payload = Bytes::from(bench_common::payload(args.size, 0));
     let source = publisher.video.clone().expect("a video source");
-    spawn_media_sender(source, args.pps, payload, sent.clone());
-    let mut m = measure_packets(args, &counters, &sent, args.receivers as u64).await?;
+    spawn_media_sender(source, args.pps, args.size, sent.clone(), Some(started));
+    let (a, b, s) = measure_window(args, &counters, &sent, Some(&collect)).await;
+    let mut m = bench_common::packet_metrics(&a, &b, s * args.receivers as u64);
     m.insert("receivers".into(), serde_json::json!(args.receivers));
+    let recs = take_recorders(&recorder_handles);
+    bench_common::merge_fwd_latency_metrics(&recs, &mut m);
+    drop(subscriptions);
     Ok(m)
 }
 
@@ -489,9 +590,15 @@ async fn main() {
     let outcome = match args.scenario {
         Scenario::Throughput => throughput(&args).await,
         Scenario::Rtt => rtt(&args).await,
-        Scenario::Media => media(&args).await,
-        Scenario::Forward => forward(&args).await,
+        Scenario::Media => media(&args, started).await,
+        Scenario::Forward => forward(&args, started).await,
+        Scenario::Room => Err(Failure::NotApplicable(
+            "room scenario not implemented".into(),
+        )),
         Scenario::Setup => setup(&args).await,
+        Scenario::Failover => Err(Failure::NotApplicable(
+            "ICE restart failover not implemented in rustrtc driver".into(),
+        )),
         Scenario::Idle => idle(&args).await,
     };
     bench_common::emit(STACK, VERSION, &args, started, outcome);

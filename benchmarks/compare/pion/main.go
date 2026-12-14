@@ -47,28 +47,37 @@ const (
 )
 
 type args struct {
-	Scenario    string
-	Size        int
-	Conns       int
-	Unordered   bool
-	Seconds     float64
-	Warmup      float64
-	Count       int
-	Pps         int
-	Receivers   int
-	Timeout     float64
-	CountAllocs bool
+	Scenario     string
+	Size         int
+	Conns        int
+	Unordered    bool
+	Seconds      float64
+	Warmup       float64
+	Count        int
+	Pps          int
+	Receivers    int
+	Participants int
+	Timeout      float64
+	CountAllocs  bool
 }
 
 var started = time.Now()
 
+func monoNs() uint64 {
+	d := time.Since(started).Nanoseconds()
+	if d < 0 {
+		return 0
+	}
+	return uint64(d)
+}
+
 func parseArgs() (*args, error) {
 	if len(os.Args) < 2 {
-		return nil, errors.New("usage: bench-pion throughput|rtt|media|forward|setup|idle [options]")
+		return nil, errors.New("usage: bench-pion throughput|rtt|media|forward|room|setup|failover|idle [options]")
 	}
 	a := &args{Scenario: os.Args[1]}
 	switch a.Scenario {
-	case "throughput", "rtt", "media", "forward", "setup", "idle":
+	case "throughput", "rtt", "media", "forward", "room", "setup", "failover", "idle":
 	default:
 		return nil, fmt.Errorf("unknown scenario %q", a.Scenario)
 	}
@@ -79,12 +88,13 @@ func parseArgs() (*args, error) {
 	fs.Float64Var(&a.Seconds, "seconds", 10, "window, seconds")
 	fs.Float64Var(&a.Warmup, "warmup", 2, "warm-up, seconds")
 	defCount := 1000
-	if a.Scenario == "setup" {
+	if a.Scenario == "setup" || a.Scenario == "failover" {
 		defCount = 20
 	}
-	fs.IntVar(&a.Count, "count", defCount, "round trips or setups")
+	fs.IntVar(&a.Count, "count", defCount, "round trips, setups, or failovers")
 	fs.IntVar(&a.Pps, "pps", 1000, "packets a second per sender")
 	fs.IntVar(&a.Receivers, "receivers", 1, "forwarder subscribers")
+	fs.IntVar(&a.Participants, "participants", 10, "room participants")
 	fs.Float64Var(&a.Timeout, "timeout", 60, "connect timeout, seconds")
 	fs.BoolVar(&a.CountAllocs, "count-allocs", false, "count allocations in the window")
 	if err := fs.Parse(os.Args[2:]); err != nil {
@@ -93,8 +103,14 @@ func parseArgs() (*args, error) {
 	if a.Size < 8 {
 		return nil, errors.New("--size must be at least 8 (the sequence number)")
 	}
+	if (a.Scenario == "forward" || a.Scenario == "room") && a.Size < 16 {
+		return nil, errors.New("--size must be at least 16 for timestamped media payloads")
+	}
 	if a.Conns < 1 || a.Receivers < 1 || a.Count < 1 || a.Pps < 1 {
 		return nil, errors.New("--conns, --receivers, --count and --pps must be positive")
+	}
+	if a.Scenario == "room" && a.Participants < 2 {
+		return nil, errors.New("--participants must be at least 2")
 	}
 	return a, nil
 }
@@ -110,7 +126,9 @@ func (a *args) params() map[string]any {
 		p["size"], p["conns"], p["pps"], p["seconds"] = a.Size, a.Conns, a.Pps, a.Seconds
 	case "forward":
 		p["size"], p["receivers"], p["pps"], p["seconds"] = a.Size, a.Receivers, a.Pps, a.Seconds
-	case "setup":
+	case "room":
+		p["participants"], p["size"], p["pps"], p["seconds"] = a.Participants, a.Size, a.Pps, a.Seconds
+	case "setup", "failover":
 		p["count"] = a.Count
 	case "idle":
 		p["conns"], p["seconds"] = a.Conns, a.Seconds
@@ -195,13 +213,173 @@ func emit(a *args, metrics map[string]any, status, reason string) {
 	}
 }
 
-// ---- windows and metrics (as bench-common) ----
+// ---- windows, latency recorders, and metrics (as bench-common) ----
 
 type counters struct{ bytes, msgs atomic.Uint64 }
 
 func (c *counters) add(n int) {
 	c.bytes.Add(uint64(n))
 	c.msgs.Add(1)
+}
+
+type streamJitter struct {
+	ssrc        uint32
+	prevTransit int64
+	jitterNs    float64
+	count       uint64
+}
+
+type latencyRecorder struct {
+	mu           sync.Mutex
+	samples100ns []uint32
+	cap          int
+	stride       uint64
+	seen         uint64
+	streams      []streamJitter
+}
+
+func recommendedCap(numReceivers int) int {
+	if numReceivers < 1 {
+		numReceivers = 1
+	}
+	c := 200_000 / numReceivers
+	if c < 256 {
+		return 256
+	}
+	if c > 50_000 {
+		return 50_000
+	}
+	return c
+}
+
+func newLatencyRecorder(expected uint64, maxSamples, maxStreams int) *latencyRecorder {
+	if maxSamples < 1 {
+		maxSamples = 1
+	}
+	capN := maxSamples
+	if expected > 0 && int(expected) < capN {
+		capN = int(expected)
+	}
+	stride := uint64(1)
+	if expected > uint64(capN) {
+		stride = expected / uint64(capN)
+		if stride < 1 {
+			stride = 1
+		}
+	}
+	if maxStreams < 1 {
+		maxStreams = 1
+	}
+	return &latencyRecorder{
+		samples100ns: make([]uint32, 0, capN),
+		cap:          capN,
+		stride:       stride,
+		streams:      make([]streamJitter, 0, maxStreams),
+	}
+}
+
+func (r *latencyRecorder) recordRawRtp(buf []byte) {
+	n := len(buf)
+	if n < 12 {
+		return
+	}
+	hdrLen := 12 + int(buf[0]&0x0f)*4
+	if buf[0]&0x10 != 0 {
+		if hdrLen+4 > n {
+			return
+		}
+		extWords := binary.BigEndian.Uint16(buf[hdrLen+2 : hdrLen+4])
+		hdrLen += 4 + int(extWords)*4
+	}
+	if hdrLen+8 > n {
+		return
+	}
+	sendNs := binary.LittleEndian.Uint64(buf[hdrLen : hdrLen+8])
+	if sendNs == 0 {
+		return
+	}
+	recvNs := monoNs()
+	ssrc := binary.BigEndian.Uint32(buf[8:12])
+	transit := int64(recvNs) - int64(sendNs)
+
+	r.mu.Lock()
+	found := false
+	for i := range r.streams {
+		if r.streams[i].ssrc == ssrc {
+			d := math.Abs(float64(transit - r.streams[i].prevTransit))
+			r.streams[i].jitterNs += (d - r.streams[i].jitterNs) / 16.0
+			r.streams[i].prevTransit = transit
+			r.streams[i].count++
+			found = true
+			break
+		}
+	}
+	if !found && len(r.streams) < cap(r.streams) {
+		r.streams = append(r.streams, streamJitter{ssrc: ssrc, prevTransit: transit, count: 1})
+	}
+	idx := r.seen
+	r.seen++
+	if idx%r.stride == 0 && len(r.samples100ns) < r.cap {
+		var latNs uint64
+		if recvNs > sendNs {
+			latNs = recvNs - sendNs
+		}
+		tenths := (latNs + 50) / 100
+		if tenths > math.MaxUint32 {
+			tenths = math.MaxUint32
+		}
+		r.samples100ns = append(r.samples100ns, uint32(tenths))
+	}
+	r.mu.Unlock()
+}
+
+func meanJitterUs(recs []*latencyRecorder) (float64, bool) {
+	var sum float64
+	var count uint64
+	for _, r := range recs {
+		r.mu.Lock()
+		for _, s := range r.streams {
+			if s.count >= 2 {
+				sum += s.jitterNs / 1000.0
+				count++
+			}
+		}
+		r.mu.Unlock()
+	}
+	if count == 0 {
+		return 0, false
+	}
+	return round(sum/float64(count), 2), true
+}
+
+func mergeFwdLatencyMetrics(recs []*latencyRecorder, m map[string]any) {
+	total := 0
+	for _, r := range recs {
+		r.mu.Lock()
+		total += len(r.samples100ns)
+		r.mu.Unlock()
+	}
+	if total > 0 {
+		all := make([]uint32, 0, total)
+		for _, r := range recs {
+			r.mu.Lock()
+			all = append(all, r.samples100ns...)
+			r.mu.Unlock()
+		}
+		sort.Slice(all, func(i, j int) bool { return all[i] < all[j] })
+		at := func(q float64) float64 {
+			rank := int(math.Ceil(q * float64(len(all))))
+			rank = max(1, min(rank, len(all)))
+			return round(float64(all[rank-1])/10.0, 1)
+		}
+		m["fwd_p50_us"] = at(0.50)
+		m["fwd_p95_us"] = at(0.95)
+		m["fwd_p99_us"] = at(0.99)
+		m["fwd_p999_us"] = at(0.999)
+	}
+	if j, ok := meanJitterUs(recs); ok {
+		m["fwd_jitter_us"] = j
+	}
 }
 
 type snapshot struct {
@@ -324,19 +502,20 @@ func newPC() (*webrtc.PeerConnection, error) {
 }
 
 type pair struct {
-	a, b  *webrtc.PeerConnection
-	dc    *webrtc.DataChannel
-	track *webrtc.TrackLocalStaticRTP
-	openA chan struct{}
-	openB chan struct{}
-	upA   chan error
-	upB   chan error
-	onceA sync.Once
-	onceB sync.Once
+	a, b   *webrtc.PeerConnection
+	dc     *webrtc.DataChannel
+	tracks []*webrtc.TrackLocalStaticRTP
+	openA  chan struct{}
+	openB  chan struct{}
+	upA    chan error
+	upB    chan error
+	onceA  sync.Once
+	onceB  sync.Once
 }
 
 type pairSpec struct {
-	channel, ordered, video bool
+	channel, ordered bool
+	videoTracks      int
 }
 
 // Callbacks of the answering side.
@@ -380,8 +559,12 @@ func connectPair(spec pairSpec, onOpenA func(dc *webrtc.DataChannel), onMessageA
 			go ans.onTrack(t)
 		}
 	})
-	if spec.video {
-		track, err := webrtc.NewTrackLocalStaticRTP(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeVP8}, "video", "bench")
+	for k := 0; k < spec.videoTracks; k++ {
+		track, err := webrtc.NewTrackLocalStaticRTP(
+			webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeVP8},
+			fmt.Sprintf("video-%d", k),
+			fmt.Sprintf("bench-%d", k),
+		)
 		if err != nil {
 			return nil, err
 		}
@@ -398,7 +581,7 @@ func connectPair(spec pairSpec, onOpenA func(dc *webrtc.DataChannel), onMessageA
 				}
 			}
 		}()
-		p.track = track
+		p.tracks = append(p.tracks, track)
 	}
 	if spec.channel {
 		ordered := spec.ordered
@@ -509,7 +692,25 @@ func sink(c *counters) answerer {
 	}
 }
 
-func paceMedia(track *webrtc.TrackLocalStaticRTP, pps, size int, sent *atomic.Uint64) {
+func latencySink(c *counters, rec *latencyRecorder, collect *atomic.Bool) answerer {
+	return answerer{
+		onTrack: func(t *webrtc.TrackRemote) {
+			buf := make([]byte, 1500)
+			for {
+				n, _, err := t.Read(buf)
+				if err != nil {
+					return
+				}
+				c.add(n)
+				if collect.Load() {
+					rec.recordRawRtp(buf[:n])
+				}
+			}
+		},
+	}
+}
+
+func paceMedia(track *webrtc.TrackLocalStaticRTP, pps, size int, sent *atomic.Uint64, stamp bool) {
 	body := payload(size, 0)
 	start := time.Now()
 	var done uint64
@@ -520,6 +721,9 @@ func paceMedia(track *webrtc.TrackLocalStaticRTP, pps, size int, sent *atomic.Ui
 		owed := uint64(now.Sub(start).Seconds() * float64(pps))
 		for ; done < owed; done++ {
 			seq++
+			if stamp {
+				binary.LittleEndian.PutUint64(body[:8], monoNs())
+			}
 			err := track.WriteRTP(&rtp.Packet{
 				Header:  rtp.Header{Version: 2, Marker: true, SequenceNumber: seq, Timestamp: uint32(seq) * 3000},
 				Payload: body,
@@ -532,11 +736,17 @@ func paceMedia(track *webrtc.TrackLocalStaticRTP, pps, size int, sent *atomic.Ui
 	}
 }
 
-func measurePackets(a *args, c *counters, sent *atomic.Uint64, receivers uint64) map[string]any {
+func measurePackets(a *args, c *counters, sent *atomic.Uint64, receivers uint64, collect *atomic.Bool) map[string]any {
 	time.Sleep(dur(a.Warmup))
+	if collect != nil {
+		collect.Store(true)
+	}
 	s0, x := sent.Load(), take(c, a.CountAllocs)
 	time.Sleep(dur(a.Seconds))
 	s1, y := sent.Load(), take(c, a.CountAllocs)
+	if collect != nil {
+		collect.Store(false)
+	}
 	return packetMetrics(x, y, (s1-s0)*receivers)
 }
 
@@ -602,31 +812,59 @@ func rtt(a *args) (map[string]any, error) {
 func media(a *args) (map[string]any, error) {
 	c := &counters{}
 	var sent atomic.Uint64
+	var collect atomic.Bool
+	measureJitter := a.Conns <= 10 && a.Size >= 16
+	var recs []*latencyRecorder
 	var pairs []*pair
 	for i := 0; i < a.Conns; i++ {
-		p, err := connectPair(pairSpec{video: true}, nil, nil, sink(c), dur(a.Timeout))
+		var ans answerer
+		if measureJitter {
+			rec := newLatencyRecorder(uint64(float64(a.Pps)*a.Seconds), recommendedCap(a.Conns), 2)
+			recs = append(recs, rec)
+			ans = latencySink(c, rec, &collect)
+		} else {
+			ans = sink(c)
+		}
+		p, err := connectPair(pairSpec{videoTracks: 1}, nil, nil, ans, dur(a.Timeout))
 		if err != nil {
 			return nil, err
 		}
 		pairs = append(pairs, p)
 	}
 	for _, p := range pairs {
-		go paceMedia(p.track, a.Pps, a.Size, &sent)
+		go paceMedia(p.tracks[0], a.Pps, a.Size, &sent, measureJitter)
 	}
-	return measurePackets(a, c, &sent, 1), nil
+	var col *atomic.Bool
+	if measureJitter {
+		col = &collect
+	}
+	m := measurePackets(a, c, &sent, 1, col)
+	if measureJitter {
+		if j, ok := meanJitterUs(recs); ok {
+			m["jitter_us"] = j
+		}
+	}
+	runtime.KeepAlive(pairs)
+	return m, nil
 }
 
 func forward(a *args) (map[string]any, error) {
 	c := &counters{}
 	var sent atomic.Uint64
+	var collect atomic.Bool
+	capN := recommendedCap(a.Receivers)
+	expectedPerRx := uint64(math.Ceil(float64(a.Pps) * a.Seconds))
+	var recs []*latencyRecorder
 	var outs []*webrtc.TrackLocalStaticRTP
 	var subs []*pair
 	for i := 0; i < a.Receivers; i++ {
-		p, err := connectPair(pairSpec{video: true}, nil, nil, sink(c), dur(a.Timeout))
+		rec := newLatencyRecorder(expectedPerRx, capN, 2)
+		recs = append(recs, rec)
+		p, err := connectPair(pairSpec{videoTracks: 1}, nil, nil, latencySink(c, rec, &collect), dur(a.Timeout))
 		if err != nil {
 			return nil, err
 		}
-		outs = append(outs, p.track)
+		outs = append(outs, p.tracks[0])
 		subs = append(subs, p)
 	}
 	forwarder := answerer{onTrack: func(t *webrtc.TrackRemote) {
@@ -641,13 +879,85 @@ func forward(a *args) (map[string]any, error) {
 			}
 		}
 	}}
-	pub, err := connectPair(pairSpec{video: true}, nil, nil, forwarder, dur(a.Timeout))
+	pub, err := connectPair(pairSpec{videoTracks: 1}, nil, nil, forwarder, dur(a.Timeout))
 	if err != nil {
 		return nil, err
 	}
-	go paceMedia(pub.track, a.Pps, a.Size, &sent)
-	m := measurePackets(a, c, &sent, uint64(a.Receivers))
+	go paceMedia(pub.tracks[0], a.Pps, a.Size, &sent, true)
+	m := measurePackets(a, c, &sent, uint64(a.Receivers), &collect)
 	m["receivers"] = a.Receivers
+	mergeFwdLatencyMetrics(recs, m)
+	runtime.KeepAlive(subs)
+	return m, nil
+}
+
+func room(a *args) (map[string]any, error) {
+	n := a.Participants
+	rssBefore := rssKiB()
+	c := &counters{}
+	var sent atomic.Uint64
+	var collect atomic.Bool
+	capN := recommendedCap(n)
+	expectedPerRx := uint64(math.Ceil(float64(n-1) * float64(a.Pps) * a.Seconds))
+	recs := make([]*latencyRecorder, 0, n)
+	forwardOuts := make([][]*webrtc.TrackLocalStaticRTP, n)
+	for i := 0; i < n; i++ {
+		forwardOuts[i] = make([]*webrtc.TrackLocalStaticRTP, 0, n-1)
+	}
+	subs := make([]*pair, 0, n)
+	for j := 0; j < n; j++ {
+		rec := newLatencyRecorder(expectedPerRx, capN, n)
+		recs = append(recs, rec)
+		p, err := connectPair(pairSpec{videoTracks: n - 1}, nil, nil, latencySink(c, rec, &collect), dur(a.Timeout))
+		if err != nil {
+			return nil, err
+		}
+		trackIdx := 0
+		for i := 0; i < n; i++ {
+			if i == j {
+				continue
+			}
+			forwardOuts[i] = append(forwardOuts[i], p.tracks[trackIdx])
+			trackIdx++
+		}
+		subs = append(subs, p)
+	}
+	pubs := make([]*pair, 0, n)
+	for i := 0; i < n; i++ {
+		outs := forwardOuts[i]
+		forwarder := answerer{onTrack: func(t *webrtc.TrackRemote) {
+			buf := make([]byte, 1500)
+			for {
+				rn, _, err := t.Read(buf)
+				if err != nil {
+					return
+				}
+				for _, out := range outs {
+					_, _ = out.Write(buf[:rn])
+				}
+			}
+		}}
+		p, err := connectPair(pairSpec{videoTracks: 1}, nil, nil, forwarder, dur(a.Timeout))
+		if err != nil {
+			return nil, err
+		}
+		pubs = append(pubs, p)
+	}
+	for _, p := range pubs {
+		go paceMedia(p.tracks[0], a.Pps, a.Size, &sent, true)
+	}
+	m := measurePackets(a, c, &sent, uint64(n-1), &collect)
+	m["participants"] = n
+	m["streams"] = n * (n - 1)
+	rssAfter := rssKiB()
+	m["rss_before_kib"], m["rss_after_kib"] = rssBefore, rssAfter
+	if b, ok := rssBefore.(uint64); ok {
+		if af, ok := rssAfter.(uint64); ok {
+			m["rss_per_participant_bytes"] = round((float64(af)-float64(b))*1024/float64(n), 0)
+		}
+	}
+	mergeFwdLatencyMetrics(recs, m)
+	runtime.KeepAlive(pubs)
 	runtime.KeepAlive(subs)
 	return m, nil
 }
@@ -666,6 +976,144 @@ func setup(a *args) (map[string]any, error) {
 		p.close()
 	}
 	m := latencyMetrics(samples, "ms")
+	m["failures"] = failures
+	return m, nil
+}
+
+func failover(a *args) (map[string]any, error) {
+	samples := make([]time.Duration, 0, a.Count)
+	failures := 0
+	for i := 0; i < a.Count; i++ {
+		echoes := make(chan uint64, 16)
+		p, err := connectPair(
+			pairSpec{channel: true, ordered: true},
+			nil,
+			func(msg webrtc.DataChannelMessage) {
+				if len(msg.Data) >= 8 {
+					echoes <- binary.BigEndian.Uint64(msg.Data)
+				}
+			},
+			answerer{onMessage: func(dc *webrtc.DataChannel, msg webrtc.DataChannelMessage) { _ = dc.Send(msg.Data) }},
+			dur(a.Timeout),
+		)
+		if err != nil {
+			failures++
+			continue
+		}
+		// Warmup echo before timing.
+		if err := p.dc.Send(payload(64, 1)); err != nil {
+			p.close()
+			failures++
+			continue
+		}
+		select {
+		case seq := <-echoes:
+			if seq != 1 {
+				p.close()
+				failures++
+				continue
+			}
+		case <-time.After(5 * time.Second):
+			p.close()
+			failures++
+			continue
+		}
+
+		oldPairA, _ := p.a.SCTP().Transport().ICETransport().GetSelectedCandidatePair()
+		oldPairB, _ := p.b.SCTP().Transport().ICETransport().GetSelectedCandidatePair()
+		doneA := make(chan struct{}, 1)
+		doneB := make(chan struct{}, 1)
+		var onceDoneA, onceDoneB sync.Once
+		watchRestart := func(pc *webrtc.PeerConnection, old *webrtc.ICECandidatePair, once *sync.Once, ch chan struct{}) {
+			pc.SCTP().Transport().ICETransport().OnSelectedCandidatePairChange(func(cur *webrtc.ICECandidatePair) {
+				if cur == nil {
+					return
+				}
+				if old == nil || cur.Local.Port != old.Local.Port || cur.Remote.Port != old.Remote.Port {
+					once.Do(func() { ch <- struct{}{} })
+				}
+			})
+		}
+
+		start := time.Now()
+		watchRestart(p.a, oldPairA, &onceDoneA, doneA)
+		watchRestart(p.b, oldPairB, &onceDoneB, doneB)
+		offer, err := p.a.CreateOffer(&webrtc.OfferOptions{ICERestart: true})
+		if err != nil {
+			p.close()
+			failures++
+			continue
+		}
+		gatheredA := webrtc.GatheringCompletePromise(p.a)
+		if err := p.a.SetLocalDescription(offer); err != nil {
+			p.close()
+			failures++
+			continue
+		}
+		<-gatheredA
+		if err := p.b.SetRemoteDescription(*p.a.LocalDescription()); err != nil {
+			p.close()
+			failures++
+			continue
+		}
+		answer, err := p.b.CreateAnswer(nil)
+		if err != nil {
+			p.close()
+			failures++
+			continue
+		}
+		gatheredB := webrtc.GatheringCompletePromise(p.b)
+		if err := p.b.SetLocalDescription(answer); err != nil {
+			p.close()
+			failures++
+			continue
+		}
+		<-gatheredB
+		if err := p.a.SetRemoteDescription(*p.b.LocalDescription()); err != nil {
+			p.close()
+			failures++
+			continue
+		}
+
+		// Wait until ICE has re-connected on both peers after restart.
+		deadline := time.After(dur(a.Timeout))
+		ok := true
+		for _, ch := range []chan struct{}{doneA, doneB} {
+			select {
+			case <-ch:
+			case <-deadline:
+				ok = false
+			}
+		}
+		if !ok {
+			p.close()
+			failures++
+			continue
+		}
+		if err := p.dc.Send(payload(64, 2)); err != nil {
+			p.close()
+			failures++
+			continue
+		}
+		select {
+		case seq := <-echoes:
+			if seq == 2 {
+				samples = append(samples, time.Since(start))
+			} else {
+				failures++
+			}
+		case <-time.After(5 * time.Second):
+			failures++
+		}
+		p.close()
+	}
+	m := latencyMetrics(samples, "ms")
+	if v, ok := m["p50_ms"]; ok {
+		m["failover_p50_ms"] = v
+	}
+	if v, ok := m["p99_ms"]; ok {
+		m["failover_p99_ms"] = v
+	}
 	m["failures"] = failures
 	return m, nil
 }
@@ -737,8 +1185,12 @@ func main() {
 		m, err = media(a)
 	case "forward":
 		m, err = forward(a)
+	case "room":
+		m, err = room(a)
 	case "setup":
 		m, err = setup(a)
+	case "failover":
+		m, err = failover(a)
 	case "idle":
 		m, err = idle(a)
 	}

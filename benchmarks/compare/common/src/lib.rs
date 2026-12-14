@@ -41,8 +41,12 @@ pub enum Scenario {
     Media,
     /// One publisher, a forwarder, `receivers` subscribers: forwarded packets and their cost.
     Forward,
+    /// Many-to-many conferencing: `participants` each publishing 1 stream and receiving `N-1`.
+    Room,
     /// `count` pairs one after the other: offer to both ends of a data channel open.
     Setup,
+    /// `count` ICE restarts on active connections: restart initiation to DC echo round trip.
+    Failover,
     /// `conns` connected pairs doing nothing: memory and CPU per connection.
     Idle,
 }
@@ -56,7 +60,9 @@ impl Scenario {
             Self::Rtt => "rtt",
             Self::Media => "media",
             Self::Forward => "forward",
+            Self::Room => "room",
             Self::Setup => "setup",
+            Self::Failover => "failover",
             Self::Idle => "idle",
         }
     }
@@ -67,7 +73,9 @@ impl Scenario {
             Self::Rtt,
             Self::Media,
             Self::Forward,
+            Self::Room,
             Self::Setup,
+            Self::Failover,
             Self::Idle,
         ]
         .into_iter()
@@ -79,27 +87,29 @@ impl Scenario {
 ///
 /// ```text
 /// <driver> <scenario> [--size BYTES] [--conns N] [--unordered] [--seconds S] [--warmup S]
-///          [--count N] [--pps N] [--receivers N] [--timeout S] [--count-allocs]
+///          [--count N] [--pps N] [--receivers N] [--participants N] [--timeout S] [--count-allocs]
 /// ```
 #[derive(Debug, Clone)]
 pub struct Args {
     pub scenario: Scenario,
-    /// Message size (throughput, rtt) or RTP payload size (media, forward), bytes.
+    /// Message size (throughput, rtt) or RTP payload size (media, forward, room), bytes.
     pub size: usize,
     /// Pairs of peer connections (throughput, media, idle).
     pub conns: usize,
     /// Data channels ordered (the default) or not; always reliable.
     pub ordered: bool,
-    /// The measurement window (throughput, media, forward) or the idle window (idle), seconds.
+    /// The measurement window (throughput, media, forward, room) or the idle window (idle), seconds.
     pub seconds: f64,
     /// Time after every pair is up and before the window starts, seconds.
     pub warmup: f64,
-    /// Round trips kept (rtt) or pairs set up (setup).
+    /// Round trips kept (rtt), pairs set up (setup), or ICE restarts (failover).
     pub count: usize,
-    /// RTP packets a second per sending connection (media, forward).
+    /// RTP packets a second per sending connection (media, forward, room).
     pub pps: u32,
     /// Subscribers of the forwarder (forward).
     pub receivers: usize,
+    /// Participants in a many-to-many conference (room).
+    pub participants: usize,
     /// How long connecting may take before the run is an error, seconds.
     pub timeout: f64,
     /// Count allocations in the window (stacks whose driver can).
@@ -130,10 +140,9 @@ impl Args {
     /// An unknown scenario or option, or a value that does not parse.
     pub fn parse(argv: &[String]) -> Result<Self, String> {
         let mut it = argv.iter();
-        let scenario = it
-            .next()
-            .and_then(|s| Scenario::parse(s))
-            .ok_or("usage: <driver> throughput|rtt|media|forward|setup|idle [options]")?;
+        let scenario = it.next().and_then(|s| Scenario::parse(s)).ok_or(
+            "usage: <driver> throughput|rtt|media|forward|room|setup|failover|idle [options]",
+        )?;
         let mut args = Self {
             scenario,
             size: 1024,
@@ -141,13 +150,14 @@ impl Args {
             ordered: true,
             seconds: 10.0,
             warmup: 2.0,
-            count: if scenario == Scenario::Setup {
+            count: if matches!(scenario, Scenario::Setup | Scenario::Failover) {
                 20
             } else {
                 1000
             },
             pps: 1000,
             receivers: 1,
+            participants: 10,
             timeout: 60.0,
             count_allocs: false,
         };
@@ -166,6 +176,7 @@ impl Args {
                         "--count" => args.count = value.parse().map_err(|_| bad())?,
                         "--pps" => args.pps = value.parse().map_err(|_| bad())?,
                         "--receivers" => args.receivers = value.parse().map_err(|_| bad())?,
+                        "--participants" => args.participants = value.parse().map_err(|_| bad())?,
                         "--timeout" => args.timeout = value.parse().map_err(|_| bad())?,
                         _ => return Err(format!("unknown option {flag}")),
                     }
@@ -175,8 +186,14 @@ impl Args {
         if args.size < 8 {
             return Err("--size must be at least 8 (the sequence number)".into());
         }
+        if matches!(args.scenario, Scenario::Forward | Scenario::Room) && args.size < 16 {
+            return Err("--size must be at least 16 for timestamped media payloads".into());
+        }
         if args.conns == 0 || args.receivers == 0 || args.count == 0 || args.pps == 0 {
             return Err("--conns, --receivers, --count and --pps must be positive".into());
+        }
+        if args.scenario == Scenario::Room && args.participants < 2 {
+            return Err("--participants must be at least 2".into());
         }
         Ok(args)
     }
@@ -211,7 +228,13 @@ impl Args {
                 put("pps", json!(self.pps));
                 put("seconds", json!(self.seconds));
             }
-            Scenario::Setup => put("count", json!(self.count)),
+            Scenario::Room => {
+                put("participants", json!(self.participants));
+                put("size", json!(self.size));
+                put("pps", json!(self.pps));
+                put("seconds", json!(self.seconds));
+            }
+            Scenario::Setup | Scenario::Failover => put("count", json!(self.count)),
             Scenario::Idle => {
                 put("conns", json!(self.conns));
                 put("seconds", json!(self.seconds));
@@ -514,6 +537,209 @@ impl Pacer {
     }
 }
 
+/// Nanoseconds elapsed since `epoch` (monotonic).
+#[must_use]
+pub fn mono_ns(epoch: Instant) -> u64 {
+    epoch.elapsed().as_nanos().min(u64::MAX as u128) as u64
+}
+
+/// Stamps an 8-byte little-endian monotonic send timestamp (ns since process start) into `buf[0..8]`.
+pub fn stamp_payload_ns(buf: &mut [u8], send_ns: u64) {
+    if let Some(head) = buf.get_mut(..8) {
+        head.copy_from_slice(&send_ns.to_le_bytes());
+    }
+}
+
+/// Reads the 8-byte little-endian monotonic send timestamp embedded by [`stamp_payload_ns`].
+#[must_use]
+pub fn read_payload_ns(data: &[u8]) -> Option<u64> {
+    let head: [u8; 8] = data.get(..8)?.try_into().ok()?;
+    let ns = u64::from_le_bytes(head);
+    (ns > 0).then_some(ns)
+}
+
+/// Pre-allocated per-receiver one-way latency & RFC 3550 interarrival jitter recorder.
+///
+/// All vectors are pre-allocated before the measurement window so [`Self::record`] performs
+/// zero heap allocations on the hot path.
+#[derive(Debug)]
+pub struct LatencyRecorder {
+    /// One-way latency samples in tenths of a microsecond (100 ns units).
+    samples_100ns: Vec<u32>,
+    /// Record every `stride`-th packet into `samples_100ns` (jitter updates on every packet).
+    stride: u64,
+    seen: u64,
+    /// Per-SSRC `(ssrc, prev_transit_ns, jitter_ns, packet_count)` for RFC 3550 jitter.
+    streams: Vec<(u32, i64, f64, u64)>,
+}
+
+impl LatencyRecorder {
+    /// An empty recorder with zero allocated capacity (useful as a `mem::replace` sentinel).
+    #[must_use]
+    pub const fn empty() -> Self {
+        Self {
+            samples_100ns: Vec::new(),
+            stride: 1,
+            seen: 0,
+            streams: Vec::new(),
+        }
+    }
+
+    /// Recommended per-receiver sample cap that bounds total memory across `num_receivers`.
+    #[must_use]
+    pub fn recommended_cap(num_receivers: usize) -> usize {
+        (200_000 / num_receivers.max(1)).clamp(256, 50_000)
+    }
+
+    /// Creates a pre-allocated recorder for up to `max_samples` latency samples and `max_streams`
+    /// distinct SSRCs.
+    #[must_use]
+    pub fn new(expected_packets: u64, max_samples: usize, max_streams: usize) -> Self {
+        let cap = if expected_packets == 0 {
+            max_samples.clamp(1, 50_000)
+        } else {
+            (expected_packets as usize).clamp(1, max_samples.max(1))
+        };
+        let stride = if expected_packets > cap as u64 {
+            (expected_packets / cap as u64).max(1)
+        } else {
+            1
+        };
+        Self {
+            samples_100ns: Vec::with_capacity(cap),
+            stride,
+            seen: 0,
+            streams: Vec::with_capacity(max_streams.max(1)),
+        }
+    }
+
+    /// Records one received packet's send and receive timestamps (ns since process start).
+    /// Performs zero heap allocations.
+    pub fn record(&mut self, ssrc: u32, send_ns: u64, recv_ns: u64) {
+        if send_ns == 0 {
+            return;
+        }
+        let transit_ns = recv_ns as i64 - send_ns as i64;
+        if let Some((_, prev, jitter, count)) = self.streams.iter_mut().find(|s| s.0 == ssrc) {
+            let d = (transit_ns - *prev).unsigned_abs() as f64;
+            *jitter += (d - *jitter) / 16.0;
+            *prev = transit_ns;
+            *count += 1;
+        } else if self.streams.len() < self.streams.capacity() {
+            self.streams.push((ssrc, transit_ns, 0.0, 1));
+        }
+
+        let idx = self.seen;
+        self.seen += 1;
+        if idx.is_multiple_of(self.stride)
+            && self.samples_100ns.len() < self.samples_100ns.capacity()
+        {
+            let lat_ns = recv_ns.saturating_sub(send_ns);
+            let tenths_us = ((lat_ns + 50) / 100).min(u64::from(u32::MAX)) as u32;
+            self.samples_100ns.push(tenths_us);
+        }
+    }
+
+    /// Records a packet directly from its RTP payload slice if it carries a timestamp.
+    pub fn record_payload(&mut self, ssrc: u32, payload: &[u8], epoch: Instant) {
+        if let Some(send_ns) = read_payload_ns(payload) {
+            self.record(ssrc, send_ns, mono_ns(epoch));
+        }
+    }
+}
+
+fn mean_jitter_us(recorders: &[LatencyRecorder]) -> Option<f64> {
+    let mut sum = 0.0;
+    let mut n = 0u64;
+    for r in recorders {
+        for &(_, _, jitter_ns, count) in &r.streams {
+            if count >= 2 {
+                sum += jitter_ns / 1000.0;
+                n += 1;
+            }
+        }
+    }
+    (n > 0).then(|| round(sum / n as f64, 2))
+}
+
+/// Inserts `fwd_p50_us`, `fwd_p95_us`, `fwd_p99_us`, `fwd_p999_us`, and `fwd_jitter_us` into `m`.
+pub fn merge_fwd_latency_metrics(recorders: &[LatencyRecorder], m: &mut Map<String, Value>) {
+    let total: usize = recorders.iter().map(|r| r.samples_100ns.len()).sum();
+    if total > 0 {
+        let mut all = Vec::with_capacity(total);
+        for r in recorders {
+            all.extend_from_slice(&r.samples_100ns);
+        }
+        all.sort_unstable();
+        let at = |q: f64| {
+            let rank = ((q * all.len() as f64).ceil() as usize).clamp(1, all.len());
+            round(f64::from(all[rank - 1]) / 10.0, 1)
+        };
+        m.insert("fwd_p50_us".into(), json!(at(0.50)));
+        m.insert("fwd_p95_us".into(), json!(at(0.95)));
+        m.insert("fwd_p99_us".into(), json!(at(0.99)));
+        m.insert("fwd_p999_us".into(), json!(at(0.999)));
+    }
+    if let Some(jitter) = mean_jitter_us(recorders) {
+        m.insert("fwd_jitter_us".into(), json!(jitter));
+    }
+}
+
+/// Inserts `jitter_us` (RFC 3550 interarrival jitter in µs) into `m` for `media`.
+pub fn merge_media_jitter_metrics(recorders: &[LatencyRecorder], m: &mut Map<String, Value>) {
+    if let Some(jitter) = mean_jitter_us(recorders) {
+        m.insert("jitter_us".into(), json!(jitter));
+    }
+}
+
+/// Metrics for the `failover` scenario (ICE restart to DataChannel echo round trip, ms).
+#[must_use]
+pub fn failover_metrics(samples: &mut [Duration], failures: u64) -> Map<String, Value> {
+    let mut m = latency_metrics(samples, "ms");
+    if let Some(v) = m.get("p50_ms").cloned() {
+        m.insert("failover_p50_ms".into(), v);
+    }
+    if let Some(v) = m.get("p99_ms").cloned() {
+        m.insert("failover_p99_ms".into(), v);
+    }
+    m.insert("failures".into(), json!(failures));
+    m
+}
+
+/// Metrics for the `room` scenario (many-to-many conferencing through an in-process SFU).
+#[must_use]
+pub fn room_metrics(
+    participants: usize,
+    rss_before_kib: Option<u64>,
+    a: &Snapshot,
+    b: &Snapshot,
+    expected: u64,
+    recorders: &[LatencyRecorder],
+) -> Map<String, Value> {
+    let mut m = packet_metrics(a, b, expected);
+    m.insert("participants".into(), json!(participants));
+    m.insert(
+        "streams".into(),
+        json!(participants * participants.saturating_sub(1)),
+    );
+    let rss_after = proc::rss_kib();
+    m.insert("rss_before_kib".into(), json!(rss_before_kib));
+    m.insert("rss_after_kib".into(), json!(rss_after));
+    if participants > 0
+        && let (Some(before), Some(after)) = (rss_before_kib, rss_after)
+    {
+        m.insert(
+            "rss_per_participant_bytes".into(),
+            json!(round(
+                (after as f64 - before as f64) * 1024.0 / participants as f64,
+                0
+            )),
+        );
+    }
+    merge_fwd_latency_metrics(recorders, &mut m);
+    m
+}
+
 /// A message or RTP payload of `size` bytes whose first eight bytes carry `seq` (big endian);
 /// the rest is a fixed pattern (incompressible enough: nothing in the path compresses).
 #[must_use]
@@ -611,5 +837,45 @@ mod tests {
         let p = payload(200, 42);
         assert_eq!(p.len(), 200);
         assert_eq!(seq_of(&p), Some(42));
+    }
+
+    #[test]
+    fn room_and_failover_cli_parse() {
+        let r = args("room --participants 10 --pps 100 --size 1200").unwrap();
+        assert_eq!(r.scenario, Scenario::Room);
+        assert_eq!((r.participants, r.pps, r.size), (10, 100, 1200));
+        assert!(args("room --participants 1").is_err());
+        assert!(args("forward --size 8").is_err());
+        let f = args("failover").unwrap();
+        assert_eq!(f.scenario, Scenario::Failover);
+        assert_eq!(f.count, 20);
+    }
+
+    #[test]
+    fn latency_recorder_computes_percentiles_and_rfc3550_jitter() {
+        let mut rec = LatencyRecorder::new(1000, 1000, 2);
+        // 1000 packets with latencies 100..=1099 us (100_000..=1_099_000 ns), constant +1 us step.
+        for i in 0..1000u64 {
+            let send_ns = 1_000_000 + i * 1_000_000;
+            let lat_ns = (100 + i) * 1_000;
+            rec.record(0x1234, send_ns, send_ns + lat_ns);
+        }
+        let mut m = Map::new();
+        merge_fwd_latency_metrics(&[rec], &mut m);
+        assert_eq!(m["fwd_p50_us"], json!(599.0));
+        assert_eq!(m["fwd_p95_us"], json!(1049.0));
+        assert_eq!(m["fwd_p99_us"], json!(1089.0));
+        assert_eq!(m["fwd_p999_us"], json!(1098.0));
+        // Each step changes transit by exactly 1.0 us, so RFC 3550 jitter converges to 1.0 us.
+        assert_eq!(m["fwd_jitter_us"], json!(1.0));
+    }
+
+    #[test]
+    fn failover_metrics_exposes_p50_and_p99() {
+        let mut s: Vec<Duration> = (1..=100).map(Duration::from_millis).collect();
+        let m = failover_metrics(&mut s, 1);
+        assert_eq!(m["failover_p50_ms"], json!(50.0));
+        assert_eq!(m["failover_p99_ms"], json!(99.0));
+        assert_eq!(m["failures"], json!(1));
     }
 }

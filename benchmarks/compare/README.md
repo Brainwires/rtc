@@ -21,9 +21,10 @@ Results go to `results/<UTC stamp>/`: `results.json` (every run, with the machin
 
 | path | what |
 |---|---|
-| `run.sh` | builds the drivers into `build/bin`, runs `harness.py`, then `report.py` |
-| `harness.py` | the matrix (profiles `quick`, `full`, `scale`), one driver invocation per run, never two at once |
-| `report.py` | `results.json` to Markdown: a row per cell, a column per stack, median (min-max) |
+| `run.sh` | builds the drivers into `build/bin` (plus zero-compile wrapper scripts `bench-rtci-perf` and `bench-rtci-direct`), runs `harness.py`, then `report.py` |
+| `harness.py` | the matrix (profiles `quick`, `full`, `scale`, `wan`), one driver invocation per run, never two at once |
+| `netem.sh` | Linux `tc-netem` loopback impairment helper for the `wan` profile (gracefully skips with `na` when non-Linux or lacking `CAP_NET_ADMIN`) |
+| `report.py` | `results.json` to Markdown: a row per cell, a column per stack, median (min-max), plus SFU/room tail-latency tables |
 | `profile.sh` | the rtci driver under `perf record`, one scenario a run: folded stacks, flame graphs, perf's self-time report ("Profiling rtci" below) |
 | `profile_summary.py` | the folded stacks to Markdown: samples by component (stream driver, engine crates, tokio, channels, allocator, kernel), the driver / engine paths, the hottest functions |
 | `common/` | what the Rust drivers share: command line, CPU / RSS / PSS, counting allocator, pacing, metrics, the JSON line |
@@ -55,15 +56,18 @@ Exit status 0 measured, 3 not applicable (the reason goes into the table), 1 err
 
 | option | default | read by |
 |---|---|---|
-| `--size BYTES` | 1024 | message size (throughput, rtt), RTP payload size (media, forward); at least 8 |
+| `--size BYTES` | 1024 | message size (throughput, rtt), RTP payload size (media, forward, room); at least 8 (16 for timestamped `forward`/`room`) |
 | `--conns N` | 1 | pairs of peer connections (throughput, media, idle) |
 | `--unordered` | ordered | data channels (always reliable) |
-| `--seconds S`, `--warmup S` | 10, 2 | the measurement window and the time before it (throughput, media, forward, idle) |
-| `--count N` | 1000 (setup: 20) | round trips kept (rtt), pairs set up (setup) |
-| `--pps N` | 1000 | RTP packets a second per sending connection (media, forward) |
+| `--seconds S`, `--warmup S` | 10, 2 | the measurement window and the time before it (throughput, media, forward, room, idle) |
+| `--count N` | 1000 (setup/failover: 20) | round trips kept (rtt), pairs set up (setup), ICE restarts measured (failover) |
+| `--pps N` | 1000 | RTP packets a second per sending connection (media, forward, room) |
 | `--receivers N` | 1 | the forwarder's subscribers (forward) |
+| `--participants N` | 10 | participants in a many-to-many conference (room; must be >= 2) |
 | `--timeout S` | 60 | connecting longer than this is an error |
 | `--count-allocs` | off | count allocations in the window (Rust: a counting global allocator; Go: `runtime.MemStats`; C: n/a) |
+| `--profile rfc\|performance` | `rfc` | `bench-rtci` only: selects `BehaviourProfile::Rfc` or `BehaviourProfile::Performance` (1 s RTCP cadence; wrapped as `rtci-perf`) |
+| `--direct-api` | off | `bench-rtci` only: wires streams and SCTP via SDP-less `DirectApi` (wrapped as `rtci-direct`; `failover` returns `na`) |
 
 ## Scenarios
 
@@ -76,9 +80,11 @@ publisher and the subscribers as well as the forwarder). Memory is read from
 |---|---|---|
 | `throughput` | `conns` pairs, one data channel each (offerer to answerer). The sender sends `size`-byte messages until its `bufferedAmount` reaches 1 MiB and starts again at the buffered-amount-low event (threshold 512 KiB), the watermarks of Pion's and webrtc-rs's flow-control examples. The receiver counts. | Mbit/s and messages a second over the window, core-seconds per gigabit, allocations per message |
 | `rtt` | one pair, one ordered channel: the offerer sends a `size`-byte message carrying a sequence number, the answerer sends it back, the next leaves when the echo arrives; the first 100 are discarded | p50, p90, p99, min, max, mean, microseconds |
-| `media` | `conns` pairs, a send-only VP8 video m= section each: the offerer writes RTP packets of `size` payload bytes at `pps` a second, in bursts every 10 ms (each burst what is due since the start); the answerer counts what it reads | packets a second delivered, share delivered, CPU microseconds per packet, packets per core-second, allocations per packet |
-| `forward` | a publisher sends to a forwarder at `pps`; the forwarder holds one more connection per subscriber and writes every packet it reads to each of them (SSRC and payload type set to the subscriber stream's, sequence number and timestamp kept) | as `media`, per delivered packet (`receivers` times what the publisher sent is expected) |
+| `media` | `conns` pairs, a send-only VP8 video m= section each: the offerer writes RTP packets of `size` payload bytes at `pps` a second, in bursts every 10 ms (each burst what is due since the start); the answerer counts what it reads | packets a second delivered, share delivered, CPU microseconds per packet, packets per core-second, RFC 3550 interarrival jitter (`jitter_us` for `conns <= 10`), allocations per packet |
+| `forward` | a publisher sends to a forwarder at `pps` with an 8-byte little-endian monotonic send timestamp (ns since process start) in payload bytes `0..8`; the forwarder holds one more connection per subscriber and writes every packet it reads to each of them (SSRC and payload type set to the subscriber stream's, sequence number and timestamp kept) | as `media`, per delivered packet (`receivers` times what the publisher sent is expected), plus forwarding tail latency (`fwd_p50_us`, `fwd_p95_us`, `fwd_p99_us`, `fwd_p999_us`) and RFC 3550 interarrival jitter (`fwd_jitter_us`) |
+| `room` | many-to-many conferencing: `participants` each publish 1 VP8 stream and receive `participants - 1` streams through a single in-process SFU (`N*(N-1)` forwarded streams, timestamped payloads as `forward`) | total forwarded packets/s, `cpu_us_per_packet`, `packets_per_cpu_s`, delivery share, `rss_per_participant_bytes`, and `fwd_p50_us` / `fwd_p95_us` / `fwd_p99_us` / `fwd_p999_us` / `fwd_jitter_us` (drivers without `room` return `na`) |
 | `setup` | `count` pairs one after the other: from creating both peer connections to the data channel open at both ends, then both closed | p50, p90, p99, min, max, mean, milliseconds; failures |
+| `failover` | `count` active connected pairs: initiates an ICE restart on the offerer, exchanges the restart offer/answer and candidates, waits for the restarted ICE generation to complete, then round-trips a DataChannel probe message | `failover_p50_ms`, `failover_p99_ms`, min, max, mean, milliseconds; failures (drivers without ICE restart return `na`) |
 | `idle` | `conns` pairs, each with an open data channel (so ICE consent freshness, DTLS and SCTP are all live), connected 50 at a time; then `warmup`, then the idle window | RSS and PSS growth per peer connection (two per pair) from before the first one was made, idle CPU microseconds per connection per second, time to connect them all |
 
 The 200-byte throughput cell is the message-rate figure; the `scale` profile's `idle` and
@@ -90,11 +96,15 @@ fan-out.
 
 | profile | runs a cell | window | cells |
 |---|---|---|---|
-| `quick` | 1 | 1 s + 5 s | each scenario once at its main size, `idle` at 1 and 100, two allocation cells |
-| `full` | 5 | 2 s + 10 s | throughput 1 KiB / 16 KiB / 64 KiB / 200 B, 1 KiB unordered and N=10; rtt 200 B and 1 KiB; media N=1 and 10; forward 1, 10, 100; setup 50; idle 1, 100, 1000; allocation cells |
-| `scale` | 1 | 5 s + 20 s | idle 100, 1000, 5000 pairs; media 100 and 1000 pairs at 50 x 160 B; forward 10, 100, 1000 subscribers |
+| `quick` | 1 | 1 s + 5 s | each scenario once at its main size (including `room(10)` and `failover(5)`), `idle` at 1 and 100, two allocation cells |
+| `full` | 5 | 2 s + 10 s | throughput 1 KiB / 16 KiB / 64 KiB / 200 B, 1 KiB unordered and N=10; rtt 200 B and 1 KiB; media N=1 and 10; forward 1, 10, 100; room N=10; setup 50; failover 20; idle 1, 100, 1000; allocation cells (defaults include `rtci-perf`) |
+| `scale` | 1 | 5 s + 20 s | idle 100, 1000, 5000 pairs; media 100 and 1000 pairs at 50 x 160 B; forward 10, 100, 1000 subscribers; room N=10 and N=20 (defaults include `rtci-perf`) |
+| `wan` | 3 | 2 s + 10 s | Linux `tc-netem` loopback matrix via `netem.sh`: 50 ms RTT / 0% loss (DC 16 KiB & 64 KiB, RTT, media 1 conn), 50 ms RTT / 1% loss (DC 16 KiB, RTT, media 1 conn), 100 ms RTT / 2% loss (DC 16 KiB, media 1 conn, forward 1->10). Skips cleanly with `na` when non-Linux or lacking `CAP_NET_ADMIN` |
 
-`harness.py --help` and `--runs`, `--stacks`, `--scenarios` narrow any of them.
+`harness.py --help` and `--runs`, `--stacks`, `--scenarios` narrow any of them. `rtci-perf`
+(`BehaviourProfile::Performance`, 1 s RTCP cadence) and `rtci-direct` (SDP-less `DirectApi`) are
+installed as thin wrappers around `bench-rtci` in `build/bin/` whenever `rtci` is built, so
+selecting `--stacks rtci,rtci-perf,rtci-direct,...` adds zero compile time.
 
 ## Configuration per stack
 
