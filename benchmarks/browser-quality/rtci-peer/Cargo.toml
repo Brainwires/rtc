@@ -1,0 +1,27 @@
+# Standalone rtci peer/SFU server for the browser-in-the-loop getStats() quality benchmark.
+# Kept out of the root workspace so benchmark-only crates never affect `cargo test --workspace`,
+# `cargo publish`, or `cargo semver-checks`.
+[package]
+name = "rtci-bench-browser-peer"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace]
+
+[dependencies]
+rtci = { path = "../../.." }
+rtci-audio = { path = "../../../rtci-audio" }
+rtci-video = { path = "../../../rtci-video", features = ["engine", "vp8", "libvpx"] }
+anyhow = "1"
+bytes = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
