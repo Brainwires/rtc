@@ -2489,6 +2489,75 @@ impl Interceptor for PacerInterceptor {
     }
 
     fn unbind_local_stream(&mut self, info: &StreamInfo) {
+        let is_unbound = |packet: &TaggedPacket| {
+            matches!(
+                &packet.message.packet,
+                Packet::Rtp(rtp)
+                    if rtp.header.ssrc == info.ssrc
+                        || info.ssrc_rtx == Some(rtp.header.ssrc)
+                        || info.ssrc_fec == Some(rtp.header.ssrc)
+            )
+        };
+        if !self.queue.is_empty() {
+            let mut kept = VecDeque::with_capacity(self.queue.len());
+            for packet in std::mem::take(&mut self.queue) {
+                if is_unbound(&packet) {
+                    self.queued_bits = (self.queued_bits - Self::bits_of(&packet)).max(0.0);
+                    self.uncount(&packet);
+                    if packet.message.has(&Attribute::Retransmission) && !Self::is_padding(&packet)
+                    {
+                        self.retransmission_dropped(&packet);
+                    }
+                } else {
+                    kept.push_back(packet);
+                }
+            }
+            self.queue = kept;
+            if self.queue.is_empty() {
+                self.queued_bits = 0.0;
+            }
+        }
+        if !self.held_audio.is_empty() {
+            for packet in std::mem::take(&mut self.held_audio) {
+                if is_unbound(&packet) {
+                    self.unhold(&packet);
+                    if packet.message.has(&Attribute::Retransmission) && !Self::is_padding(&packet)
+                    {
+                        self.retransmission_dropped(&packet);
+                    }
+                } else {
+                    self.held_audio.push_back(packet);
+                }
+            }
+        }
+        if !self.padding.is_empty() {
+            let mut padding = VecDeque::with_capacity(self.padding.len());
+            for (cluster, packet) in std::mem::take(&mut self.padding) {
+                if is_unbound(&packet) {
+                    self.padding_discarded += 1;
+                } else {
+                    padding.push_back((cluster, packet));
+                }
+            }
+            self.padding = padding;
+            if self.padding.is_empty() && self.probe.as_ref().is_some_and(|p| p.padded) {
+                self.end_probe();
+            }
+        }
+        if !self.released.is_empty() {
+            let mut released = VecDeque::with_capacity(self.released.len());
+            for packet in std::mem::take(&mut self.released) {
+                if is_unbound(&packet) {
+                    if packet.message.has(&Attribute::Retransmission) && !Self::is_padding(&packet)
+                    {
+                        self.retransmission_dropped(&packet);
+                    }
+                } else {
+                    released.push_back(packet);
+                }
+            }
+            self.released = released;
+        }
         self.cached_next_index = None;
         self.video.remove(&info.ssrc);
         for ssrc in crate::twcc::flow_ssrcs(info) {

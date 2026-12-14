@@ -3558,6 +3558,40 @@ impl Interceptor for NackResponderInterceptor {
 
     fn unbind_local_stream(&mut self, info: &StreamInfo) {
         self.fec_probe_streams.remove(&info.ssrc);
+        let before = self.pending.len();
+        let asked = &mut self.pending_asked;
+        let octets = &mut self.pending_octets;
+        self.pending.retain(|entry| {
+            let drop_entry = entry.ssrc == info.ssrc;
+            if drop_entry {
+                asked.remove(&(entry.ssrc, entry.sequence_number));
+                *octets -= entry.octets;
+            }
+            !drop_entry
+        });
+        if self.pending.len() != before {
+            self.release_at = None;
+        }
+        if !self.write_queue.is_empty() {
+            let mut kept = VecDeque::with_capacity(self.write_queue.len());
+            for packet in std::mem::take(&mut self.write_queue) {
+                let is_unbound = matches!(
+                    &packet.message.packet,
+                    Packet::Rtp(rtp)
+                        if rtp.header.ssrc == info.ssrc
+                            || info.ssrc_rtx == Some(rtp.header.ssrc)
+                            || info.ssrc_fec == Some(rtp.header.ssrc)
+                );
+                if is_unbound {
+                    if packet.message.has(&Attribute::Retransmission) {
+                        self.retransmissions_queued = self.retransmissions_queued.saturating_sub(1);
+                    }
+                } else {
+                    kept.push_back(packet);
+                }
+            }
+            self.write_queue = kept;
+        }
         if let Some(stream) = self.streams.remove(&info.ssrc)
             && let Some(ssrc_rtx) = stream.ssrc_rtx
         {
