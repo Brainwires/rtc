@@ -1,0 +1,113 @@
+name: bench-browser-quality
+
+# Browser-in-the-Loop W3C RTCPeerConnection.getStats() Media Quality Benchmark (`benchmarks/browser-quality`).
+#
+# Launches real headless Chromium against `rtci-bench-browser-peer` in both `send` (`rtci -> browser`)
+# and `echo` (`browser -> rtci -> browser` SFU loopback) modes across 3 reproducible network profiles:
+#   1. `clean`     : loopback, no impairment
+#   2. `step-down` : tc-netem 2.5 Mbit/s -> 300 kbit/s (20s) -> 2.5 Mbit/s (20s), 50 ms RTT
+#   3. `lossy-wan` : tc-netem 50 ms RTT, 2% packet loss
+#
+# Polls W3C getStats() every 500 ms and writes `browser-quality-results.md` to `$GITHUB_STEP_SUMMARY`
+# plus uploads `bench-browser-quality-<run_id>` with JSON summaries and per-scenario timelines.
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: full (published 20-55s windows) or quick (shorter smoke windows)
+        required: false
+        default: full
+        type: choice
+        options: [ full, quick ]
+      profiles:
+        description: Comma-separated network profiles (clean,step-down,lossy-wan)
+        required: false
+        default: 'clean,step-down,lossy-wan'
+        type: string
+      modes:
+        description: Comma-separated media modes (send,echo)
+        required: false
+        default: 'send,echo'
+        type: string
+
+run-name: "bench-browser-quality (${{ inputs.profile || 'full' }}: ${{ inputs.profiles || 'clean,step-down,lossy-wan' }}) on ${{ github.ref_name }}"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_BUILD_JOBS: 2
+
+jobs:
+  browser_quality:
+    name: Browser-in-the-Loop getStats() Quality (${{ inputs.profile || 'full' }})
+    # runners-first: requires Linux tc-netem on loopback and reproducible Chromium environment on ubuntu-latest
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: bench-browser-quality
+          workspaces: |
+            benchmarks/browser-quality/rtci-peer -> target
+
+      - name: Install iproute2 (tc-netem) and libvpx
+        run: |
+          for i in 1 2 3; do
+            sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends \
+              iproute2 libvpx-dev && break
+            echo "apt-get attempt $i failed; retrying..."
+            sleep 5
+          done
+          benchmarks/compare/netem.sh check
+
+      - name: Install Playwright Chromium
+        working-directory: benchmarks/browser-quality
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Host and toolchain summary
+        run: |
+          lscpu
+          uname -a
+          free -m
+          node --version
+          rustc --version
+
+      - name: Build rtci-peer and run browser-in-the-loop quality benchmark
+        env:
+          PROFILE: ${{ inputs.profile || 'full' }}
+          NET_PROFILES: ${{ inputs.profiles || 'clean,step-down,lossy-wan' }}
+          MODES: ${{ inputs.modes || 'send,echo' }}
+        run: |
+          case "$NET_PROFILES" in *[!a-z,-]*) echo "::error::invalid profiles"; exit 2;; esac
+          case "$MODES" in *[!a-z,]*) echo "::error::invalid modes"; exit 2;; esac
+          args=(
+            --profiles "$NET_PROFILES"
+            --modes "$MODES"
+            --out "$PWD/browser-quality-results"
+          )
+          if [ "$PROFILE" = "quick" ]; then
+            args+=(--quick)
+          fi
+          python3 benchmarks/browser-quality/run.py "${args[@]}"
+          cat browser-quality-results/browser-quality-results.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload browser quality results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: bench-browser-quality-${{ github.run_id }}
+          path: browser-quality-results
+          if-no-files-found: warn

@@ -1,0 +1,199 @@
+name: bench-hw-video
+
+# Reproducible Hardware vs. Software Video Codec Matrix benchmark (`benchmarks/hw-video`).
+#
+# Measures Apple VideoToolbox H.264 (Baseline, High Profile, High + max_frame_qp=30), Linux
+# VA-API / NVENC (when present on host), and software baselines (libvpx VP8/VP9, OpenH264,
+# pure-Rust VP8, rav1e AV1) on deterministic synthetic screen-share and camera-motion content
+# at 720p30, 1080p60, and 4K30 across 1500/4000/8000 kbps.
+#
+# Reports sustained encode FPS, real-time factor, encode/decode p50/p95/p99 latency (ms),
+# achieved bitrate, CPU%, peak RSS (MiB), Y-PSNR (dB), and 8x8 windowed Y-SSIM.
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Target runner(s) to execute on
+        required: false
+        default: both
+        type: choice
+        options: [ both, macos-arm64, ubuntu-latest ]
+      profile:
+        description: quick (short frame counts) or full (published frame counts)
+        required: false
+        default: quick
+        type: choice
+        options: [ quick, full ]
+      resolutions:
+        description: Comma-separated WxH@FPS specs
+        required: false
+        default: '1280x720@30,1920x1080@60,3840x2160@30'
+        type: string
+      bitrates:
+        description: Comma-separated target bitrates in kbps
+        required: false
+        default: '1500,4000,8000'
+        type: string
+      content:
+        description: Comma-separated content patterns (screen,camera)
+        required: false
+        default: 'screen,camera'
+        type: string
+
+run-name: "bench-hw-video (${{ inputs.runner || 'both' }}, ${{ inputs.profile || 'quick' }}) on ${{ github.ref_name }}"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_BUILD_JOBS: 2
+
+jobs:
+  runners:
+    name: Pick macOS arm64 runner
+    if: ${{ (inputs.runner || 'both') != 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      plan: ${{ steps.pick.outputs.plan }}
+    steps:
+      - id: pick
+        uses: Brainwires/.github/actions/pick-runners@7475d2c4523faa74d428c3607a8fe195c1f782ac # pick-runners
+        with:
+          jobs: bench_macos=macos-arm64
+          vars: ${{ toJSON(vars) }}
+          runner-token: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
+  macos_arm64:
+    name: HW/SW Video Matrix (macOS arm64 / VideoToolbox)
+    needs: runners
+    if: ${{ (inputs.runner || 'both') != 'ubuntu-latest' && !cancelled() }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.plan || '{}').bench_macos || 'macos-latest' }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: bench-hw-video-macos
+          workspaces: |
+            benchmarks/hw-video -> target
+
+      - name: Install libvpx and dav1d (Homebrew)
+        run: |
+          if command -v brew >/dev/null 2>&1; then
+            brew list libvpx >/dev/null 2>&1 || brew install libvpx
+            brew list dav1d >/dev/null 2>&1 || brew install dav1d
+          fi
+
+      - name: Host hardware summary
+        run: |
+          sw_vers
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+
+      - name: Run hw-video codec matrix
+        env:
+          PROFILE: ${{ inputs.profile || 'quick' }}
+          RESOLUTIONS: ${{ inputs.resolutions || '1280x720@30,1920x1080@60,3840x2160@30' }}
+          BITRATES: ${{ inputs.bitrates || '1500,4000,8000' }}
+          CONTENT: ${{ inputs.content || 'screen,camera' }}
+        run: |
+          case "$RESOLUTIONS" in *[!0-9xX@,]*) echo "::error::invalid resolutions"; exit 2;; esac
+          case "$BITRATES" in *[!0-9,]*) echo "::error::invalid bitrates"; exit 2;; esac
+          case "$CONTENT" in *[!a-z,-]*) echo "::error::invalid content"; exit 2;; esac
+          args=(
+            --resolutions "$RESOLUTIONS"
+            --bitrates "$BITRATES"
+            --content "$CONTENT"
+            --out "$PWD/hw-video-results-macos"
+          )
+          if [ "$PROFILE" = "quick" ]; then
+            args+=(--quick)
+          fi
+          python3 benchmarks/hw-video/run.py "${args[@]}"
+          cat hw-video-results-macos/hw-video-results.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload macOS hw-video results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: bench-hw-video-macos-${{ inputs.profile || 'quick' }}-${{ github.run_id }}
+          path: hw-video-results-macos
+          if-no-files-found: warn
+
+  ubuntu_latest:
+    name: HW/SW Video Matrix (ubuntu-latest / SW + optional VA-API)
+    if: ${{ (inputs.runner || 'both') != 'macos-arm64' }}
+    # runners-first: reproducible Linux software & VA-API probe baseline on ubuntu-latest
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: bench-hw-video-linux
+          workspaces: |
+            benchmarks/hw-video -> target
+
+      - name: Install libvpx, libdav1d, and libva runtime libraries
+        run: |
+          for i in 1 2 3; do
+            sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends \
+              libvpx-dev libdav1d-dev libva2 libva-drm2 && break
+            echo "apt-get attempt $i failed; retrying..."
+            sleep 5
+          done
+
+      - name: Host hardware summary
+        run: |
+          lscpu
+          uname -a
+          free -m
+          ls -la /dev/dri 2>/dev/null || echo "no /dev/dri render node on runner"
+
+      - name: Run hw-video codec matrix
+        env:
+          PROFILE: ${{ inputs.profile || 'quick' }}
+          RESOLUTIONS: ${{ inputs.resolutions || '1280x720@30,1920x1080@60,3840x2160@30' }}
+          BITRATES: ${{ inputs.bitrates || '1500,4000,8000' }}
+          CONTENT: ${{ inputs.content || 'screen,camera' }}
+        run: |
+          case "$RESOLUTIONS" in *[!0-9xX@,]*) echo "::error::invalid resolutions"; exit 2;; esac
+          case "$BITRATES" in *[!0-9,]*) echo "::error::invalid bitrates"; exit 2;; esac
+          case "$CONTENT" in *[!a-z,-]*) echo "::error::invalid content"; exit 2;; esac
+          args=(
+            --resolutions "$RESOLUTIONS"
+            --bitrates "$BITRATES"
+            --content "$CONTENT"
+            --out "$PWD/hw-video-results-linux"
+          )
+          if [ "$PROFILE" = "quick" ]; then
+            args+=(--quick)
+          fi
+          python3 benchmarks/hw-video/run.py "${args[@]}"
+          cat hw-video-results-linux/hw-video-results.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Linux hw-video results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: bench-hw-video-linux-${{ inputs.profile || 'quick' }}-${{ github.run_id }}
+          path: hw-video-results-linux
+          if-no-files-found: warn

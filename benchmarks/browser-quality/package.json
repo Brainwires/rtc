@@ -1,0 +1,9 @@
+{
+  "name": "rtci-bench-browser-quality",
+  "private": true,
+  "type": "module",
+  "description": "Browser-in-the-loop W3C getStats() WebRTC media quality benchmark for rtci",
+  "dependencies": {
+    "playwright": "^1.52.0"
+  }
+}

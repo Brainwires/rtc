@@ -2,9 +2,9 @@
 # Manage Linux tc-netem WAN impairment on loopback (lo) for benchmarks/compare/harness.py.
 #
 #   netem.sh check [--dev lo]
-#   netem.sh apply --delay 25ms [--jitter 2ms] [--loss 1%] [--dev lo]
+#   netem.sh apply [--delay 25ms] [--jitter 2ms] [--loss 1%] [--rate 2500kbit] [--limit 1000] [--dev lo]
 #   netem.sh clear [--dev lo]
-#   netem.sh run   --delay 25ms [--jitter 2ms] [--loss 1%] [--dev lo] -- <cmd...>
+#   netem.sh run   [--delay 25ms] [--jitter 2ms] [--loss 1%] [--rate 2500kbit] [--limit 1000] [--dev lo] -- <cmd...>
 #
 # Exit status 0 on success, 3 when tc-netem is unavailable (non-Linux, missing tc, lacking
 # CAP_NET_ADMIN / passwordless sudo, or missing sch_netem kernel module), 2 on bad usage.
@@ -14,6 +14,8 @@ DEV="lo"
 DELAY=""
 JITTER=""
 LOSS=""
+RATE=""
+LIMIT=""
 TC_CMD=()
 
 resolve_tc() {
@@ -62,6 +64,14 @@ parse_opts() {
 			LOSS=${2:?--loss requires a value}
 			shift 2
 			;;
+		--rate)
+			RATE=${2:?--rate requires a value}
+			shift 2
+			;;
+		--limit)
+			LIMIT=${2:?--limit requires a value}
+			shift 2
+			;;
 		--)
 			shift
 			break
@@ -77,6 +87,9 @@ parse_opts() {
 
 build_netem_args() {
 	NETEM_ARGS=()
+	if [ -n "$LIMIT" ]; then
+		NETEM_ARGS+=(limit "$LIMIT")
+	fi
 	if [ -n "$DELAY" ]; then
 		NETEM_ARGS+=(delay "$DELAY")
 		if [ -n "$JITTER" ]; then
@@ -86,8 +99,11 @@ build_netem_args() {
 	if [ -n "$LOSS" ]; then
 		NETEM_ARGS+=(loss "$LOSS")
 	fi
+	if [ -n "$RATE" ]; then
+		NETEM_ARGS+=(rate "$RATE")
+	fi
 	if [ ${#NETEM_ARGS[@]} -eq 0 ]; then
-		echo "at least one of --delay or --loss is required" >&2
+		echo "at least one of --delay, --loss, or --rate is required" >&2
 		exit 2
 	fi
 }
