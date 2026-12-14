@@ -38,6 +38,7 @@ crate without unsafe code does not forbid it, or when the table below is out of 
 | `benchmarks/compare/common` | 0 | 10 | not a library |
 | `benchmarks/ecosystem` | 0 | 30 | not a library |
 | `benchmarks/ecosystem/wasm-footprint` | 0 | 7 | not a library |
+| `benchmarks/hw-video` | 0 | 2 | not a library |
 | `rtci-stream-driver` (examples/stream-driver) | 39 | 0 | `deny(unsafe_op_in_unsafe_fn)` |
 | `rtci-audio` | 0 | 0 | `forbid(unsafe_code)` |
 | `rtci-c` | 102 | 0 | `deny(unsafe_op_in_unsafe_fn)` |
@@ -63,7 +64,7 @@ crate without unsafe code does not forbid it, or when the table below is out of 
 | `rtci-turn` | 0 | 0 | `forbid(unsafe_code)` |
 | `rtci-video` | 231 | 0 | `deny(unsafe_op_in_unsafe_fn)` |
 | `rtci-whip` | 0 | 0 | `forbid(unsafe_code)` |
-| **Total** | **456** | **161** | |
+| **Total** | **456** | **163** | |
 <!-- unsafe-inventory:end -->
 
 ## Miri and the sanitizers
