@@ -600,9 +600,10 @@ impl Agent {
     }
 
     /// Whether the next live entry on the triggered-check queue is a controlling-agent
-    /// nomination (`USE-CANDIDATE` on an already-validated pair, RFC 8445 Section 8.1.1).
+    /// ICE-restart nomination (`USE-CANDIDATE` on an already-validated pair, RFC 8445
+    /// Section 8.1.1) while `previous_media_path` suppresses preselection (Section 9).
     fn peek_triggered_is_nomination(&self) -> bool {
-        if !self.is_controlling {
+        if !self.is_controlling || self.previous_media_path().is_none() {
             return false;
         }
         self.triggered_queue
