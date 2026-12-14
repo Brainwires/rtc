@@ -151,8 +151,19 @@ function encodeTrickleRequest(candidateInitJson, target) {
   return Buffer.concat([pbString(1, candidateInitJson), pbVarint(2, target)]);
 }
 
-function encodeAddTrackVideo(cid, name) {
-  // AddTrackRequest: cid=1, name=2, type=3 (VIDEO=1), width=4, height=5, source=8 (CAMERA=1)
+function encodeVideoLayer(quality, width, height, bitrate) {
+  // VideoLayer: quality=1 (LOW=0, MEDIUM=1, HIGH=2), width=2, height=3, bitrate=4
+  return Buffer.concat([
+    pbVarint(1, quality),
+    pbVarint(2, width),
+    pbVarint(3, height),
+    pbVarint(4, bitrate),
+  ]);
+}
+
+function encodeAddTrackVideo(cid, name, stream) {
+  // AddTrackRequest: cid=1, name=2, type=3 (VIDEO=1), width=4, height=5,
+  // source=8 (CAMERA=1), layers=9, stream=15
   return Buffer.concat([
     pbString(1, cid),
     pbString(2, name),
@@ -160,6 +171,8 @@ function encodeAddTrackVideo(cid, name) {
     pbVarint(4, 1280),
     pbVarint(5, 720),
     pbVarint(8, 1),
+    pbBytes(9, encodeVideoLayer(2, 1280, 720, 1500000)),
+    pbString(15, stream || ""),
   ]);
 }
 
@@ -223,23 +236,74 @@ function extractSdpCandidates(sdp) {
   return cands;
 }
 
-function extractMsidTrackId(sdp) {
+function extractMsid(sdp) {
   for (const raw of sdp.split(/\r?\n/)) {
-    const m = raw.trim().match(/^a=msid:\S+\s+(\S+)$/);
-    if (m) return m[1];
+    const m = raw.trim().match(/^a=msid:(\S+)\s+(\S+)$/);
+    if (m) return { stream: m[1] === "-" ? "" : m[1], cid: m[2] };
   }
-  return `video-${Math.random().toString(36).slice(2, 10)}`;
+  for (const raw of sdp.split(/\r?\n/)) {
+    const m = raw.trim().match(/^a=ssrc:\d+\s+msid:(\S+)\s+(\S+)$/);
+    if (m) return { stream: m[1] === "-" ? "" : m[1], cid: m[2] };
+  }
+  return { stream: "", cid: `video-${Math.random().toString(36).slice(2, 10)}` };
+}
+
+function hasVideoMediaLine(sdp) {
+  return /(?:^|\r?\n)m=video\s/i.test(sdp || "");
+}
+
+function filterLoopbackUdpCandidates(candLines) {
+  const loopbackUdp = candLines.filter(
+    (c) => /\budp\b/i.test(c) && /\b127\.0\.0\.1\b/.test(c)
+  );
+  return loopbackUdp.length > 0 ? loopbackUdp : candLines;
 }
 
 function injectCandidatesIntoSdp(sdp, candidateLines) {
-  if (!candidateLines.length) return sdp;
-  const existing = new Set(sdp.split(/\r?\n/).map((l) => l.trim()));
-  const toAdd = candidateLines
+  const filtered = filterLoopbackUdpCandidates(candidateLines);
+  // Strip unreachable non-loopback/TCP candidates already embedded in renegotiated offers
+  // when a loopback UDP candidate is present so ICE connects immediately.
+  let baseLines = sdp.split(/\r?\n/).filter((l) => l.length > 0);
+  const allCandLines = [
+    ...baseLines.filter((l) => l.startsWith("a=candidate:")),
+    ...filtered.map((c) => (c.startsWith("a=") ? c : `a=${c}`)),
+  ];
+  const hasLoopbackUdp = allCandLines.some(
+    (c) => /\budp\b/i.test(c) && /\b127\.0\.0\.1\b/.test(c)
+  );
+  if (hasLoopbackUdp) {
+    baseLines = baseLines.filter(
+      (l) => !l.startsWith("a=candidate:") || (/\budp\b/i.test(l) && /\b127\.0\.0\.1\b/.test(l))
+    );
+  }
+  const existing = new Set(baseLines.map((l) => l.trim()));
+  const toAdd = filtered
     .map((c) => (c.startsWith("a=") ? c : `a=${c}`))
     .filter((c) => !existing.has(c));
-  if (!toAdd.length) return sdp;
-  const trimmed = sdp.replace(/\r?\n$/, "");
-  return `${trimmed}\r\n${toAdd.join("\r\n")}\r\n`;
+  if (!existing.has("a=end-of-candidates")) {
+    toAdd.push("a=end-of-candidates");
+  }
+  return `${[...baseLines, ...toAdd].join("\r\n")}\r\n`;
+}
+
+async function waitForLoopbackCandidate(state, target, maxMs = 1000, sdp = "") {
+  if (/a=candidate:[^\r\n]*\budp\b[^\r\n]*\b127\.0\.0\.1\b/i.test(sdp || "")) {
+    return;
+  }
+  const deadline = Date.now() + maxMs;
+  while (Date.now() < deadline) {
+    const found = state.trickles.some((t) => {
+      if (t.target !== target || !t.candidateInit) return false;
+      try {
+        const c = JSON.parse(t.candidateInit).candidate || "";
+        return /\budp\b/i.test(c) && /\b127\.0\.0\.1\b/.test(c);
+      } catch {
+        return false;
+      }
+    });
+    if (found) return;
+    await new Promise((r) => setTimeout(r, 5));
+  }
 }
 
 // --- Active WebSocket session management ---
@@ -256,8 +320,11 @@ function openSignalWs(room, identity, canPublish, canSubscribe) {
     const state = {
       ws,
       waiters: [],
+      buffered: new Map(), // fieldNum -> Buffer[]
       trickles: [],
       closed: false,
+      targetTrackId: null,
+      hasVideoOffer: false,
     };
 
     const failTimer = setTimeout(() => {
@@ -286,24 +353,36 @@ function openSignalWs(room, identity, canPublish, canSubscribe) {
           const tr = decodeTrickle(f.buf);
           state.trickles.push(tr);
         }
-        // Resolve matching waiter
+        // Resolve matching waiter, or buffer so early offers/responses are never dropped.
         const idx = state.waiters.findIndex((w) => w.fieldNum === f.fieldNum);
         if (idx >= 0) {
           const waiter = state.waiters.splice(idx, 1)[0];
           clearTimeout(waiter.timer);
           waiter.resolve(f.buf);
+        } else if (f.buf && (f.fieldNum === 1 || f.fieldNum === 2 || f.fieldNum === 3 || f.fieldNum === 6)) {
+          let q = state.buffered.get(f.fieldNum);
+          if (!q) {
+            q = [];
+            state.buffered.set(f.fieldNum, q);
+          }
+          q.push(f.buf);
         }
       }
     });
 
-    state.waitFor = (fieldNum, timeoutMs = 10000) =>
-      new Promise((res, rej) => {
+    state.waitFor = (fieldNum, timeoutMs = 10000) => {
+      const q = state.buffered.get(fieldNum);
+      if (q && q.length > 0) {
+        return Promise.resolve(q.shift());
+      }
+      return new Promise((res, rej) => {
         const timer = setTimeout(
           () => rej(new Error(`timed out waiting for SignalResponse field ${fieldNum}`)),
           timeoutMs
         );
         state.waiters.push({ fieldNum, resolve: res, timer });
       });
+    };
 
     state.send = (buf) => {
       if (!state.closed && ws.readyState === WebSocket.OPEN) {
@@ -330,9 +409,9 @@ async function handlePublish({ room, peer_id: peerId, sdp }) {
   const state = await openSignalWs(room, peerId || sessionId, true, false);
   sessions.set(sessionId, state);
 
-  const cid = extractMsidTrackId(sdp);
+  const { stream, cid } = extractMsid(sdp);
   const trackPubPromise = state.waitFor(6, 10000);
-  state.send(encodeSignalRequest(4, encodeAddTrackVideo(cid, "video")));
+  state.send(encodeSignalRequest(4, encodeAddTrackVideo(cid, "video", stream)));
   const trackPubBuf = await trackPubPromise;
   const { trackSid } = decodeTrackPublished(trackPubBuf);
 
@@ -344,8 +423,7 @@ async function handlePublish({ room, peer_id: peerId, sdp }) {
 
   const answerBuf = await answerPromise;
   const { sdp: rawAnswer } = decodeSessionDescription(answerBuf);
-  // Brief collect window for any trickled publisher candidates from livekit-server.
-  await new Promise((r) => setTimeout(r, 100));
+  await waitForLoopbackCandidate(state, 0, 1000, rawAnswer);
   const candLines = state.trickles
     .filter((t) => t.target === 0 && t.candidateInit)
     .map((t) => {
@@ -369,14 +447,15 @@ async function handlePublish({ room, peer_id: peerId, sdp }) {
 async function handleSubscribe({ room, peer_id: peerId, track_id: trackId }) {
   const sessionId = `lk-sub-${seq++}`;
   const state = await openSignalWs(room, peerId || sessionId, false, true);
+  state.targetTrackId = trackId;
   sessions.set(sessionId, state);
 
-  const offerPromise = state.waitFor(3, 10000);
   state.send(encodeSignalRequest(6, encodeUpdateSubscription(trackId, true)));
-  const offerBuf = await offerPromise;
+  const offerBuf = await state.waitFor(3, 10000);
   const { sdp: rawOffer } = decodeSessionDescription(offerBuf);
+  state.hasVideoOffer = hasVideoMediaLine(rawOffer);
 
-  await new Promise((r) => setTimeout(r, 100));
+  await waitForLoopbackCandidate(state, 1, 1000, rawOffer);
   const candLines = state.trickles
     .filter((t) => t.target === 1 && t.candidateInit)
     .map((t) => {
@@ -396,12 +475,39 @@ async function handleSubscribe({ room, peer_id: peerId, track_id: trackId }) {
   };
 }
 
-function handleSubscribeAnswer(sessionId, { sdp }) {
+async function handleSubscribeAnswer(sessionId, { sdp }) {
   const state = sessions.get(sessionId);
   if (!state) throw new Error(`unknown session ${sessionId}`);
   state.send(encodeSignalRequest(2, encodeSessionDescription("answer", sdp)));
   for (const c of extractSdpCandidates(sdp)) {
     state.send(encodeSignalRequest(3, encodeTrickleRequest(JSON.stringify(c), 1)));
+  }
+  if (!state.hasVideoOffer && state.targetTrackId) {
+    // Initial subscriber offer had only the data channel; re-issue UpdateSubscription and wait
+    // for LiveKit's renegotiation offer containing the video track.
+    state.send(encodeSignalRequest(6, encodeUpdateSubscription(state.targetTrackId, true)));
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const offerBuf = await state.waitFor(3, 10000);
+      const { sdp: rawOffer } = decodeSessionDescription(offerBuf);
+      if (hasVideoMediaLine(rawOffer)) {
+        state.hasVideoOffer = true;
+        await waitForLoopbackCandidate(state, 1, 1000, rawOffer);
+        const candLines = state.trickles
+          .filter((t) => t.target === 1 && t.candidateInit)
+          .map((t) => {
+            try {
+              return JSON.parse(t.candidateInit).candidate;
+            } catch {
+              return "";
+            }
+          })
+          .filter(Boolean);
+        return {
+          ok: true,
+          renegotiate_sdp: injectCandidatesIntoSdp(rawOffer, candLines),
+        };
+      }
+    }
   }
   return { ok: true };
 }
@@ -461,7 +567,7 @@ const server = http.createServer(async (req, res) => {
     const ansMatch = url.match(/^\/subscribe\/([^/]+)\/answer$/);
     if (req.method === "POST" && ansMatch) {
       const body = await readJsonBody(req);
-      return sendJson(res, 200, handleSubscribeAnswer(ansMatch[1], body));
+      return sendJson(res, 200, await handleSubscribeAnswer(ansMatch[1], body));
     }
     if (req.method === "POST" && url === "/reset") {
       for (const sid of Array.from(sessions.keys())) closeSession(sid);

@@ -18,9 +18,7 @@ use std::time::Instant;
 
 use rtci::media_stream::MediaStreamTrack;
 use rtci::peer_connection::configuration::RTCConfigurationBuilder;
-use rtci::peer_connection::configuration::interceptor_registry::{
-    Registry, register_default_interceptors,
-};
+use rtci::peer_connection::configuration::interceptor_registry::Registry;
 use rtci::peer_connection::configuration::media_engine::MediaEngine;
 use rtci::peer_connection::configuration::setting_engine::SettingEngineBuilder;
 use rtci::peer_connection::message::{RTCMessage, TaggedRTCMessage};
@@ -104,13 +102,44 @@ fn vp8_codec() -> RTCRtpCodec {
     }
 }
 
+fn is_rfc7741_vp8_keyframe(payload: &[u8]) -> bool {
+    let Some(&first) = payload.first() else {
+        return false;
+    };
+    // S bit must be 1 and PID must be 0.
+    if (first & 0x10) == 0 || (first & 0x07) != 0 {
+        return false;
+    }
+    let mut off = 1usize;
+    if (first & 0x80) != 0 {
+        let Some(&ext) = payload.get(off) else {
+            return false;
+        };
+        off += 1;
+        if (ext & 0x80) != 0 {
+            let Some(&pid_hi) = payload.get(off) else {
+                return false;
+            };
+            off += if (pid_hi & 0x80) != 0 { 2 } else { 1 };
+        }
+        if (ext & 0x40) != 0 {
+            off += 1;
+        }
+        if (ext & 0x30) != 0 {
+            off += 1;
+        }
+    }
+    payload.get(off).is_some_and(|b| (b & 0x01) == 0)
+}
+
 fn build_pc(now: Instant) -> RTCPeerConnection {
     let mut media_engine = MediaEngine::default();
     media_engine
         .register_default_codecs()
         .expect("register default codecs");
-    let registry = register_default_interceptors(Registry::new(), &mut media_engine)
-        .expect("register interceptors");
+    // Use a bare interceptor registry (no 300 kbps default GCC pacer) so loopback SFU
+    // benchmarking matches mediasoup (100 Mbps initial BWE) without artificial pacing delay.
+    let registry = Registry::new();
     let setting_engine = SettingEngineBuilder::new()
         .ice(|s| s.with_tcp_candidate_gathering(false))
         .build();
@@ -185,9 +214,9 @@ impl ShardHandler for PubForwardHandler {
             return;
         };
         let now = ctx.now();
-        // Detect VP8 keyframe start (RFC 7741 S=1, RFC 6386 P=0), or treat very first packet as keyframe.
-        let is_vp8_keyframe =
-            pkt.payload.len() >= 2 && (pkt.payload[0] & 0x10) != 0 && (pkt.payload[1] & 0x01) == 0;
+        // Detect VP8 keyframe start per RFC 7741 §4.2 (S=1, PID=0, skipping optional X/I/L/T/K
+        // descriptor bytes) + RFC 6386 §9.1 (P=0), or treat the very first packet as a keyframe.
+        let is_vp8_keyframe = is_rfc7741_vp8_keyframe(&pkt.payload);
         let keyframe_start = !self.seen_any || is_vp8_keyframe;
         self.seen_any = true;
 
