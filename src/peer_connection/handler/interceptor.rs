@@ -220,6 +220,8 @@ struct MediaHotCache {
     abs_capture_time_id: u8,
     /// AV1 Dependency Descriptor video extension ID (`0` if not negotiated for video).
     dependency_descriptor_video_id: u8,
+    /// Receive-side SDES MID extension ID (`0` if not negotiated).
+    sdes_mid_id: u8,
 }
 
 impl MediaHotCache {
@@ -271,6 +273,9 @@ impl MediaHotCache {
         let (dd_id, _, dd_v) = media_engine
             .header_extension_id(rtp::codec::dependency_descriptor::DEPENDENCY_DESCRIPTOR_URI);
         let dependency_descriptor_video_id = if dd_v && dd_id != 0 { dd_id as u8 } else { 0 };
+        let sdes_mid_id = media_engine
+            .receive_header_extension_id(::sdp::extmap::SDES_MID_URI)
+            .min(u8::MAX as u16) as u8;
         Self {
             key,
             pt_clock_rates,
@@ -281,6 +286,7 @@ impl MediaHotCache {
             csrc_audio_level_id,
             abs_capture_time_id,
             dependency_descriptor_video_id,
+            sdes_mid_id,
         }
     }
 }
@@ -608,20 +614,32 @@ impl<'a> InterceptorHandler<'a> {
             self.rtp_transceivers,
             receiver_declares_ssrc,
         );
-        // Fast path: steady-state packet on an already-established single-transceiver (or
-        // extension-less) stream needs no RED/RTX/MID re-binding scan.
-        if let Some(id) = known
-            && (!rtp_header.extension || self.rtp_transceivers.len() <= 1)
-            && self.rtp_transceivers[id]
-                .receiver()
-                .as_ref()
-                .is_some_and(|r| {
-                    r.track()
-                        .get_codec_by_ssrc(rtp_header.ssrc)
-                        .is_some_and(|codec| !codec.mime_type.is_empty())
-                })
-        {
-            return;
+        // Fast path: steady-state packet on an already-established stream whose header does not
+        // carry a MID extension naming another transceiver needs no RED/RTX/MID re-binding scan.
+        if let Some(id) = known {
+            let mid_may_reassociate = rtp_header.extension && self.rtp_transceivers.len() > 1 && {
+                let mid_id = self.media_hot_cache().sdes_mid_id;
+                mid_id != 0
+                    && rtp_header.get_extension_ref(mid_id).is_some_and(|ext| {
+                        self.rtp_transceivers[id]
+                            .mid()
+                            .as_deref()
+                            .map(str::as_bytes)
+                            != Some(ext)
+                    })
+            };
+            if !mid_may_reassociate
+                && self.rtp_transceivers[id]
+                    .receiver()
+                    .as_ref()
+                    .is_some_and(|r| {
+                        r.track()
+                            .get_codec_by_ssrc(rtp_header.ssrc)
+                            .is_some_and(|codec| !codec.mime_type.is_empty())
+                    })
+            {
+                return;
+            }
         }
         let (ssrc, payload_type) = if known.is_some() {
             (rtp_header.ssrc, rtp_header.payload_type)

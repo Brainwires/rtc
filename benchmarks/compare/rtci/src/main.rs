@@ -44,7 +44,8 @@ use rtci::rtp_transceiver::{
     RTCRtpSenderId, RTCRtpTransceiverDirection, RTCRtpTransceiverId, RTCRtpTransceiverInit,
 };
 use rtci_stream_driver::shard::{
-    PreboundSocket, ShardContext, ShardHandler, ShardPeerConfig, ShardPeerId, ShardPool,
+    PreboundSocket, ShardContext, ShardHandle, ShardHandler, ShardPeerConfig, ShardPeerId,
+    ShardPool,
 };
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
@@ -252,6 +253,84 @@ impl Drop for LatencySink {
     }
 }
 
+struct ForwardedPacket {
+    seq: u16,
+    ts: u32,
+    marker: bool,
+    payload: Bytes,
+}
+
+/// Coalesced cross-shard fan-out channel: batches bursts into a single `ShardHandle::post` wake
+/// per remote shard so multi-core `1→100` / `1→1000` forwarding scales across all shards without
+/// per-packet wakeups.
+struct RemoteShardFanout {
+    handle: ShardHandle,
+    outs: Arc<[ForwardOut]>,
+    queue: Arc<Mutex<Vec<ForwardedPacket>>>,
+    scheduled: Arc<AtomicBool>,
+}
+
+impl RemoteShardFanout {
+    fn new(handle: ShardHandle, outs: Vec<ForwardOut>) -> Self {
+        Self {
+            handle,
+            outs: Arc::from(outs),
+            queue: Arc::new(Mutex::new(Vec::with_capacity(64))),
+            scheduled: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    fn push(&self, pkt: ForwardedPacket) {
+        {
+            let mut q = self.queue.lock().unwrap_or_else(|e| e.into_inner());
+            q.push(pkt);
+        }
+        if !self.scheduled.swap(true, Ordering::AcqRel) {
+            let queue = Arc::clone(&self.queue);
+            let scheduled = Arc::clone(&self.scheduled);
+            let outs = Arc::clone(&self.outs);
+            let _ = self.handle.post(move |ctx| {
+                loop {
+                    let batch = {
+                        let mut q = queue.lock().unwrap_or_else(|e| e.into_inner());
+                        if q.is_empty() {
+                            scheduled.store(false, Ordering::Release);
+                            break;
+                        }
+                        std::mem::take(&mut *q)
+                    };
+                    let now = ctx.now();
+                    for pkt in batch {
+                        for &out in outs.iter() {
+                            if let Some(pc) = ctx.pc_mut(out.peer_id) {
+                                write_rtp_packet(
+                                    pc,
+                                    now,
+                                    out,
+                                    pkt.seq,
+                                    pkt.ts,
+                                    pkt.marker,
+                                    pkt.payload.clone(),
+                                );
+                            }
+                        }
+                    }
+                    scheduled.store(false, Ordering::Release);
+                    let more = !queue.lock().unwrap_or_else(|e| e.into_inner()).is_empty();
+                    if !more || scheduled.swap(true, Ordering::AcqRel) {
+                        break;
+                    }
+                }
+            });
+        }
+    }
+}
+
+struct MultiShardForwarder {
+    local_outs: Vec<ForwardOut>,
+    remote_shards: Vec<RemoteShardFanout>,
+}
+
 /// What a peer connection does inline on its shard thread.
 enum Role {
     Plain,
@@ -263,6 +342,7 @@ enum Role {
     FailoverPinger(mpsc::Sender<u64>),
     MediaSender(Box<MediaSender>),
     Forwarder(Vec<ForwardOut>),
+    MultiShardForwarder(Box<MultiShardForwarder>),
 }
 
 struct PeerHandler {
@@ -446,6 +526,28 @@ impl ShardHandler for PeerHandler {
                 let marker = p.header.marker;
                 let payload = p.payload;
                 for &out in outs.iter() {
+                    if let Some(pc) = ctx.pc_mut(out.peer_id) {
+                        write_rtp_packet(pc, now, out, seq, ts, marker, payload.clone());
+                    }
+                }
+            }
+            (RTCMessage::RtpPacket(_, p), Role::MultiShardForwarder(fwd)) => {
+                let now = ctx.now();
+                let seq = p.header.sequence_number;
+                let ts = p.header.timestamp;
+                let marker = p.header.marker;
+                let payload = p.payload;
+                // Enqueue to remote shards first so they start encrypting in parallel while
+                // shard 0 handles its local share.
+                for remote in &fwd.remote_shards {
+                    remote.push(ForwardedPacket {
+                        seq,
+                        ts,
+                        marker,
+                        payload: payload.clone(),
+                    });
+                }
+                for &out in &fwd.local_outs {
                     if let Some(pc) = ctx.pc_mut(out.peer_id) {
                         write_rtp_packet(pc, now, out, seq, ts, marker, payload.clone());
                     }
@@ -1074,19 +1176,38 @@ fn forward(args: &Args, pool: &ShardPool, opts: RtciOpts, started: Instant) -> O
         media_bps: Some(media_bps(args.pps, args.size)),
         ..Default::default()
     };
-    let rest = (pool.len() - 1).max(1);
+    let num_shards = pool.len();
+    let multi_shard = args.receivers > 16 && num_shards > 1;
+    // Scale forwarding shards with fan-out (~25 receivers/shard, capped at 8) so 1->100 on
+    // many-core hosts uses 4 shards instead of waking 17 shards for 5 receivers each, while
+    // 4-vCPU hosts still utilize every core for both 1->100 and 1->1,000.
+    let fwd_shards = if multi_shard {
+        (args.receivers / 25).clamp(2, num_shards.min(8))
+    } else {
+        1
+    };
+    let rest = (num_shards - 1).max(1);
     let mut statuses = Vec::with_capacity((args.receivers + 1) * 2);
-    let mut forward_outs = Vec::with_capacity(args.receivers);
+    let mut per_shard_outs: Vec<Vec<ForwardOut>> = (0..num_shards).map(|_| Vec::new()).collect();
     let mut sub_ids = Vec::with_capacity(args.receivers * 2);
-    // All forwarder-side connections sit on shard 0 so forwarding is same-shard and zero-channel.
     for i in 0..args.receivers {
         let built = build_pair(spec, opts).map_err(Failure::from)?;
         let (_tx, sender_id, ssrc, payload_type) = built.video[0];
-        let sub_shard = 1 + (i % rest);
+        let (fwd_shard, sub_shard) = if multi_shard {
+            let fs = i % fwd_shards;
+            let ss = if num_shards > fwd_shards {
+                fwd_shards + (i % (num_shards - fwd_shards))
+            } else {
+                (fs + 1) % num_shards
+            };
+            (fs, ss)
+        } else {
+            (0, 1 + (i % rest))
+        };
         let (ids, s) = start_pair(
             pool,
             built,
-            0,
+            fwd_shard,
             sub_shard,
             Role::Plain,
             Role::LatencySink(Box::new(LatencySink {
@@ -1098,13 +1219,13 @@ fn forward(args: &Args, pool: &ShardPool, opts: RtciOpts, started: Instant) -> O
             })),
         )
         .map_err(Failure::from)?;
-        forward_outs.push(ForwardOut {
+        per_shard_outs[fwd_shard].push(ForwardOut {
             peer_id: ids[0],
             sender_id,
             ssrc,
             payload_type,
         });
-        sub_ids.push((0, ids[0]));
+        sub_ids.push((fwd_shard, ids[0]));
         sub_ids.push((sub_shard, ids[1]));
         statuses.extend(s);
     }
@@ -1128,14 +1249,28 @@ fn forward(args: &Args, pool: &ShardPool, opts: RtciOpts, started: Instant) -> O
         go: Arc::clone(&go),
         armed: false,
     };
-    let pub_shard = 1 % pool.len();
+    let pub_shard = 1 % num_shards;
+    let mut shard_iter = per_shard_outs.into_iter().enumerate();
+    let local_outs = shard_iter.next().map(|(_, v)| v).unwrap_or_default();
+    let fwd_role = if multi_shard {
+        let remote_shards = shard_iter
+            .filter(|(_, outs)| !outs.is_empty())
+            .map(|(s, outs)| RemoteShardFanout::new(pool.shard(s).clone(), outs))
+            .collect();
+        Role::MultiShardForwarder(Box::new(MultiShardForwarder {
+            local_outs,
+            remote_shards,
+        }))
+    } else {
+        Role::Forwarder(local_outs)
+    };
     let (pub_ids, s) = start_pair(
         pool,
         pub_built,
         pub_shard,
         0,
         Role::MediaSender(Box::new(pub_sender)),
-        Role::Forwarder(forward_outs),
+        fwd_role,
     )
     .map_err(Failure::from)?;
     statuses.extend(s);
@@ -1241,8 +1376,8 @@ fn room(args: &Args, pool: &ShardPool, opts: RtciOpts, started: Instant) -> Outc
             pacer: None,
             payload: PayloadSource::Stamped(PayloadSlab::new(
                 args.size,
-                slab_pkts.min(8192),
-                2048,
+                slab_pkts.min(256),
+                256,
                 started,
             )),
             seq: 0,

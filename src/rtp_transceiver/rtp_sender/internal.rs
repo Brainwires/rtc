@@ -21,6 +21,7 @@ use crate::rtp_transceiver::rtp_sender::rtp_send_parameters::RTCRtpSendParameter
 use crate::rtp_transceiver::rtp_sender::set_parameter_options::RTCSetParameterOptions;
 use interceptor::{Interceptor, StreamInfo};
 use shared::util::math_rand_alpha;
+use std::sync::Arc;
 
 /// Internal RTP sender implementation.
 ///
@@ -60,8 +61,8 @@ pub(crate) struct RTCRtpSenderInternal {
     msid_stream_ids: Vec<MediaStreamId>,
     /// Encoding parameters for each simulcast/layered encoding
     send_encodings: Vec<RTCRtpEncodingParameters>,
-    /// Negotiated codec parameters
-    send_codecs: Vec<RTCRtpCodecParameters>,
+    /// Negotiated codec parameters (shared via `Arc` across transceivers with identical lists).
+    send_codecs: Arc<[RTCRtpCodecParameters]>,
     /// The payload types of the remote description's m= line, in its order (RFC 3264 sections
     /// 5.1 and 6.1: the order of preference); empty until a remote description set
     /// `send_codecs`. `send_codecs` lists exact matches before partial ones, so the streams
@@ -498,8 +499,22 @@ impl RTCRtpSenderInternal {
     /// Each send codec whose payload type `remote` (the remote description's codecs of the
     /// section) has takes that codec's `sdp_fmtp_line` (W3C webrtc-pc 5.2.9).
     pub(crate) fn take_send_fmtp(&mut self, remote: &[RTCRtpCodecParameters]) {
-        let mut changed = false;
-        for codec in &mut self.send_codecs {
+        let needs_update = self.send_codecs.iter().any(|codec| {
+            remote
+                .iter()
+                .find(|r| {
+                    r.payload_type == codec.payload_type
+                        && r.rtp_codec
+                            .mime_type
+                            .eq_ignore_ascii_case(&codec.rtp_codec.mime_type)
+                })
+                .is_some_and(|r| r.rtp_codec.sdp_fmtp_line != codec.rtp_codec.sdp_fmtp_line)
+        });
+        if !needs_update {
+            return;
+        }
+        let mut updated = self.send_codecs.to_vec();
+        for codec in &mut updated {
             if let Some(remote) = remote.iter().find(|r| {
                 r.payload_type == codec.payload_type
                     && r.rtp_codec
@@ -508,12 +523,10 @@ impl RTCRtpSenderInternal {
             }) && remote.rtp_codec.sdp_fmtp_line != codec.rtp_codec.sdp_fmtp_line
             {
                 codec.rtp_codec.sdp_fmtp_line = remote.rtp_codec.sdp_fmtp_line.clone();
-                changed = true;
             }
         }
-        if changed {
-            self.last_returned_parameters = None;
-        }
+        self.send_codecs = Arc::from(updated);
+        self.last_returned_parameters = None;
     }
 
     /// Drops what [`Self::get_parameters`] returned last, so that the next call reads the
@@ -725,6 +738,14 @@ impl RTCRtpSenderInternal {
     /// and are available for sending.
     pub(crate) fn get_send_codecs(&self) -> &[RTCRtpCodecParameters] {
         &self.send_codecs
+    }
+
+    pub(crate) fn get_send_codecs_arc(&self) -> Arc<[RTCRtpCodecParameters]> {
+        Arc::clone(&self.send_codecs)
+    }
+
+    pub(crate) fn share_send_codecs(&mut self, shared: Arc<[RTCRtpCodecParameters]>) {
+        self.send_codecs = shared;
     }
 
     /// Counts a packet `write_rtp` sent with a rewritten payload type; `another_codec` when
@@ -946,7 +967,7 @@ impl RTCRtpSenderInternal {
             rtp_parameters.codecs = if self.negotiated_not_sending {
                 vec![]
             } else {
-                self.send_codecs.clone()
+                self.send_codecs.to_vec()
             };
             rtp_parameters.rtcp.reduced_size = self.rtcp_reduced_size;
             // RFC 7022 / RFC 8834 section 4.9: one CNAME for every stream of the connection.
@@ -1085,8 +1106,11 @@ impl RTCRtpSenderInternal {
     /// # Parameters
     ///
     /// * `codecs` - Vector of codec parameters in preference order
-    pub(crate) fn set_codec_preferences(&mut self, codecs: Vec<RTCRtpCodecParameters>) {
-        self.send_codecs = codecs;
+    pub(crate) fn set_codec_preferences(
+        &mut self,
+        codecs: impl Into<Arc<[RTCRtpCodecParameters]>>,
+    ) {
+        self.send_codecs = codecs.into();
         self.remote_format_order.clear();
         self.last_returned_parameters = None;
     }
@@ -1100,7 +1124,7 @@ impl RTCRtpSenderInternal {
     /// The negotiated codecs in the remote description's order of preference, the ones it
     /// does not list (none, once negotiated) last.
     fn codecs_in_remote_order(&self) -> Vec<RTCRtpCodecParameters> {
-        let mut codecs = self.send_codecs.clone();
+        let mut codecs = self.send_codecs.to_vec();
         if !self.remote_format_order.is_empty() {
             codecs.sort_by_key(|codec| {
                 self.remote_format_order
