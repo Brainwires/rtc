@@ -308,7 +308,21 @@ TURN_INLINE int resolve_l2(void *ctx, __u32 ingress_ifindex,
     fib.ipv4_dst = t->dst_ip;
     fib.ifindex = ingress_ifindex;
 
-    long rc = bpf_fib_lookup(ctx, &fib, sizeof(fib), BPF_FIB_LOOKUP_OUTPUT);
+    /*
+     * 1. Ingress-perspective FIB lookup (flags = 0): resolves routes across any
+     *    egress interface (e.g. multi-NIC client <-> relay forwarding) when
+     *    IPv4 forwarding is enabled on the TURN node.
+     */
+    long rc = bpf_fib_lookup(ctx, &fib, sizeof(fib), 0);
+    if (rc == BPF_FIB_LKUP_RET_FWD_DISABLED) {
+        /*
+         * 2. Egress-perspective fallback (BPF_FIB_LOOKUP_OUTPUT): works even
+         *    when net.ipv4.ip_forward=0 for single-NIC hairpin deployments
+         *    (or when static_ifindex names the egress interface).
+         */
+        fib.ifindex = t->static_ifindex != 0 ? t->static_ifindex : ingress_ifindex;
+        rc = bpf_fib_lookup(ctx, &fib, sizeof(fib), BPF_FIB_LOOKUP_OUTPUT);
+    }
     if (rc == BPF_FIB_LKUP_RET_SUCCESS) {
         out->out_ifindex = fib.ifindex;
         __builtin_memcpy(out->smac, fib.smac, 6);
