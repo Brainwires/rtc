@@ -340,6 +340,8 @@ def run_mode(turn_bin: Path, bpf_obj: Path, mode: str, packets: int, payload_siz
         REALM,
         "--user",
         f"{USERNAME}:{PASSWORD}",
+        "--allowed-peer-ip",
+        "10.200.2.0/24",
         "--metrics-interval",
         "60",
     ]
@@ -378,7 +380,10 @@ def run_mode(turn_bin: Path, bpf_obj: Path, mode: str, packets: int, payload_siz
         client_proc.start()
         client_proc.join(timeout=60)
         if client_proc.exitcode != 0:
-            raise RuntimeError(f"client worker failed in mode {mode} (exit {client_proc.exitcode})")
+            log_file.flush()
+            raise RuntimeError(
+                f"client worker failed in mode {mode} (exit {client_proc.exitcode}); turn-server log:\n{log_path.read_text()}"
+            )
         metrics = result_q.get(timeout=5)
     finally:
         stop_ev.set()
