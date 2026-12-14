@@ -1,0 +1,16 @@
+[package]
+name = "rtci-sfu-bench-server"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+rtci = { path = "../../..", default-features = false, features = ["crypto-ring"] }
+rtci-sfu = { path = "../../../rtci-sfu", default-features = false, features = ["shard"] }
+rtci-stream-driver = { path = "../../../examples/stream-driver", default-features = false, features = ["shard"] }
+
+bytes = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
