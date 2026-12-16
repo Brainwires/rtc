@@ -1,0 +1,25 @@
+[package]
+name = "rtci-ingest"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Pure-Rust sans-I/O RTSP, RTMP, and SRT/MPEG-TS ingest bridge producing WebRTC RTP packets without transcoding"
+license.workspace = true
+repository.workspace = true
+keywords = ["webrtc", "rtsp", "rtmp", "srt", "sans-io"]
+categories = ["network-programming", "multimedia", "parser-implementations"]
+readme = "README.md"
+
+[package.metadata.docs.rs]
+all-features = true
+
+[dependencies]
+rtp.workspace = true
+sdp.workspace = true
+shared = { workspace = true, default-features = false, features = ["marshal"] }
+
+base64.workspace = true
+bytes.workspace = true
+memchr.workspace = true
+thiserror.workspace = true
