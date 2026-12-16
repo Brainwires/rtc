@@ -22,5 +22,5 @@ default = []
 mock-runtime = ["dep:rtci-stream-driver"]
 
 [dependencies]
-rtci-stream-driver = { version = "1.0.0", path = "../examples/stream-driver", default-features = false, features = ["runtime-mock"], optional = true }
+rtci-stream-driver = { version = "1.1.0", path = "../examples/stream-driver", default-features = false, features = ["runtime-mock"], optional = true }
 shared = { workspace = true, default-features = false }

@@ -60,7 +60,7 @@ opt-level = 2
 opt-level = 2
 
 [workspace.package]
-version = "1.0.0"
+version = "1.1.0"
 authors = ["The rtci authors"]
 edition = "2024"
 # The lowest toolchain the workspace builds on (checked by the MSRV job of cargo.yml).
@@ -69,23 +69,23 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/Brainwires/rtci"
 
 [workspace.dependencies]
-crypto = { version = "1.0.0", path = "rtci-crypto", package = "rtci-crypto", default-features = false }
-datachannel = { version = "1.0.0", path = "rtci-datachannel", package = "rtci-datachannel" }
-dtls = { version = "1.0.0", path = "rtci-dtls", package = "rtci-dtls", default-features = false }
-ice = { version = "1.0.0", path = "rtci-ice", package = "rtci-ice", default-features = false }
-interceptor = { version = "1.0.0", path = "rtci-interceptor", package = "rtci-interceptor" }
-interceptor-derive = { version = "1.0.0", path = "rtci-interceptor-derive", package = "rtci-interceptor-derive" }
-mdns = { version = "1.0.0", path = "rtci-mdns", package = "rtci-mdns" }
-media = { version = "1.0.0", path = "rtci-media", package = "rtci-media" }
-rtcp = { version = "1.0.0", path = "rtci-rtcp", package = "rtci-rtcp" }
-rtp = { version = "1.0.0", path = "rtci-rtp", package = "rtci-rtp" }
-sctp = { version = "1.0.0", path = "rtci-sctp", package = "rtci-sctp" }
-sdp = { version = "1.0.0", path = "rtci-sdp", package = "rtci-sdp" }
-sframe = { version = "1.0.0", path = "rtci-sframe", package = "rtci-sframe", default-features = false }
-shared = { version = "1.0.0", path = "rtci-shared", package = "rtci-shared", default-features = false }
-srtp = { version = "1.0.0", path = "rtci-srtp", package = "rtci-srtp", default-features = false }
-stun = { version = "1.0.0", path = "rtci-stun", package = "rtci-stun", default-features = false }
-turn = { version = "1.0.0", path = "rtci-turn", package = "rtci-turn", default-features = false }
+crypto = { version = "1.1.0", path = "rtci-crypto", package = "rtci-crypto", default-features = false }
+datachannel = { version = "1.1.0", path = "rtci-datachannel", package = "rtci-datachannel" }
+dtls = { version = "1.1.0", path = "rtci-dtls", package = "rtci-dtls", default-features = false }
+ice = { version = "1.1.0", path = "rtci-ice", package = "rtci-ice", default-features = false }
+interceptor = { version = "1.1.0", path = "rtci-interceptor", package = "rtci-interceptor" }
+interceptor-derive = { version = "1.1.0", path = "rtci-interceptor-derive", package = "rtci-interceptor-derive" }
+mdns = { version = "1.1.0", path = "rtci-mdns", package = "rtci-mdns" }
+media = { version = "1.1.0", path = "rtci-media", package = "rtci-media" }
+rtcp = { version = "1.1.0", path = "rtci-rtcp", package = "rtci-rtcp" }
+rtp = { version = "1.1.0", path = "rtci-rtp", package = "rtci-rtp" }
+sctp = { version = "1.1.0", path = "rtci-sctp", package = "rtci-sctp" }
+sdp = { version = "1.1.0", path = "rtci-sdp", package = "rtci-sdp" }
+sframe = { version = "1.1.0", path = "rtci-sframe", package = "rtci-sframe", default-features = false }
+shared = { version = "1.1.0", path = "rtci-shared", package = "rtci-shared", default-features = false }
+srtp = { version = "1.1.0", path = "rtci-srtp", package = "rtci-srtp", default-features = false }
+stun = { version = "1.1.0", path = "rtci-stun", package = "rtci-stun", default-features = false }
+turn = { version = "1.1.0", path = "rtci-turn", package = "rtci-turn", default-features = false }
 # Opt-in Linux eBPF XDP/TC offload used by examples/turn-server (not published in 1.0.0; path-only
 # here so `cargo publish` drops the root crate's dev-dependency on it).
 turn-ebpf = { path = "rtci-turn-ebpf", package = "rtci-turn-ebpf" }

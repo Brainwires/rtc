@@ -33,6 +33,7 @@ Versioning"). Earlier `0.9.x` and `0.8.x` lines receive security fixes during tr
 
 | Version                                   | Supported |
 | ----------------------------------------- | --------- |
+| 1.1.x                                     | yes       |
 | 1.0.x                                     | yes       |
 | 0.9.x                                     | yes       |
 | 0.8.x                                     | yes       |

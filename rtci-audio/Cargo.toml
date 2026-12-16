@@ -28,8 +28,8 @@ aec3 = ["dep:sonora", "dep:log"]
 audio-io = ["dep:cpal", "dep:rtrb"]
 
 [dependencies]
-rtci-rtp = { version = "1.0.0", path = "../rtci-rtp" }
-rtci = { version = "1.0.0", path = "..", default-features = false, optional = true }
+rtci-rtp = { version = "1.1.0", path = "../rtci-rtp" }
+rtci = { version = "1.1.0", path = "..", default-features = false, optional = true }
 bytes = { workspace = true, optional = true }
 log = { workspace = true, optional = true }
 thiserror.workspace = true

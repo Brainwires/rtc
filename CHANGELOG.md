@@ -11,7 +11,8 @@ the released sections below stay byte for byte what their tags have
 definitions at the end of the file belong to the upstream entries under "Upstream changes
 merged"; the first definition of a label is the one that counts. -->
 
-[Unreleased]: https://github.com/Brainwires/rtci/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/Brainwires/rtci/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Brainwires/rtci/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Brainwires/rtci/compare/v0.9.0...v1.0.0
 [0.9.0]: https://github.com/Brainwires/rtci/compare/v0.8.3...v0.9.0
 [0.8.3]: https://github.com/Brainwires/rtci/compare/v0.8.0...v0.8.3
@@ -53,13 +54,29 @@ merged"; the first definition of a label is the one that counts. -->
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-16
+
+Additive minor release across all 29 published crates under Semantic Versioning 2.0.0 (fully backwards compatible with `1.0.x`).
+
 ### Added
 
-- **Linux eBPF XDP & TC kernel fast-path offload for TURN `ChannelData` relaying (`rtci-turn-ebpf`, `examples/turn-server`, `#180`):**
+- **Linux eBPF XDP & TC kernel fast-path offload for TURN `ChannelData` relaying (`rtci-turn-ebpf`, `examples/turn-server`, `#180`, `#183`):**
   - Added new opt-in workspace crate `rtci-turn-ebpf` (MIT OR Apache-2.0, zero GPL/LGPL/AGPL) with an MIT-licensed BPF C program (`bpf/turn_offload.c`, using only non-GPL Linux BPF helpers) implementing bidirectional IPv4 UDP `ChannelData` header stripping/prepending, RFC 1624 incremental IPv4/UDP checksum updates, monotonic expiry enforcement, per-CPU stats (`OFFLOAD_STATS`), and `bpf_fib_lookup` + `XDP_TX` / `bpf_redirect` forwarding for both XDP (`turn_xdp`) and TC ingress (`turn_tc`).
   - Added C-compatible `#[repr(C)]` ABI types (`rtci_turn_ebpf::abi`), pure-Rust packet-rewrite & RFC 1624 checksum reference tests (`rtci_turn_ebpf::rewrite`), Linux `aya` loader (`OffloadEngine::{None, Auto, XdpNative, XdpGeneric, Tc}` with `Auto` native-XDP-to-TC fallback), and a lightweight non-Linux stub so macOS, Windows, WASM, iOS, Android, and FreeBSD build with zero Linux dependencies while keeping `rtci-turn` 100% `#![forbid(unsafe_code)]`.
   - Integrated `--offload <none|auto|xdp|xdp-generic|tc>`, `--offload-iface <iface>`, and `--offload-bpf <path>` into `examples/turn-server`, synchronizing kernel BPF maps alongside `FastRoutes` and logging periodic/shutdown offload stats.
   - Added Linux CI verifier, 3-netns `veth` integration test, and `none` vs `tc` vs `xdp-generic` benchmark workflow (`.github/workflows/bench-turn-ebpf.yml`, `scripts/test-turn-ebpf-netns.py`).
+- **Lean 4 formal verification & executable Rust differential oracle (`formal/lean/`, `.github/workflows/formal-lean.yml`, `#184`):**
+  - Added 5 zero-`sorry`, zero-custom-axiom Lean 4 (`v4.20.0`, pure core — no Mathlib) verification modules covering **37 machine-checked headline theorems** across `rtci-srtp` (RFC 3711 / 7714 `PackedSentSlot` bit-packing, `SentIndexes.no_nonce_reuse`, ROC monotonicity/wraparound/`u32::MAX` overflow, KDR & `2^48`/`2^31` ceilings), `rtci-sframe` (RFC 9605 header length bounds, bijectivity, strict canonical non-malleability, `ReplayWindow.no_replay_ever`), `rtci-dtls` (RFC 9147 / 5764 12-state handshake auth gate, epoch monotonicity, `MAX_SEND_EPOCH`, CNSA 2.0 hybrid PQ transcript policy), `rtci-ice` (RFC 8445 / 7675 1-RTT role-conflict termination, tie-breaker antisymmetry, `Failed` absorbing state, 30s consent hard-stop), and `rtci-sctp` (RFC 9260 / 1982 `sna32*`/`sna16lt` properties, SACK gap-ack validity, cumulative TSN monotonicity, and `flight_size` conservation).
+  - Added compiled executable oracle (`rtci-oracle`) cross-checked directly by white-box Rust differential tests in `rtci-sframe`, `rtci-srtp`, `rtci-sctp`, and `rtci-ice`, gated in CI with an automated `#print axioms` audit.
+- **Voice / Multimodal AI Agent Gateway (`rtci-audio::gateway`, `examples/voice-ai-gateway`, `#185`):**
+  - Added sans-I/O `VoiceAgentPipeline` combining 48 kHz ↔ 16 kHz / 24 kHz mono PCM16 resampling, RFC 6464 VAD speech endpointing (`SpeechStart`, `AudioChunk`, `SpeechEnd`) with pre-roll debouncing and silence hangover, atomic `BargeIn` outbound TTS queue flush, exact 20 ms outbound framing/Opus RTP wrapping, and a zero-dependency RFC 8259 JSON `AgentControlMessage` DataChannel protocol (`Transcript`, `BargeIn`, `ToolCall`, `ToolResult`, `AgentState`).
+  - Added runnable offline `--demo` loopback example (`examples/voice-ai-gateway`) over two real `RTCPeerConnection`s with a pluggable `VoiceAiBackend` trait.
+- **Server-side synchronized A/V recorder (`rtci-record`, `#185`):**
+  - Added pure-Rust `#![forbid(unsafe_code)]` crate `rtci-record` implementing **WebM / Matroska** (`WebmMuxer`: VP8/VP9/AV1/H.264/H.265 + Opus with RFC 7845 `OpusHead`) and **Fragmented MP4 / CMAF** (`Fmp4Muxer`: `ftyp`+`moov` init segment + per-GOP `moof`+`mdat`), 32-bit RTP clock wraparound A/V synchronization (`RtpClock` / `TimelineSync`), and keyframe-aligned segmenting `Recorder` + `FileSegmentSink`.
+- **Zero-transcode RTSP / RTMP / SRT ingest bridge (`rtci-ingest`, `#185`):**
+  - Added pure-Rust `#![forbid(unsafe_code)]` sans-I/O crate `rtci-ingest` implementing RTSP 1.0 (RFC 2326 with interleaved `$` RTP/RTCP demux), RTMP 1.0 (handshake, chunk stream demuxer, AMF0 command handling, FLV H.264/Enhanced-RTMP HEVC/AV1/VP9/Opus/AAC), SRT (Induction/Conclusion handshake, `SRT_CMD_SID`, ordered delivery) + 188-byte MPEG-TS PAT/PMT/PES demuxing, and an RFC 6184 H.264 RTP packetizer.
+- **Multi-region SFU federation (`rtci-sfu::federation`, `examples/sfu-federation`, `#185`):**
+  - Added sans-I/O `FederationTopology` and `FederationRouter` with EWMA RTT/loss/load link health (`Healthy` / `Degraded` / `Down`), hysteresis recovery, loop-free Dijkstra multi-hop routing with split-horizon & `HopPath` cycle prevention, demand-driven `0 → 1` / `1 → 0` cascade leg management, active-speaker priority pinning with video-leg caps, and automatic relay failover with `RequestKeyframe` + `RouteChanged` emission.
 
 ## [1.0.0] - 2026-12-14
 
