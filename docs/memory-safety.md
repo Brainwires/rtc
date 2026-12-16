@@ -50,6 +50,7 @@ crate without unsafe code does not forbid it, or when the table below is out of 
 | `rtci-datachannel` | 0 | 0 | `forbid(unsafe_code)` |
 | `rtci-dtls` | 0 | 11 | `forbid(unsafe_code)` |
 | `rtci-ice` | 0 | 6 | `forbid(unsafe_code)` |
+| `rtci-ingest` | 0 | 0 | `forbid(unsafe_code)` |
 | `rtci-interceptor` | 0 | 0 | `forbid(unsafe_code)` |
 | `rtci-interceptor-derive` | 0 | 0 | `forbid(unsafe_code)` |
 | `rtci-mdns` | 0 | 0 | `forbid(unsafe_code)` |
