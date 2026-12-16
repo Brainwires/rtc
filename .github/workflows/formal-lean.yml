@@ -1,0 +1,63 @@
+name: formal-lean
+
+# Machine-checked Lean 4 formal verification (formal/lean/) and Rust differential oracle tests
+# against rtci-sframe, rtci-srtp, rtci-sctp, and rtci-ice.
+on:
+  pull_request:
+    paths:
+      - 'formal/lean/**'
+      - 'rtci-srtp/**'
+      - 'rtci-sframe/**'
+      - 'rtci-dtls/**'
+      - 'rtci-ice/**'
+      - 'rtci-sctp/**'
+      - '.github/workflows/formal-lean.yml'
+  push:
+    branches: [ master, v1.x ]
+    paths:
+      - 'formal/lean/**'
+      - 'rtci-srtp/**'
+      - 'rtci-sframe/**'
+      - 'rtci-dtls/**'
+      - 'rtci-ice/**'
+      - 'rtci-sctp/**'
+      - '.github/workflows/formal-lean.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+permissions:
+  contents: read
+
+jobs:
+  lean-verify:
+    name: Lean 4 proofs & Rust differential oracle
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install elan & pinned Lean 4 toolchain
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/elan" toolchain install "$(cat formal/lean/lean-toolchain)"
+
+      - name: Build Lean 4 proofs, rtci-oracle, and audit axioms (0 sorry)
+        run: ./formal/lean/verify.sh
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+
+      - name: Run Rust differential tests against verified Lean 4 oracle
+        env:
+          RTCI_LEAN_ORACLE: ${{ github.workspace }}/formal/lean/.lake/build/bin/rtci-oracle
+        run: |
+          cargo test -p rtci-sframe -p rtci-srtp -p rtci-sctp -p rtci-ice lean_oracle -- --nocapture

@@ -1,0 +1,10 @@
+name = "rtci_formal"
+version = "1.0.0"
+defaultTargets = ["RtciFormal", "rtci-oracle"]
+
+[[lean_lib]]
+name = "RtciFormal"
+
+[[lean_exe]]
+name = "rtci-oracle"
+root = "Main"
