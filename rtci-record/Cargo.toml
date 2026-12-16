@@ -1,0 +1,18 @@
+[package]
+name = "rtci-record"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Server-side A/V synchronized WebM/Matroska and fMP4 muxed recorder with keyframe-aligned segmentation for WebRTC"
+license.workspace = true
+repository.workspace = true
+keywords = ["webrtc", "recording", "webm", "fmp4", "muxer"]
+categories = ["multimedia", "multimedia::video", "multimedia::audio"]
+readme = "README.md"
+
+[package.metadata.docs.rs]
+all-features = true
+
+[dependencies]
+thiserror.workspace = true

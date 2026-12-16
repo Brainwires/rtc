@@ -11,6 +11,7 @@ members = [
     "rtci-interceptor-derive",
     "rtci-media",
     "rtci-mdns",
+    "rtci-record",
     "rtci-rtcp",
     "rtci-rtp",
     "rtci-sctp",
