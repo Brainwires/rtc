@@ -17,6 +17,7 @@ pub mod engine;
 mod error;
 pub mod frame;
 pub mod g711;
+pub mod gateway;
 pub mod jitter;
 pub mod neteq;
 #[cfg(feature = "opus")]
@@ -29,6 +30,10 @@ pub mod vad;
 
 pub use error::MediaError;
 pub use frame::AudioFrame;
+pub use gateway::{
+    AgentAudioEvent, AgentControlMessage, AgentTurnState, GatewayError, TranscriptRole,
+    VoiceAgentConfig, VoiceAgentPipeline,
+};
 pub use jitter::AudioJitterBuffer;
 pub use neteq::{NetEq, NetEqConfig, NetEqStats, PlayoutDecision};
 pub use processing::{AudioProcessor, Passthrough, ProcessingConfig};

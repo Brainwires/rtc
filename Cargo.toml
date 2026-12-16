@@ -7,10 +7,12 @@ members = [
     "rtci-datachannel",
     "rtci-dtls",
     "rtci-ice",
+    "rtci-ingest",
     "rtci-interceptor",
     "rtci-interceptor-derive",
     "rtci-media",
     "rtci-mdns",
+    "rtci-record",
     "rtci-rtcp",
     "rtci-rtp",
     "rtci-sctp",
@@ -28,9 +30,11 @@ members = [
     "rtci-whip",
     "examples/custom-runtime",
     "examples/sfu",
+    "examples/sfu-federation",
     "examples/shard-pool-server",
     "examples/svc-av1-sfu",
     "examples/video-frame-browser",
+    "examples/voice-ai-gateway",
 ]
 resolver = "2"
 
