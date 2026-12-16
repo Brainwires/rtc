@@ -44,6 +44,8 @@ mod agent_tcp_integrity_test;
 mod agent_test;
 #[cfg(test)]
 mod agent_trickle_test;
+#[cfg(test)]
+mod lean_oracle_test;
 
 #[cfg(test)]
 mod address_policy_test;

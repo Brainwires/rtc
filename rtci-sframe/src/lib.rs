@@ -79,6 +79,9 @@ mod pending;
 mod replay;
 mod sender_key;
 
+#[cfg(test)]
+mod lean_oracle_test;
+
 /// Entry points for the fuzz targets. Gated behind `cfg(fuzzing)`; not part of the supported
 /// API.
 #[cfg(any(fuzzing, test))]

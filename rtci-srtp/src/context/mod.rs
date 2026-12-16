@@ -11,6 +11,8 @@ mod key_lifetime_test;
 #[cfg(test)]
 mod keying_test;
 #[cfg(test)]
+mod lean_oracle_test;
+#[cfg(test)]
 mod profiles_test;
 #[cfg(test)]
 mod rfc3711_rows_test;
