@@ -32,6 +32,7 @@ members = [
     "examples/shard-pool-server",
     "examples/svc-av1-sfu",
     "examples/video-frame-browser",
+    "examples/voice-ai-gateway",
 ]
 resolver = "2"
 

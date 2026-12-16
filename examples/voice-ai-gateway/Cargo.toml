@@ -1,0 +1,23 @@
+[package]
+name = "voice-ai-gateway"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "WebRTC Voice & Multimodal AI Agent Gateway example on rtci and rtci-audio"
+publish = false
+
+[dependencies]
+rtci = { path = "../.." }
+rtci-audio = { path = "../../rtci-audio", features = ["opus"] }
+anyhow.workspace = true
+bytes.workspace = true
+clap.workspace = true
+env_logger.workspace = true
+log.workspace = true
+
+[[bin]]
+name = "voice-ai-gateway"
+path = "src/main.rs"
