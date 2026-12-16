@@ -17,6 +17,8 @@
 //! * [`bwe`]: priority-weighted multi-track GCC bandwidth allocator.
 //! * [`cascade`]: zero-SDP encrypted SFU-to-SFU cross-node cascading built on
 //!   `RTCPeerConnection::direct_api()`.
+//! * [`federation`]: pure sans-I/O multi-region SFU federation router with health-weighted
+//!   Dijkstra routing, demand-driven cascading, active-speaker pinning, and automatic failover.
 //!
 //! ## Optional feature-gated adapters
 //!
@@ -32,6 +34,7 @@ pub mod dd;
 #[cfg(all(feature = "whip", feature = "driver"))]
 pub mod driver;
 pub mod error;
+pub mod federation;
 #[cfg(feature = "whip")]
 pub mod http;
 pub mod layers;
@@ -46,3 +49,8 @@ pub mod vp8;
 pub mod vp9;
 
 pub use error::SfuError;
+pub use federation::{
+    FederatedTrackId, FederationAction, FederationConfig, FederationRouter, FederationStats,
+    FederationTopology, HealthConfig, HopPath, LinkHealth, LinkMetricsSample, RegionHealthState,
+    RegionId, RegionLink, RouteEntry,
+};

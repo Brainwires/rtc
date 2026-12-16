@@ -1,0 +1,19 @@
+[package]
+name = "rtci-sfu-federation-example"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "3-region federated SFU simulation demonstrating demand-driven cascading, active-speaker pinning, and automatic multi-hop failover"
+publish = false
+
+[dependencies]
+rtci = { path = "../.." }
+rtci-sfu = { path = "../../rtci-sfu", default-features = false }
+bytes.workspace = true
+
+[[bin]]
+name = "sfu-federation"
+path = "src/main.rs"

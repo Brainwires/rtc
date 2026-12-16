@@ -29,6 +29,7 @@ members = [
     "rtci-whip",
     "examples/custom-runtime",
     "examples/sfu",
+    "examples/sfu-federation",
     "examples/shard-pool-server",
     "examples/svc-av1-sfu",
     "examples/video-frame-browser",
