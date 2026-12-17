@@ -55,6 +55,7 @@ crate without unsafe code does not forbid it, or when the table below is out of 
 | `rtci-interceptor-derive` | 0 | 0 | `forbid(unsafe_code)` |
 | `rtci-mdns` | 0 | 0 | `forbid(unsafe_code)` |
 | `rtci-media` | 0 | 0 | `forbid(unsafe_code)` |
+| `rtci-moq` | 0 | 0 | `forbid(unsafe_code)` |
 | `rtci-record` | 0 | 0 | `forbid(unsafe_code)` |
 | `rtci-rtcp` | 0 | 0 | `forbid(unsafe_code)` |
 | `rtci-rtp` | 0 | 0 | `forbid(unsafe_code)` |
@@ -67,10 +68,10 @@ crate without unsafe code does not forbid it, or when the table below is out of 
 | `rtci-srtp` | 0 | 45 | `forbid(unsafe_code)` |
 | `rtci-stun` | 0 | 0 | `forbid(unsafe_code)` |
 | `rtci-turn` | 0 | 0 | `forbid(unsafe_code)` |
-| `rtci-turn-ebpf` | 6 | 0 | `deny(unsafe_op_in_unsafe_fn)` |
+| `rtci-turn-ebpf` | 6 | 18 | `deny(unsafe_op_in_unsafe_fn)` |
 | `rtci-video` | 231 | 0 | `deny(unsafe_op_in_unsafe_fn)` |
 | `rtci-whip` | 0 | 0 | `forbid(unsafe_code)` |
-| **Total** | **462** | **163** | |
+| **Total** | **462** | **181** | |
 <!-- unsafe-inventory:end -->
 
 ## Miri and the sanitizers
@@ -107,3 +108,11 @@ What they do not cover:
 
 Fuzzing (fuzz.yml, [oss-fuzz.md](oss-fuzz.md)) runs every fuzz target under AddressSanitizer as
 well, with debug assertions and overflow checks on.
+
+## Bounded model checking (Kani)
+
+Core wire parsers in `rtci-srtp`, `rtci-sctp`, `rtci-stun`, and `rtci-rtp` also carry `#[cfg(kani)]`
+bounded model-checking proof harnesses (`scripts/run-kani.sh`) verifying panic-freedom, slice-bounds
+safety, serial-number arithmetic, replay-window bounds, and marshal/unmarshal roundtrips directly on
+the production Rust code. See [security-audit-scope.md](security-audit-scope.md) for the complete
+harness inventory alongside the Lean 4 formal proofs (`formal/lean/`).

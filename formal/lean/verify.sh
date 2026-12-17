@@ -12,7 +12,8 @@ fi
 echo "==> Building all Lean 4 proofs and rtci-oracle binary"
 lake build
 
-echo "==> Auditing axioms of all 37 headline theorems"
+THEOREM_COUNT="$(grep -c '^#print axioms ' check_axioms.lean)"
+echo "==> Auditing axioms of all ${THEOREM_COUNT} headline theorems"
 AXIOM_OUT="$(lake env lean check_axioms.lean 2>&1)"
 echo "$AXIOM_OUT"
 

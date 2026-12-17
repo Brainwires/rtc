@@ -455,4 +455,388 @@ theorem established_implies_full_authentication (s0 : Conn13State) (tr : List Ev
   exact ⟨hfinE, hFp (by simp [hest]), hCv (by simp [hest]), hwE, hrE, hwMax, hrMax,
     hPq ⟨by simp [hest], by simp [hest]⟩⟩
 
+/-! ## 2. Strictly Monotonic Key-Update Progression & Key Separation (RFC 9147 §6.1, §8) -/
+
+inductive KeyDirection where
+  | clientWrite
+  | serverWrite
+  deriving DecidableEq, Repr
+
+/-- Key-schedule stage matching `rtci-dtls/src/dtls13/key_schedule.rs`. -/
+inductive KeyStage where
+  | early
+  | handshake
+  | application (generation : Nat)
+  deriving DecidableEq, Repr
+
+/-- Unique traffic-key identity indexed by direction and key-schedule stage. -/
+structure TrafficKeyId where
+  direction : KeyDirection
+  stage     : KeyStage
+  deriving DecidableEq, Repr
+
+/-- Maps a DTLS 1.3 epoch number to its key-schedule stage (`epoch = 0` is plaintext). -/
+def epochToStage (epoch : Nat) : Option KeyStage :=
+  if epoch == epochPlaintext then none
+  else if epoch == epochEarly then some .early
+  else if epoch == epochHandshake then some .handshake
+  else some (.application (epoch - epochApplication))
+
+/-- Traffic key identity installed for `(dir, epoch)`. -/
+def trafficKeyForEpoch (dir : KeyDirection) (epoch : Nat) : Option TrafficKeyId :=
+  match epochToStage epoch with
+  | none => none
+  | some st => some { direction := dir, stage := st }
+
+/-- **Strict Write-Epoch Progression on `sendKeyUpdate` (RFC 9147 §8)**:
+    In `Established` below `MAX_SEND_EPOCH`, sending a `KeyUpdate` strictly
+    advances `writeEpoch` by exactly 1. -/
+theorem Conn13State.sendKeyUpdate_strictly_monotonic (s : Conn13State)
+    (hest : s.state = .established) (hlt : s.writeEpoch < maxSendEpoch) :
+    (s.step .sendKeyUpdate).writeEpoch = s.writeEpoch + 1 ∧
+    s.writeEpoch < (s.step .sendKeyUpdate).writeEpoch := by
+  simp [Conn13State.step, hest, hlt]
+
+/-- **Strict Read-Epoch Progression on `recvKeyUpdate` (RFC 9147 §8)**:
+    In `Established` below `MAX_SEND_EPOCH`, receiving a valid `KeyUpdate`
+    strictly advances `readEpoch` by exactly 1. -/
+theorem Conn13State.recvKeyUpdate_strictly_monotonic (s : Conn13State)
+    (hest : s.state = .established) (hlt : s.readEpoch < maxSendEpoch) :
+    (s.step .recvKeyUpdate).readEpoch = s.readEpoch + 1 ∧
+    s.readEpoch < (s.step .recvKeyUpdate).readEpoch := by
+  simp [Conn13State.step, hest, hlt]
+
+/-- **Key-Update Separation / No Cross-Epoch Key Reuse**:
+    For any protected epochs `e₁, e₂ ≥ 1` and directions `d₁, d₂`, equal traffic-key
+    identities imply identical direction and identical epoch. Handshake keys (`epoch = 2`),
+    early-data keys (`epoch = 1`), and every post-handshake `KeyUpdate` generation
+    (`epoch = 3, 4, 5, ...`) are pairwise disjoint. -/
+theorem trafficKeyForEpoch_injective (d₁ d₂ : KeyDirection) (e₁ e₂ : Nat)
+    (h1 : 1 ≤ e₁) (h2 : 1 ≤ e₂)
+    (heq : trafficKeyForEpoch d₁ e₁ = trafficKeyForEpoch d₂ e₂) :
+    d₁ = d₂ ∧ e₁ = e₂ := by
+  unfold trafficKeyForEpoch epochToStage epochPlaintext epochEarly epochHandshake epochApplication at heq
+  by_cases he1_1 : e₁ = 1 <;> by_cases he2_1 : e₂ = 1
+  · subst he1_1; subst he2_1
+    simp only [beq_iff_eq, show (1 : Nat) ≠ 0 by omega, ↓reduceIte] at heq
+    cases heq; exact ⟨rfl, rfl⟩
+  · subst he1_1
+    by_cases he2_2 : e₂ = 2
+    · subst he2_2
+      simp only [beq_iff_eq, show (1 : Nat) ≠ 0 by omega, show (2 : Nat) ≠ 0 by omega,
+        show (2 : Nat) ≠ 1 by omega, ↓reduceIte] at heq
+      cases heq
+    · simp only [beq_iff_eq, show (1 : Nat) ≠ 0 by omega, show e₂ ≠ 0 by omega,
+        he2_1, he2_2, ↓reduceIte] at heq
+      cases heq
+  · subst he2_1
+    by_cases he1_2 : e₁ = 2
+    · subst he1_2
+      simp only [beq_iff_eq, show (1 : Nat) ≠ 0 by omega, show (2 : Nat) ≠ 0 by omega,
+        show (2 : Nat) ≠ 1 by omega, ↓reduceIte] at heq
+      cases heq
+    · simp only [beq_iff_eq, show (1 : Nat) ≠ 0 by omega, show e₁ ≠ 0 by omega,
+        he1_1, he1_2, ↓reduceIte] at heq
+      cases heq
+  · by_cases he1_2 : e₁ = 2 <;> by_cases he2_2 : e₂ = 2
+    · subst he1_2; subst he2_2
+      simp only [beq_iff_eq, show (2 : Nat) ≠ 0 by omega, show (2 : Nat) ≠ 1 by omega,
+        ↓reduceIte] at heq
+      cases heq; exact ⟨rfl, rfl⟩
+    · subst he1_2
+      simp only [beq_iff_eq, show (2 : Nat) ≠ 0 by omega, show (2 : Nat) ≠ 1 by omega,
+        show e₂ ≠ 0 by omega, he2_1, he2_2, ↓reduceIte] at heq
+      cases heq
+    · subst he2_2
+      simp only [beq_iff_eq, show (2 : Nat) ≠ 0 by omega, show (2 : Nat) ≠ 1 by omega,
+        show e₁ ≠ 0 by omega, he1_1, he1_2, ↓reduceIte] at heq
+      cases heq
+    · simp only [beq_iff_eq, show e₁ ≠ 0 by omega, show e₂ ≠ 0 by omega,
+        he1_1, he2_1, he1_2, he2_2, ↓reduceIte, Option.some.injEq, TrafficKeyId.mk.injEq,
+        KeyStage.application.injEq] at heq
+      exact ⟨heq.1, by omega⟩
+
+/-- **Fresh Key on Every `KeyUpdate`**:
+    After `sendKeyUpdate` in `Established`, the newly installed write traffic key is
+    strictly distinct from EVERY earlier epoch's traffic key `e ≤ s.writeEpoch`. -/
+theorem sendKeyUpdate_fresh_traffic_key (s : Conn13State) (dir : KeyDirection)
+    (hinv : s.inv) (hest : s.state = .established) (hlt : s.writeEpoch < maxSendEpoch)
+    (e : Nat) (he_le : e ≤ s.writeEpoch) :
+    trafficKeyForEpoch dir (s.step .sendKeyUpdate).writeEpoch ≠ trafficKeyForEpoch dir e := by
+  have ⟨hwEq, _⟩ := s.sendKeyUpdate_strictly_monotonic hest hlt
+  rw [hwEq]
+  intro heq
+  by_cases he0 : e = 0
+  · subst he0
+    have ⟨_, _, _, _, _, hFin⟩ := hinv
+    have ⟨_, hwApp, _⟩ := hFin (by simp [hest])
+    unfold trafficKeyForEpoch epochToStage epochPlaintext epochEarly epochHandshake epochApplication at heq
+    have hne0 : s.writeEpoch + 1 ≠ 0 := by omega
+    have hne1 : s.writeEpoch + 1 ≠ 1 := by unfold epochApplication at hwApp; omega
+    have hne2 : s.writeEpoch + 1 ≠ 2 := by unfold epochApplication at hwApp; omega
+    simp only [beq_iff_eq, hne0, hne1, hne2, ↓reduceIte] at heq
+    cases heq
+  · have ⟨_, hEq⟩ := trafficKeyForEpoch_injective dir dir (s.writeEpoch + 1) e
+      (by omega) (by omega) heq
+    omega
+
+/-! ## 3. Active Read-Epoch Window, Stale-Epoch Rejection & Replay Protection
+    (`rtci-dtls/src/dtls13/conn.rs:2259-2357, 3245-3261, 3420-3425` & `record.rs:155-168`) -/
+
+/-- Exact mirror of `conn.rs:2354-2356` & `conn.rs:3259-3260`:
+    retains handshake/early epochs (`< 3`) and at most the two newest application
+    epochs (`e + 1 ≥ newest`). -/
+def pruneAppReadEpochs (epochs : List Nat) (newest : Nat) : List Nat :=
+  epochs.filter (fun e => decide (e < epochApplication ∨ e + 1 ≥ newest))
+
+/-- Exact mirror of `conn.rs:2259-2265` (RFC 9147 §4.2.2):
+    selects the highest active read epoch whose low 2 bits match `epochBits`. -/
+def selectReadEpoch (epochs : List Nat) (epochBits : Nat) : Option Nat :=
+  let matching := epochs.filter (fun e => e % 4 == epochBits % 4)
+  matching.foldl (fun acc e =>
+    match acc with
+    | none => some e
+    | some best => some (max best e)) none
+
+/-- Exact mirror of `conn.rs:3420` (security review F-2 / RFC 9147 §8):
+    a `KeyUpdate` received under an epoch strictly older than the newest active read
+    epoch MUST be refused (`Error::KeyUpdateUnderOldKeys`). -/
+def rejectKeyUpdateUnderOldKeys (epochs : List Nat) (msgEpoch : Nat) : Bool :=
+  epochs.any (fun e => decide (e > msgEpoch))
+
+/-- Exact mirror of `on_post_handshake_message(KEY_UPDATE)` + `advance_read_keys`
+    (`conn.rs:3420-3428`, `conn.rs:3245-3261`). Returns `none` when refused. -/
+def advanceReadEpochWindow (epochs : List Nat) (msgEpoch : Nat) : Option (List Nat) :=
+  if rejectKeyUpdateUnderOldKeys epochs msgEpoch then
+    none
+  else
+    let newest := (epochs.foldl max epochApplication) + 1
+    some (pruneAppReadEpochs (epochs ++ [newest]) newest)
+
+/-- **Stale-Epoch Pruning Theorem (RFC 9147 §8)**:
+    Any application epoch `e ≥ 3` strictly older than `newest - 1` (`e + 1 < newest`)
+    is eliminated from the active read-epoch window. -/
+theorem pruneAppReadEpochs_rejects_stale (epochs : List Nat) (newest e : Nat)
+    (hApp : epochApplication ≤ e) (hStale : e + 1 < newest) :
+    e ∉ pruneAppReadEpochs epochs newest := by
+  unfold pruneAppReadEpochs
+  intro hmem
+  rw [List.mem_filter] at hmem
+  have hcond := of_decide_eq_true hmem.2
+  omega
+
+/-- **Zero 2-Bit Epoch Ambiguity (RFC 9147 §4.2.2)**:
+    Any two consecutive application epochs `E - 1` and `E` have strictly distinct
+    2-bit wire epoch tags `(E - 1) % 4 ≠ E % 4`. -/
+theorem consecutive_app_epochs_disjoint_bits (E : Nat) (hE : epochApplication + 1 ≤ E) :
+    (E - 1) % 4 ≠ E % 4 := by
+  unfold epochApplication at hE
+  omega
+
+/-- **Security Review F-2 (`KeyUpdateUnderOldKeys`) Rejection Theorem**:
+    Whenever the connection already holds a read epoch strictly newer than `msgEpoch`,
+    `advanceReadEpochWindow` strictly rejects the `KeyUpdate` (`none`) and installs
+    zero new read epochs. -/
+theorem advanceReadEpochWindow_rejects_old_keys (epochs : List Nat) (msgEpoch e : Nat)
+    (he : e ∈ epochs) (hgt : e > msgEpoch) :
+    advanceReadEpochWindow epochs msgEpoch = none := by
+  unfold advanceReadEpochWindow rejectKeyUpdateUnderOldKeys
+  have hany : epochs.any (fun x => decide (x > msgEpoch)) = true := by
+    rw [List.any_eq_true]
+    exact ⟨e, he, decide_eq_true hgt⟩
+  simp [hany]
+
+/-- Exact mirror of `reconstruct_sequence_number` (`rtci-dtls/src/dtls13/record.rs:155-168`,
+    RFC 9147 §4.2.2) for `bits ∈ {8, 16}`. -/
+def reconstructSequenceNumber (truncated bits expected : Nat) : Nat :=
+  let window := 1 <<< bits
+  let half := window / 2
+  let candidate := (expected - (expected % window)) + (truncated % window)
+  if candidate + half ≤ expected then
+    candidate + window
+  else if candidate > expected + half ∧ candidate ≥ window then
+    candidate - window
+  else
+    candidate
+
+private theorem pow2_pos (bits : Nat) : 0 < 1 <<< bits := by
+  rw [Nat.shiftLeft_eq]
+  simp only [Nat.one_mul]
+  exact Nat.two_pow_pos bits
+
+/-- **Sequence-Number Reconstruction Low-Bit Preservation (RFC 9147 §4.2.2)**:
+    For any bit width `bits`, `reconstructSequenceNumber truncated bits expected`
+    always agrees with `truncated` on its low `bits` bits. -/
+theorem reconstructSequenceNumber_low_bits (truncated bits expected : Nat) :
+    reconstructSequenceNumber truncated bits expected % (1 <<< bits) =
+      truncated % (1 <<< bits) := by
+  unfold reconstructSequenceNumber
+  dsimp only
+  have hw : 0 < 1 <<< bits := pow2_pos bits
+  generalize (1 <<< bits) = w at hw ⊢
+  let cand := (expected - expected % w) + truncated % w
+  have hbase : (expected - expected % w) % w = 0 := by
+    have hdiv : expected - expected % w = w * (expected / w) := by
+      have := Nat.div_add_mod expected w
+      omega
+    rw [hdiv, Nat.mul_mod_right]
+  have hcand : cand % w = truncated % w := by
+    show ((expected - expected % w) + truncated % w) % w = truncated % w
+    rw [Nat.add_mod, hbase, Nat.zero_add, Nat.mod_mod, Nat.mod_mod]
+  change (if cand + w / 2 ≤ expected then cand + w
+          else if cand > expected + w / 2 ∧ cand ≥ w then cand - w
+          else cand) % w = truncated % w
+  by_cases h1 : cand + w / 2 ≤ expected
+  · simp only [h1, ↓reduceIte]
+    rw [Nat.add_mod_right, hcand]
+  · simp only [h1, ↓reduceIte]
+    by_cases h2 : cand > expected + w / 2 ∧ cand ≥ w
+    · rw [if_pos h2]
+      have hsub : cand - w + w = cand := Nat.sub_add_cancel h2.2
+      have hmod : (cand - w + w) % w = (cand - w) % w := Nat.add_mod_right (cand - w) w
+      rw [← hmod, hsub, hcand]
+    · rw [if_neg h2]
+      exact hcand
+
+/-- **Sequence-Number Reconstruction Exactness Within Half-Window (RFC 9147 §4.2.2)**:
+    If `full` lies strictly within `(-2^(bits-1), +2^(bits-1)]` of `expected` (with `bits ≥ 1`),
+    reconstructing from `full % 2^bits` recovers `full` identically. -/
+theorem reconstructSequenceNumber_exact_in_window (full bits expected : Nat)
+    (hbits : 1 ≤ bits)
+    (hlo : expected < full + (1 <<< bits) / 2)
+    (hhi : full ≤ expected + (1 <<< bits) / 2) :
+    reconstructSequenceNumber (full % (1 <<< bits)) bits expected = full := by
+  unfold reconstructSequenceNumber
+  dsimp only
+  have hw_even : 1 <<< bits = 2 * ((1 <<< bits) / 2) := by
+    rw [Nat.shiftLeft_eq, Nat.one_mul]
+    obtain ⟨k, rfl⟩ : ∃ k, bits = k + 1 := ⟨bits - 1, by omega⟩
+    rw [Nat.pow_succ]
+    omega
+  have hw_pos : 0 < 1 <<< bits := pow2_pos bits
+  generalize (1 <<< bits) = w at hw_even hw_pos hlo hhi ⊢
+  rw [Nat.mod_mod]
+  let base := expected - expected % w
+  let cand := base + full % w
+  have hbase_le : base ≤ expected := Nat.sub_le _ _
+  have hbase_hi : expected < base + w := by
+    have := Nat.mod_lt expected hw_pos
+    omega
+  have hfull_decomp : full = w * (full / w) + full % w := (Nat.div_add_mod full w).symm
+  have hbase_decomp : base = w * (expected / w) := by
+    have := Nat.div_add_mod expected w
+    omega
+  have hq_lo : expected / w ≤ full / w + 1 := by
+    by_cases h : expected / w ≤ full / w + 1
+    · exact h
+    · have hge : full / w + 2 ≤ expected / w := by omega
+      have hmul : w * (full / w + 2) ≤ w * (expected / w) := Nat.mul_le_mul_left w hge
+      have hlt_mod : full % w < w := Nat.mod_lt full hw_pos
+      have hexp : w * (full / w + 2) = w * (full / w) + 2 * w := by rw [Nat.mul_add]; omega
+      omega
+  have hq_hi : full / w ≤ expected / w + 1 := by
+    by_cases h : full / w ≤ expected / w + 1
+    · exact h
+    · have hge : expected / w + 2 ≤ full / w := by omega
+      have hmul : w * (expected / w + 2) ≤ w * (full / w) := Nat.mul_le_mul_left w hge
+      have hlt_mod : expected % w < w := Nat.mod_lt expected hw_pos
+      have hexp : w * (expected / w + 2) = w * (expected / w) + 2 * w := by rw [Nat.mul_add]; omega
+      omega
+  change (if cand + w / 2 ≤ expected then cand + w
+          else if cand > expected + w / 2 ∧ cand ≥ w then cand - w
+          else cand) = full
+  by_cases hq_eq : full / w = expected / w
+  · have hcf : cand = full := by
+      show base + full % w = full
+      rw [hbase_decomp, ← hq_eq]
+      omega
+    have hn1 : ¬ (cand + w / 2 ≤ expected) := by omega
+    have hn2 : ¬ (cand > expected + w / 2 ∧ cand ≥ w) := by omega
+    rw [if_neg hn1, if_neg hn2]
+    exact hcf
+  · by_cases hq_gt : full / w = expected / w + 1
+    · have hcf : full = cand + w := by
+        have h1 : w * (full / w) = w * (expected / w) + w := by
+          rw [hq_gt, Nat.mul_succ]
+        have h2 : cand = w * (expected / w) + full % w := by
+          show base + full % w = _
+          rw [hbase_decomp]
+        omega
+      have h1 : cand + w / 2 ≤ expected := by omega
+      rw [if_pos h1]
+      omega
+    · have hq_lt : expected / w = full / w + 1 := by omega
+      have hcf : cand = full + w := by
+        have h1 : w * (expected / w) = w * (full / w) + w := by
+          rw [hq_lt, Nat.mul_succ]
+        have h2 : cand = w * (expected / w) + full % w := by
+          show base + full % w = _
+          rw [hbase_decomp]
+        omega
+      have hn1 : ¬ (cand + w / 2 ≤ expected) := by omega
+      have h2 : cand > expected + w / 2 ∧ cand ≥ w := by omega
+      rw [if_neg hn1, if_pos h2]
+      omega
+
+/-- Combined per-epoch replay & stale-epoch record guard (RFC 9147 §4.5.1 & §8). -/
+structure RecordGuard where
+  newestReadEpoch : Nat
+  seen            : List (Nat × Nat)
+  deriving DecidableEq, Repr
+
+/-- Whether `(epoch, seq)` is accepted: epoch must not be stale and `(epoch, seq)` must
+    not have been seen before. -/
+def RecordGuard.accepts (g : RecordGuard) (epoch seq : Nat) : Bool :=
+  decide (epoch < epochApplication ∨ epoch + 1 ≥ g.newestReadEpoch) &&
+  !(g.seen.contains (epoch, seq))
+
+inductive RecordGuardOp where
+  | record (epoch seq : Nat)
+  | advanceEpoch
+  deriving DecidableEq, Repr
+
+def RecordGuard.applyOp (g : RecordGuard) : RecordGuardOp → RecordGuard
+  | .record e s  => { g with seen := (e, s) :: g.seen }
+  | .advanceEpoch => { g with newestReadEpoch := g.newestReadEpoch + 1 }
+
+def RecordGuard.runOps (g : RecordGuard) : List RecordGuardOp → RecordGuard
+  | [] => g
+  | op :: rest => (g.applyOp op).runOps rest
+
+private theorem RecordGuard.seen_preserved (g : RecordGuard) (ops : List RecordGuardOp)
+    (pair : Nat × Nat) (hmem : pair ∈ g.seen) :
+    pair ∈ (g.runOps ops).seen := by
+  induction ops generalizing g with
+  | nil => exact hmem
+  | cons op rest ih =>
+      apply ih
+      cases op with
+      | record e s => exact List.mem_cons_of_mem _ hmem
+      | advanceEpoch => exact hmem
+
+/-- **Per-Epoch Replay Rejection Theorem (RFC 9147 §4.5.1)**:
+    Once record `(epoch, seq)` has been deprotected and recorded, NO future sequence
+    of records or key updates can ever allow `(epoch, seq)` to be accepted again. -/
+theorem RecordGuard.no_replay_same_epoch (g : RecordGuard) (epoch seq : Nat)
+    (future : List RecordGuardOp) :
+    ((g.applyOp (.record epoch seq)).runOps future).accepts epoch seq = false := by
+  have hmem : (epoch, seq) ∈ ((g.applyOp (.record epoch seq)).runOps future).seen :=
+    RecordGuard.seen_preserved _ future (epoch, seq) (List.mem_cons_self ..)
+  unfold RecordGuard.accepts
+  have hcont : ((g.applyOp (.record epoch seq)).runOps future).seen.contains (epoch, seq) = true :=
+    List.contains_iff_mem.mpr hmem
+  rw [hcont]
+  simp
+
+/-- **Stale-Epoch Record Rejection Theorem (RFC 9147 §8)**:
+    Any application record (`epoch ≥ 3`) strictly older than `newestReadEpoch - 1`
+    is unconditionally rejected for every sequence number `seq`. -/
+theorem RecordGuard.stale_epoch_always_rejected (g : RecordGuard) (epoch seq : Nat)
+    (hApp : epochApplication ≤ epoch) (hStale : epoch + 1 < g.newestReadEpoch) :
+    g.accepts epoch seq = false := by
+  unfold RecordGuard.accepts
+  have hfalse : decide (epoch < epochApplication ∨ epoch + 1 ≥ g.newestReadEpoch) = false :=
+    decide_eq_false (by omega)
+  simp [hfalse]
+
 end RtciFormal.Dtls

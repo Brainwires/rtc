@@ -1,0 +1,20 @@
+[package]
+name = "rtci-moq"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Pure-Rust sans-I/O IETF Media over QUIC Transport (MoQT) wire codec, group cache, pub/sub relay, and WebRTC RTP bridge"
+license.workspace = true
+repository.workspace = true
+keywords = ["moq", "quic", "webrtc", "streaming", "sans-io"]
+categories = ["network-programming", "multimedia", "parser-implementations"]
+readme = "README.md"
+
+[package.metadata.docs.rs]
+all-features = true
+
+[dependencies]
+bytes.workspace = true
+rtp.workspace = true
+thiserror.workspace = true

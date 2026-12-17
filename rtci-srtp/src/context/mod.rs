@@ -6,6 +6,8 @@ mod cryptex_test;
 mod discard_events_test;
 #[cfg(test)]
 mod header_extension_test;
+#[cfg(kani)]
+mod kani_proofs;
 #[cfg(test)]
 mod key_lifetime_test;
 #[cfg(test)]
