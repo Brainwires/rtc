@@ -28,6 +28,24 @@ on:
       - 'Cargo.lock'
       - '.github/workflows/bench.yml'
   workflow_dispatch:
+    inputs:
+      turn_ebpf:
+        description: 'Run opt-in Linux multi-core rtci-turn-ebpf XDP/TC vs userspace benchmark sweep'
+        type: boolean
+        required: false
+        default: false
+      turn_ebpf_frames:
+        description: 'L2 frame sizes (CSV) when turn_ebpf=true'
+        required: false
+        default: '64,1024'
+      turn_ebpf_allocations:
+        description: 'Allocation counts (CSV) when turn_ebpf=true'
+        required: false
+        default: '1,4,16,64,128'
+      turn_ebpf_duration:
+        description: 'Steady-state duration (seconds) per cell when turn_ebpf=true'
+        required: false
+        default: '3'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -218,3 +236,57 @@ jobs:
           comment-on-alert: true
           fail-on-alert: false
           benchmark-data-dir-path: docs/benchmarks
+
+  turn_ebpf:
+    timeout-minutes: 40
+    name: Opt-in multi-core rtci-turn-ebpf benchmark (userspace vs tc vs xdp)
+    if: github.event_name == 'workflow_dispatch' && inputs.turn_ebpf == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install stable toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: turn-ebpf-bench
+
+      - name: Install clang, iproute2, and ethtool
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            clang llvm iproute2 ethtool linux-libc-dev
+
+      - name: Compile BPF C offload program and release binaries
+        run: |
+          clang -target bpf -O2 -g -Wall -Werror -Wframe-larger-than=448 \
+            -I/usr/include/$(uname -m)-linux-gnu \
+            -c rtci-turn-ebpf/bpf/turn_offload.c \
+            -o rtci-turn-ebpf/bpf/turn_offload.o
+          cargo build --release --example turn-server
+          cargo build --release -p rtci-turn-ebpf --example ebpf_bench
+
+      - name: Run multi-core rtci-turn-ebpf sweep
+        run: |
+          sudo bench/run-turn-ebpf-bench.sh \
+            --no-build \
+            --turn-bin target/release/examples/turn-server \
+            --bench-bin target/release/examples/ebpf_bench \
+            --bpf-obj rtci-turn-ebpf/bpf/turn_offload.o \
+            --frames "${{ inputs.turn_ebpf_frames || '64,1024' }}" \
+            --allocations "${{ inputs.turn_ebpf_allocations || '1,4,16,64,128' }}" \
+            --duration "${{ inputs.turn_ebpf_duration || '3' }}" \
+            --json turn-ebpf-results.json \
+            --md turn-ebpf-results.md
+          cat turn-ebpf-results.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload turn-ebpf benchmark results
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: turn-ebpf-benchmark
+          path: |
+            turn-ebpf-results.json
+            turn-ebpf-results.md

@@ -1,15 +1,44 @@
 name: bench-turn-ebpf
 
-# Linux eBPF verifier check, multi-netns integration test, and throughput benchmark
-# for `rtci-turn-ebpf` (issue #180): compares `offload=none` vs `offload=tc` vs
-# `offload=xdp-generic` across `client_ns <-> turn_ns <-> peer_ns`.
+# Linux eBPF verifier check, multi-netns integration test, and multi-core throughput benchmark
+# for `rtci-turn-ebpf` (issue #180): compares `userspace` (`offload=none`) vs `tc` vs `xdp`
+# across `client_ns <-> turn_ns <-> peer_ns` (64 B & 1024 B frames, multi-allocation sweeps).
 on:
   workflow_dispatch:
     inputs:
+      suite:
+        description: 'Which check(s) to run'
+        type: choice
+        required: false
+        default: 'both'
+        options:
+          - both
+          - multicore_sweep
+          - netns_verify
       packets:
-        description: 'Number of bidirectional 1200-byte packets per offload mode'
+        description: 'Number of bidirectional 1200-byte packets for netns_verify'
         required: false
         default: '20000'
+      frames:
+        description: 'Comma-separated L2 frame sizes in bytes for multicore_sweep'
+        required: false
+        default: '64,1024'
+      allocations:
+        description: 'Comma-separated allocation counts for multicore_sweep'
+        required: false
+        default: '1,4,16,64,128'
+      duration:
+        description: 'Steady-state duration (seconds) per sweep cell'
+        required: false
+        default: '3'
+      mode:
+        description: 'Traffic direction for multicore_sweep (echo = bidir, sink = 1-way)'
+        type: choice
+        required: false
+        default: 'echo'
+        options:
+          - echo
+          - sink
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -24,9 +53,9 @@ env:
 
 jobs:
   verify_and_bench:
-    name: Linux eBPF verify, netns integration, and benchmark
+    name: Linux eBPF verify, netns integration, and multi-core benchmark
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
@@ -67,14 +96,41 @@ jobs:
           sudo "$BPFTOOL" prog show pinned /sys/fs/bpf/rtci_turn_verify/turn_xdp
           sudo "$BPFTOOL" prog show pinned /sys/fs/bpf/rtci_turn_verify/turn_tc
 
-      - name: Unit tests and release build of turn-server
+      - name: Unit tests and release build of turn-server + ebpf_bench
         run: |
-          cargo test -p rtci-turn-ebpf --verbose
+          cargo test -p rtci-turn-ebpf --all-targets --verbose
           cargo build --release --example turn-server
+          cargo build --release -p rtci-turn-ebpf --example ebpf_bench
 
-      - name: Multi-netns integration test and offload benchmark (none vs tc vs xdp-generic)
+      - name: Multi-netns integration verification (none vs tc vs xdp-generic)
+        if: inputs.suite == 'both' || inputs.suite == 'netns_verify' || inputs.suite == ''
         run: |
           sudo python3 scripts/test-turn-ebpf-netns.py \
             --turn-bin target/release/examples/turn-server \
             --bpf-obj rtci-turn-ebpf/bpf/turn_offload.o \
             --packets "${{ inputs.packets || '20000' }}"
+
+      - name: Multi-core XDP / TC vs userspace sweep (64 B & 1024 B)
+        if: inputs.suite == 'both' || inputs.suite == 'multicore_sweep' || inputs.suite == ''
+        run: |
+          sudo bench/run-turn-ebpf-bench.sh \
+            --no-build \
+            --turn-bin target/release/examples/turn-server \
+            --bench-bin target/release/examples/ebpf_bench \
+            --bpf-obj rtci-turn-ebpf/bpf/turn_offload.o \
+            --frames "${{ inputs.frames || '64,1024' }}" \
+            --allocations "${{ inputs.allocations || '1,4,16,64,128' }}" \
+            --duration "${{ inputs.duration || '3' }}" \
+            --mode "${{ inputs.mode || 'echo' }}" \
+            --json turn-ebpf-results.json \
+            --md turn-ebpf-results.md
+          cat turn-ebpf-results.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload multi-core benchmark artifacts
+        if: inputs.suite == 'both' || inputs.suite == 'multicore_sweep' || inputs.suite == ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: turn-ebpf-benchmark
+          path: |
+            turn-ebpf-results.json
+            turn-ebpf-results.md
