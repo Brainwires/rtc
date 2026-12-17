@@ -614,6 +614,7 @@ bench = false
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = [
     'cfg(fuzzing)',
+    'cfg(kani)',
     # examples/interop-peer is also built by the rtci-video-interop package, whose `pipeline`
     # feature adds the video pipeline scenario; this crate has no such feature.
     'cfg(feature, values("pipeline"))',

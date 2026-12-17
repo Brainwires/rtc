@@ -133,6 +133,8 @@ pub mod fuzz_oracles;
 mod fuzz_regressions_test;
 /// The `MESSAGE-INTEGRITY` and `MESSAGE-INTEGRITY-SHA256` attributes, HMACs over the message.
 pub mod integrity;
+#[cfg(kani)]
+mod kani_proofs;
 /// The client side of the long-term credential mechanism.
 pub mod long_term;
 /// The STUN message itself: header, attributes, and encoding.

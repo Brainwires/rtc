@@ -15,6 +15,7 @@ Usage:
 
 open RtciFormal.Srtp
 open RtciFormal.Sframe
+open RtciFormal.Dtls
 open RtciFormal.Ice
 open RtciFormal.Sctp
 
@@ -58,6 +59,18 @@ private def fmtRole : IceRole → String
 
 private def boolBit (b : Bool) : String :=
   if b then "1" else "0"
+
+private def parseNatList (ss : List String) : Option (List Nat) :=
+  ss.foldr (fun s acc =>
+    match s.toNat?, acc with
+    | some n, some ns => some (n :: ns)
+    | _, _ => none) (some [])
+
+private def parseNominationPolicy (s : String) : Option NominationAcceptance :=
+  match s with
+  | "highest" => some .highestPriority
+  | "latest"  => some .latest
+  | _         => none
 
 private def handleCommand (tokens : List String) : String :=
   match tokens with
@@ -108,12 +121,52 @@ private def handleCommand (tokens : List String) : String :=
           let (roc, diff, wrapped) := nextRolloverCount st seq
           s!"{roc} {diff} {boolBit wrapped}"
       | _, _, _ => "ERROR bad args"
+  | ["dtls-reconstruct-seq", truncS, bitsS, expS] =>
+      match truncS.toNat?, bitsS.toNat?, expS.toNat? with
+      | some trunc, some bits, some exp =>
+          s!"{reconstructSequenceNumber trunc bits exp}"
+      | _, _, _ => "ERROR bad args"
+  | "dtls-epoch-advance" :: msgEpS :: epochStrs =>
+      match msgEpS.toNat?, parseNatList epochStrs with
+      | some msgEp, some epochs =>
+          match advanceReadEpochWindow epochs msgEp with
+          | none => "refuse"
+          | some next => String.intercalate " " (next.map toString)
+      | _, _ => "ERROR bad args"
+  | "dtls-epoch-select" :: bitsS :: epochStrs =>
+      match bitsS.toNat?, parseNatList epochStrs with
+      | some bits, some epochs =>
+          match selectReadEpoch epochs bits with
+          | none => "none"
+          | some ep => s!"{ep}"
+      | _, _ => "ERROR bad args"
   | ["ice-role", lrS, ltbS, rrS, rtbS] =>
       match parseRole lrS, ltbS.toNat?, parseRole rrS, rtbS.toNat? with
       | some lr, some ltb, some rr, some rtb =>
           let out := detectRoleConflict lr ltb rr rtb
           s!"{fmtRole out.newRole} {boolBit out.send487}"
       | _, _, _, _ => "ERROR bad args"
+  | ["ice-pair-priority", ctrlS, localS, remoteS] =>
+      match ctrlS.toNat?, localS.toNat?, remoteS.toNat? with
+      | some ctrl, some loc, some rem =>
+          s!"{pairPriority (ctrl != 0) loc rem}"
+      | _, _, _ => "ERROR bad args"
+  | ["ice-nominate", polS, discS, curIdS, curPrioS, curNomS, offIdS, offPrioS, offNomS] =>
+      match parseNominationPolicy polS, discS.toNat?, curIdS.toNat?, curPrioS.toNat?,
+            curNomS.toNat?, offIdS.toNat?, offPrioS.toNat?, offNomS.toNat? with
+      | some pol, some disc, some curId, some curPrio, some curNom,
+        some offId, some offPrio, some offNom =>
+          let cur : NominatedPair := { id := curId, priority := curPrio, remoteNomination := curNom }
+          let off : NominatedPair := { id := offId, priority := offPrio, remoteNomination := offNom }
+          let winner := acceptNomination pol (disc != 0) (some cur) off
+          s!"{winner.id}"
+      | _, _, _, _, _, _, _, _ => "ERROR bad args"
+  | ["ice-consent-check", lastMsS, nowMsS] =>
+      match lastMsS.toNat?, nowMsS.toNat? with
+      | some lastMs, some nowMs =>
+          let c : ConsentState := { lastAuthResponseMs := lastMs }
+          boolBit (c.canSendMedia nowMs)
+      | _, _ => "ERROR bad args"
   | ["sctp-sna32", aS, bS] =>
       match aS.toNat?, bS.toNat? with
       | some a, some b =>

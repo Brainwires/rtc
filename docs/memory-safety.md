@@ -107,3 +107,11 @@ What they do not cover:
 
 Fuzzing (fuzz.yml, [oss-fuzz.md](oss-fuzz.md)) runs every fuzz target under AddressSanitizer as
 well, with debug assertions and overflow checks on.
+
+## Bounded model checking (Kani)
+
+Core wire parsers in `rtci-srtp`, `rtci-sctp`, `rtci-stun`, and `rtci-rtp` also carry `#[cfg(kani)]`
+bounded model-checking proof harnesses (`scripts/run-kani.sh`) verifying panic-freedom, slice-bounds
+safety, serial-number arithmetic, replay-window bounds, and marshal/unmarshal roundtrips directly on
+the production Rust code. See [security-audit-scope.md](security-audit-scope.md) for the complete
+harness inventory alongside the Lean 4 formal proofs (`formal/lean/`).
