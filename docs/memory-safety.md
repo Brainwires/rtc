@@ -55,6 +55,7 @@ crate without unsafe code does not forbid it, or when the table below is out of 
 | `rtci-interceptor-derive` | 0 | 0 | `forbid(unsafe_code)` |
 | `rtci-mdns` | 0 | 0 | `forbid(unsafe_code)` |
 | `rtci-media` | 0 | 0 | `forbid(unsafe_code)` |
+| `rtci-moq` | 0 | 0 | `forbid(unsafe_code)` |
 | `rtci-record` | 0 | 0 | `forbid(unsafe_code)` |
 | `rtci-rtcp` | 0 | 0 | `forbid(unsafe_code)` |
 | `rtci-rtp` | 0 | 0 | `forbid(unsafe_code)` |
