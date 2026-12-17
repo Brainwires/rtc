@@ -92,6 +92,8 @@ mod fuzz_regressions_test;
 #[cfg(fuzzing)]
 pub mod fuzzing;
 pub mod header;
+#[cfg(kani)]
+mod kani_proofs;
 /// A whole RTP packet: header plus payload.
 pub mod packet;
 /// Turning encoded frames into RTP packets, and back again.

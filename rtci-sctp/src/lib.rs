@@ -113,6 +113,8 @@ mod fuzz_regressions_test;
 /// `cfg(fuzzing)`, this crate's tests (the replayable fuzz targets) or the `bench` feature; not part of the supported API.
 #[cfg(any(fuzzing, test, feature = "bench"))]
 pub mod fuzzing;
+#[cfg(kani)]
+mod kani_proofs;
 #[cfg(test)]
 mod lean_oracle_test;
 

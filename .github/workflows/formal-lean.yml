@@ -1,7 +1,7 @@
 name: formal-lean
 
 # Machine-checked Lean 4 formal verification (formal/lean/) and Rust differential oracle tests
-# against rtci-sframe, rtci-srtp, rtci-sctp, and rtci-ice.
+# against rtci-sframe, rtci-srtp, rtci-dtls, rtci-sctp, and rtci-ice.
 on:
   pull_request:
     paths:
@@ -60,4 +60,4 @@ jobs:
         env:
           RTCI_LEAN_ORACLE: ${{ github.workspace }}/formal/lean/.lake/build/bin/rtci-oracle
         run: |
-          cargo test -p rtci-sframe -p rtci-srtp -p rtci-sctp -p rtci-ice lean_oracle -- --nocapture
+          cargo test -p rtci-sframe -p rtci-srtp -p rtci-dtls -p rtci-sctp -p rtci-ice lean_oracle -- --nocapture

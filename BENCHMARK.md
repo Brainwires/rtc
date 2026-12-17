@@ -251,6 +251,40 @@ Live encrypted WebRTC SRTP/VP8 server head-to-head on identical loopback load (R
 
 > `rtci-turn` beats C `coturn` by **+37% on saturated TURN-UDP** (`1,621.9` vs `1,185.1 Mbit/s` with **15% lower CPU/Gbit**), **+12% on TURN-TLS** (`905.8` vs `807.5 Mbit/s`), and **30% faster setup with 10.1× less RAM** at 1,000 concurrent allocations (`79.4 ms`, `2.17 KiB/alloc` vs `103.0 ms`, `21.97 KiB/alloc`).
 
+### `rtci-turn-ebpf` XDP / TC vs Userspace TURN Relay (Multi-Core Offload Methodology)
+
+`rtci-turn-ebpf` offloads hot-path IPv4 UDP RFC 8656 `ChannelData` relaying directly into Linux XDP (`turn_xdp`) or TC ingress (`turn_tc`), leaving STUN control-plane authentication, allocation lifecycle, quotas, and policy enforcement in user-space `rtci-turn`. The benchmark harness (`rtci-turn-ebpf/examples/ebpf_bench.rs` + `bench/run-turn-ebpf-bench.sh`) is structured for direct comparison against STUNner's published eBPF TURN relay methodology:
+
+- **Topology**:
+  - **Multi-queue Linux `netns` (CI / single-host reproducible default)**: three isolated network namespaces connected by multi-queue `veth` pairs (`client_ns 10.110.1.2 ↔ [veth_tc] turn_ns [veth_tp] ↔ 10.110.2.2 peer_ns`), with RPS enabled across logical CPUs and `ethtool -K tx off rx off` so real RFC 768 UDP checksums and RFC 1624 incremental checksum updates are exercised end-to-end.
+  - **Real 10G/40G NICs (`--iface <dev>`)**: attaches native driver XDP (`--offload xdp`) or TC ingress (`--offload tc`) directly to physical NIC(s), with optional `--relay-cpus` pinning (`taskset` + per-CPU `/proc/stat` sampling) for isolated relay-host CPU accounting.
+- **Traffic & Sweep Matrix**:
+  - **Wire frame sizes**: **64 B** L2 Ethernet frames (`18 B` media payload + `4 B` ChannelData + `8 B` UDP + `20 B` IPv4 + `14 B` Ethernet, excluding 4 B FCS) and **1024 B** L2 Ethernet frames (`978 B` media payload).
+  - **Allocation sweeps**: `1, 2, 4, 8, 16, 32, 64, 128` concurrent RFC 8656 allocations (default CI quick sweep: `1, 4, 16, 64, 128`), distributing 4-tuples across NIC RX queues, RPS/RSS, and `SO_REUSEPORT` workers via Linux `sendmmsg`/`recvmmsg` batching.
+  - **Modes compared**: **No offload (`userspace`, `rtci-turn` `FastRoutes`)** vs **TC ingress eBPF (`tc`)** vs **XDP eBPF (`xdp` native on real NICs, `xdp-generic` on veth)**.
+- **Metrics**:
+  - **Relayed Mpps**: bidirectional relayed packets/s (`(c2p + p2c) / 10⁶` in `echo` mode) or 1-way delivered packets/s (in `sink` mode).
+  - **Wire Gbit/s**: L2 wire throughput across relayed frames (`relayed_wire_bytes × 8 / duration_s / 10⁹`).
+  - **Busy logical CPUs**: mean non-idle logical CPUs sampled at 1 Hz from `/proc/stat` strictly inside the steady-state window (`user + nice + system + irq + softirq + steal`, capturing kernel NAPI/softirq cost for XDP/TC), reported alongside `softirq` CPUs and `turn-server` process CPUs from `/proc/<pid>/stat`.
+  - **Mpps / busy CPU**: `relayed_mpps / busy_cpus`, plus kernel `OFFLOAD_STATS` verification (`c2p_packets > 0`, `p2c_packets > 0` in echo mode, `drop_malformed == 0`).
+
+| Environment | Frame (B) | Allocs | Mode | Relayed (Mpps) | Wire (Gbit/s) | Busy CPUs | Mpps / Busy CPU | Source / Status |
+|---|---:|---:|---|---:|---:|---:|---:|---|
+| Loopback (`ubuntu-latest`, 4 vCPU) | 1,246 *(1,200 B payload)* | 4 | `userspace` (`rtci-turn`) | *0.169* *(1,621.9 Mbit/s payload)* | — | *1.39* *(0.855 CPU/Gbit)* | — | Verified userspace baseline ([Run `49331300749`](https://github.com/Brainwires/rtci/actions/runs/49331300749)) |
+| Multi-queue `netns` CI (`ubuntu-latest`) | 64 / 1024 | 1, 4, 16, 64, 128 | `userspace` vs `tc` vs `xdp-generic` | *run via CI* | *run via CI* | *run via CI* | *run via CI* | Ready: `.github/workflows/bench-turn-ebpf.yml` or `bench.yml` (`turn_ebpf=true`) |
+| Bare-metal 10G/40G NIC (native XDP) | 64 / 1024 | 1, 2, 4, 8, 16, 32, 64, 128 | `userspace` vs `tc` vs `xdp` | *run on target NIC* | *run on target NIC* | *run on target NIC* | *run on target NIC* | Ready: `sudo bench/run-turn-ebpf-bench.sh --iface <dev> --relay-cpus <list>` |
+
+> Reproducing locally on Linux:
+> ```bash
+> # Multi-queue veth netns sweep (64 B & 1024 B across 1..128 allocations, JSON + Markdown)
+> sudo bench/run-turn-ebpf-bench.sh --json turn-ebpf.json --md turn-ebpf.md
+>
+> # Native driver XDP on a dedicated 10G/40G NIC (single-NIC hairpin or dual-NIC --iface eth0 --iface eth1)
+> sudo bench/run-turn-ebpf-bench.sh --iface eth0 --iface eth1 --xdp-mode native \
+>   --server-ip 10.10.0.1 --relay-ip 10.20.0.1 --client-ip 10.10.0.2 --peer-ip 10.20.0.2 \
+>   --relay-cpus 0,1,2,3 --json turn-ebpf-nic.json --md turn-ebpf-nic.md
+> ```
+
 ### `rtci-c` C11 FFI Overhead & Stripped Binary / WASM Footprint
 
 | Metric / Artifact | Measurement |
@@ -458,6 +492,9 @@ python3 benchmarks/browser-quality/run.py --profile full
 
 # Wave 2 systems suite (ShardPool + UDP batching, DoS flood resilience, churn soak, full Audio DSP, SFU server)
 python3 scripts/bench-wave2.py --suites all --soak-minutes 10
+
+# Multi-core Linux eBPF XDP / TC vs userspace TURN relay sweep (64 B & 1024 B, 1..128 allocations)
+sudo bench/run-turn-ebpf-bench.sh --json turn-ebpf.json --md turn-ebpf.md
 ```
 
-Workflows: [`.github/workflows/bench-compare.yml`](.github/workflows/bench-compare.yml), [`.github/workflows/ab.yml`](.github/workflows/ab.yml), [`.github/workflows/bench-ecosystem.yml`](.github/workflows/bench-ecosystem.yml), [`.github/workflows/bench-hw-video.yml`](.github/workflows/bench-hw-video.yml), [`.github/workflows/bench-browser-quality.yml`](.github/workflows/bench-browser-quality.yml), and [`.github/workflows/bench-wave2.yml`](.github/workflows/bench-wave2.yml). See [`benchmarks/compare/README.md`](benchmarks/compare/README.md) and [`docs/performance.md`](docs/performance.md) for scenario definitions and the historical crate-level performance ledger.
+Workflows: [`.github/workflows/bench-compare.yml`](.github/workflows/bench-compare.yml), [`.github/workflows/ab.yml`](.github/workflows/ab.yml), [`.github/workflows/bench-ecosystem.yml`](.github/workflows/bench-ecosystem.yml), [`.github/workflows/bench-hw-video.yml`](.github/workflows/bench-hw-video.yml), [`.github/workflows/bench-browser-quality.yml`](.github/workflows/bench-browser-quality.yml), [`.github/workflows/bench-wave2.yml`](.github/workflows/bench-wave2.yml), and [`.github/workflows/bench-turn-ebpf.yml`](.github/workflows/bench-turn-ebpf.yml) (also opt-in via `.github/workflows/bench.yml` `turn_ebpf=true`). See [`benchmarks/compare/README.md`](benchmarks/compare/README.md) and [`docs/performance.md`](docs/performance.md) for scenario definitions and the historical crate-level performance ledger.

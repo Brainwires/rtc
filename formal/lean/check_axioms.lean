@@ -36,6 +36,17 @@ only standard Lean 4 core axioms (`propext`, `Quot.sound`, `Classical.choice`,
 #print axioms RtciFormal.Dtls.Conn13State.inv_runTrace
 #print axioms RtciFormal.Dtls.Conn13State.epoch_monotonic_trace
 #print axioms RtciFormal.Dtls.established_implies_full_authentication
+#print axioms RtciFormal.Dtls.Conn13State.sendKeyUpdate_strictly_monotonic
+#print axioms RtciFormal.Dtls.Conn13State.recvKeyUpdate_strictly_monotonic
+#print axioms RtciFormal.Dtls.trafficKeyForEpoch_injective
+#print axioms RtciFormal.Dtls.sendKeyUpdate_fresh_traffic_key
+#print axioms RtciFormal.Dtls.pruneAppReadEpochs_rejects_stale
+#print axioms RtciFormal.Dtls.consecutive_app_epochs_disjoint_bits
+#print axioms RtciFormal.Dtls.advanceReadEpochWindow_rejects_old_keys
+#print axioms RtciFormal.Dtls.reconstructSequenceNumber_low_bits
+#print axioms RtciFormal.Dtls.reconstructSequenceNumber_exact_in_window
+#print axioms RtciFormal.Dtls.RecordGuard.no_replay_same_epoch
+#print axioms RtciFormal.Dtls.RecordGuard.stale_epoch_always_rejected
 
 -- ICE (RFC 8445 / RFC 7675)
 #print axioms RtciFormal.Ice.roleConflict_opposite_noop
@@ -44,6 +55,13 @@ only standard Lean 4 core axioms (`propext`, `Quot.sound`, `Classical.choice`,
 #print axioms RtciFormal.Ice.CandidatePairState.failed_absorbing
 #print axioms RtciFormal.Ice.ConsentState.hard_stop_after_30s
 #print axioms RtciFormal.Ice.ConsentState.unauth_never_refreshes
+#print axioms RtciFormal.Ice.ConsentState.stale_response_never_revives
+#print axioms RtciFormal.Ice.ConsentSession.expired_permanently_revokes_5tuple
+#print axioms RtciFormal.Ice.pairPriority_role_agreement
+#print axioms RtciFormal.Ice.pairPriority_tie_breaking_injective
+#print axioms RtciFormal.Ice.nomination_highestPriority_monotonic
+#print axioms RtciFormal.Ice.nomination_highestPriority_finality
+#print axioms RtciFormal.Ice.nomination_latest_renomination_monotonic
 
 -- SCTP (RFC 9260 / RFC 1982)
 #print axioms RtciFormal.Sctp.sna32lt_irrefl
