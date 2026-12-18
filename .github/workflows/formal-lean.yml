@@ -1,7 +1,7 @@
 name: formal-lean
 
-# Machine-checked Lean 4 formal verification (formal/lean/) and Rust differential oracle tests
-# against rtci-sframe, rtci-srtp, rtci-dtls, rtci-sctp, and rtci-ice.
+# Machine-checked Lean 4 formal verification (formal/lean/), Rust differential oracle tests
+# across 10 crates (boundary + 111k+ randomized ops), and end-to-end session trace conformance.
 on:
   pull_request:
     paths:
@@ -11,6 +11,13 @@ on:
       - 'rtci-dtls/**'
       - 'rtci-ice/**'
       - 'rtci-sctp/**'
+      - 'rtci-turn-ebpf/**'
+      - 'rtci-record/**'
+      - 'rtci-sfu/**'
+      - 'rtci-moq/**'
+      - 'src/**'
+      - 'tests/lean_trace_conformance_rtc2rtc.rs'
+      - 'fuzz/fuzz_targets/lean_oracle_diff.rs'
       - '.github/workflows/formal-lean.yml'
   push:
     branches: [ master, v1.x ]
@@ -21,6 +28,13 @@ on:
       - 'rtci-dtls/**'
       - 'rtci-ice/**'
       - 'rtci-sctp/**'
+      - 'rtci-turn-ebpf/**'
+      - 'rtci-record/**'
+      - 'rtci-sfu/**'
+      - 'rtci-moq/**'
+      - 'src/**'
+      - 'tests/lean_trace_conformance_rtc2rtc.rs'
+      - 'fuzz/fuzz_targets/lean_oracle_diff.rs'
       - '.github/workflows/formal-lean.yml'
   workflow_dispatch:
 
@@ -38,7 +52,7 @@ jobs:
   lean-verify:
     name: Lean 4 proofs & Rust differential oracle
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -56,8 +70,12 @@ jobs:
         with:
           toolchain: stable
 
-      - name: Run Rust differential tests against verified Lean 4 oracle
+      - name: Run Rust differential tests & end-to-end trace conformance against Lean 4 oracle
         env:
           RTCI_LEAN_ORACLE: ${{ github.workspace }}/formal/lean/.lake/build/bin/rtci-oracle
         run: |
-          cargo test -p rtci-sframe -p rtci-srtp -p rtci-dtls -p rtci-sctp -p rtci-ice lean_oracle -- --nocapture
+          test -x "$RTCI_LEAN_ORACLE"
+          cargo test -p rtci-sframe -p rtci-srtp -p rtci-dtls -p rtci-sctp -p rtci-ice \
+            -p rtci-turn-ebpf -p rtci-record -p rtci-sfu -p rtci-moq --lib lean_oracle -- --nocapture
+          cargo test -p rtci --lib peer_connection::state::lean_oracle -- --nocapture
+          cargo test -p rtci --test lean_trace_conformance_rtc2rtc -- --nocapture

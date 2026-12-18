@@ -16,6 +16,8 @@
 pub mod abi;
 pub mod rewrite;
 
+#[cfg(test)]
+mod lean_oracle_test;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(not(target_os = "linux"))]

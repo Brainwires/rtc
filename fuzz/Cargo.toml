@@ -80,3 +80,10 @@ path = "fuzz_targets/ulpfec_receive.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "lean_oracle_diff"
+path = "fuzz_targets/lean_oracle_diff.rs"
+test = false
+doc = false
+bench = false

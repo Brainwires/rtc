@@ -38,6 +38,8 @@ pub mod federation;
 #[cfg(feature = "whip")]
 pub mod http;
 pub mod layers;
+#[cfg(test)]
+mod lean_oracle_test;
 pub mod rewrite;
 pub mod room;
 #[cfg(feature = "whip")]

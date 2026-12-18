@@ -51,6 +51,8 @@
 pub mod ebml;
 pub mod error;
 pub mod fmp4;
+#[cfg(test)]
+mod lean_oracle_test;
 pub mod recorder;
 pub mod sync;
 pub mod webm;
