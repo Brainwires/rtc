@@ -60,7 +60,7 @@ futures-core = { version = "0.3", optional = true }
 smol = { version = "2.0", optional = true }
 async-task = { version = "4.7", optional = true }
 hickory-resolver = { version = "0.26.2", optional = true, default-features = false, features = ["tokio", "system-config"] }
-rtci = { version = "1.1.0", path = "../..", optional = true }
+rtci = { version = "1.1.0", path = "../..", optional = true, default-features = false }
 bytes = { workspace = true, optional = true }
 mio = { version = "1", features = ["os-poll", "net"], optional = true }
 thiserror.workspace = true
@@ -72,6 +72,7 @@ libc = "0.2"
 [dev-dependencies]
 env_logger.workspace = true
 tokio.workspace = true
+rtci = { path = "../..", default-features = false, features = ["crypto-ring"] }
 # The in-memory TURN server of the `rtci` crate's tests (`tests/engine_gathering.rs` includes
 # `../../tests/common/turn_server.rs`).
 anyhow.workspace = true

@@ -2535,7 +2535,11 @@ async fn read_loop(
     mut deliver: impl FnMut(Received) -> bool + Send + 'static,
     max_datagram: usize,
 ) {
-    let batch_size = if max_datagram > 4096 { 1 } else { 8 };
+    let batch_size = if max_datagram > 4096 {
+        1
+    } else {
+        socket.max_receive_batch().clamp(2, 8)
+    };
     let mut slab = crate::udp_batch::RecvSlab::new(max_datagram, batch_size);
     loop {
         slab.ensure_slots(1);
