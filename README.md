@@ -23,9 +23,9 @@ it. Nothing in it waits or reads a clock, so a whole session replays determinist
 reference socket driver, [`rtci-stream-driver`](examples/stream-driver/README.md), runs it on tokio,
 smol or a runtime of your own when you would rather not write the loop.
 
-**Status:** **`1.0.0`** (Semantic Versioning 2.0.0 API stability across all 26 published crates;
+**Status:** **`1.1.0`** (Semantic Versioning 2.0.0 API stability across 30 workspace crates;
 [docs/stability.md](docs/stability.md)), one maintainer, independent external security audit
-tracked post-1.0 ([#114](https://github.com/Brainwires/rtci/issues/114)). In use in two Brainwires
+tracked post-1.0 ([#114](https://github.com/Brainwires/rtci/issues/114)). In use in three Brainwires
 applications ([Built with rtci](#built-with-rtci)).
 
 - [Highlights](#highlights)
@@ -56,7 +56,7 @@ applications ([Built with rtci](#built-with-rtci)).
 
 ## Highlights
 
-Capabilities shipped in `rtci` and its companion crates (`1.0.0`):
+Capabilities shipped in `rtci` and its companion crates (`1.1.0`):
 
 - **Post-quantum hybrid key exchange & CNSA 2.0 / FIPS 140-3 readiness:** `X25519MLKEM768` and
   `SecP384r1MLKEM1024` (RFC 10024) in DTLS 1.3 & TURN over TLS (default between `rtci` peers and
@@ -74,25 +74,31 @@ Capabilities shipped in `rtci` and its companion crates (`1.0.0`):
   **L4S Prague ECN-CE** (RFC 9330 / 9331 / 9332), RFC 8888 and TWCC feedback, pacing, **FlexFEC**
   (RFC 8627 and `flexfec-03`), ULPFEC, RTX, and Simulcast / AV1 & VP9 SVC (Dependency Descriptor,
   `VideoLayersAllocation`).
-- **Complete, batteries-optional ecosystem (26 published crates, all at `1.0.0`):**
-  - **Server building blocks:** sans-I/O `rtci-sfu` (multi-room, RID + SVC layer routing, VP8/VP9/AV1
-    Descriptor rewriting, RFC 6464 active speaker, priority-weighted BWE allocation, `DirectApi`
-    cascading), single-port multi-core `ShardPool` / `UfragMux` (`SO_REUSEPORT`), `rtci-whip`
-    (RFC 9725 WHIP/WHEP with ICE restart and DataChannels), and hardened `rtci-turn` server
-    (dual-stack IPv4/IPv6, RFC 6062 TCP relay, SHA-256 `PASSWORD-ALGORITHMS` / `USERHASH`, TLS + PQ).
+- **Complete, batteries-optional ecosystem (30 workspace crates, at `1.1.0`):**
+  - **Server, kernel offload & streaming building blocks:** sans-I/O `rtci-sfu` (multi-room, RID + SVC
+    layer routing, VP8/VP9/AV1 Descriptor rewriting, RFC 6464 active speaker, priority-weighted BWE
+    allocation, `DirectApi` cascading & multi-region federation), single-port multi-core `ShardPool` /
+    `UfragMux` (`SO_REUSEPORT`), `rtci-whip` (RFC 9725 WHIP/WHEP with ICE restart and DataChannels),
+    hardened `rtci-turn` server + **`rtci-turn-ebpf`** (Linux XDP / TC kernel-offload TURN fast path),
+    **`rtci-record`** (A/V WebM / fMP4 live recording & DVR), **`rtci-ingest`** (RTMP / SRT ingest),
+    and **`rtci-moq`** (sans-I/O IETF MoQ Transport).
   - **Native media, capture & C/C++ FFI:** `rtci-video` (simulcast/SVC rate allocators, adaptation,
     A/V lip-sync, software & runtime-probed HW codecs including VideoToolbox, VA-API, NVENC/NVDEC,
     Media Foundation), `rtci-audio` (pure-Rust Opus, WebRTC AEC3/NS/AGC2, adaptive jitter buffer,
     G.711/DTMF), `rtci-capture` (camera, cross-platform screen capture, SIMD scaling and colorspace
     conversion), and `rtci-c` (C11 / C++17 opaque-handle FFI with CMake & `pkg-config`).
-- **Deterministic simulation & #1 measured performance across all 7 WebRTC stacks:** Zero ambient
-  clocks (`rtci-simnet`), 8,300+ tests, 169 fuzz targets, 6-browser cross-platform real browser
-  interop ([docs/interop.md](docs/interop.md)), clause-by-clause audit against 114 specifications,
-  and reproducible CI benchmarks ([BENCHMARK.md](BENCHMARK.md) — `v1.0.0`: **4.78 Gbit/s** 64 KiB
+- **Formal verification, deterministic simulation & #1 measured performance across all 7 WebRTC stacks:**
+  Zero ambient clocks (`rtci-simnet`), 8,600+ tests, 170 fuzz targets, **11 machine-checked Lean 4
+  verification modules** ([`formal/lean/`](formal/lean/README.md) — **125 headline theorems**, `0 sorry`,
+  `0` custom axioms, 111,000+ randomized differential oracle ops across 10 crates + end-to-end
+  `RTCPeerConnection` session trace conformance), 17 Kani harnesses, 6-browser cross-platform real
+  browser interop ([docs/interop.md](docs/interop.md)), clause-by-clause audit against 114 specifications,
+  and reproducible CI benchmarks ([BENCHMARK.md](BENCHMARK.md) — **4.78 Gbit/s** 64 KiB
   / **5.32 Gbit/s** 10-channel data channel, **35 µs** p50 DC RTT, **1.53 ms** p50 PQ setup,
   **1.05 ms** ICE restart failover, **102.7 Mbit/s** 50 ms WAN DC & **100%** 100 ms / 2% WAN media,
   **2.49 ms** p99 SFU `1→100` fanout, **1.16 ms p99 / 33.5 MiB RSS** live `rtci-sfu` beating C++
-  `mediasoup` and Go `LiveKit`, **1,622 Mbit/s** `rtci-turn` beating `coturn` by +37%, and
+  `mediasoup` and Go `LiveKit`, **1,622 Mbit/s** `rtci-turn` beating `coturn` by +37% plus
+  **4.82 Gbit/s / 0.687 Mpps** `rtci-turn-ebpf` kernel offload at `0.00` userspace CPU, and
   **27.1 KiB/peer** idle RSS at 5,000 concurrent pairs).
 
 ## What it does
@@ -112,10 +118,12 @@ Capabilities shipped in `rtci` and its companion crates (`1.0.0`):
   libwebrtc's choice wherever the two differ, which is the profile to use toward browsers.
 - **Pluggable cryptography**: ring (default) or aws-lc-rs built in, or a provider of your own.
 
-How it is checked: about 8,300 tests; interop in CI against Chromium, Firefox and WebKit
+How it is checked: about 8,600 tests; interop in CI against Chromium, Firefox and WebKit
 (Playwright, Linux) and against Pion, str0m and aiortc ([docs/interop.md](docs/interop.md));
-169 fuzz targets; and a clause-by-clause self-audit against 114 specifications, each row naming its
-code and test ([docs/conformance-status.md](docs/conformance-status.md)). The audit is the
+170 fuzz targets; 11 Lean 4 formal verification modules (125 headline theorems + Rust differential
+oracle & session trace monitor in [`formal/lean/`](formal/lean/README.md)); and a clause-by-clause
+self-audit against 114 specifications, each row naming its code and test
+([docs/conformance-status.md](docs/conformance-status.md)). The audit is the
 project's own, not a certification. Performance: a harness that compares rtci with str0m,
 webrtc-rs, Pion and libdatachannel is in [benchmarks/compare](benchmarks/compare/README.md);
 reproducible A/B results are tracked in [BENCHMARK.md](BENCHMARK.md).
@@ -154,7 +162,7 @@ reproducible A/B results are tracked in [BENCHMARK.md](BENCHMARK.md).
 
 ## Built with rtci
 
-Two Brainwires applications run their calls and connections on rtci:
+Three Brainwires applications run their calls, remote desktop, and live streaming on rtci:
 
 - **[ParolNet](https://parol.social)** ([source](https://github.com/Brainwires/parol-social)):
   end-to-end encrypted messaging, voice and video calls, file transfer and screen share, with no
@@ -162,10 +170,14 @@ Two Brainwires applications run their calls and connections on rtci:
   client core) make their calls and connections with rtci and `rtci-stream-driver`, and talk to
   browsers running its web app; calls between its native clients negotiate DTLS 1.3 with the
   X25519MLKEM768 hybrid key exchange.
-- **[ReachMyDevice](https://reachmy.dev)** ([source](https://github.com/Brainwires/reachmydevice)):
-  remote desktop. The host, on rtci, sends the screen as an H.264 video track and exchanges
+- **[ReachMyDevice / rtci-access](https://reachmy.dev)** ([source](https://github.com/Brainwires/rtci-access)):
+  remote desktop. The host, on rtci, sends the screen as an H.264/AV1 video track and exchanges
   control and input on a data channel, peer to peer, with TURN only when a direct path fails;
   viewers connect from a native app (also rtci) or from a browser.
+- **[rtci-live](https://github.com/Brainwires/rtci-live)**:
+  low-latency live broadcast platform combining WHIP/WHEP, RTMP/SRT ingest (`rtci-ingest`),
+  live WebM/fMP4 DVR recording (`rtci-record`), moderated DataChannel chat, and browser-to-browser
+  P2P WebRTC swarm chunk offloading (`RTCDataChannel` + Ed25519 verification).
 
 ## Relationship to webrtc-rs
 
@@ -210,10 +222,10 @@ To use the same code in a crate of your own:
 
 ```toml
 [dependencies]
-rtci = "1.0"
+rtci = "1.1"
 # The socket driver the quick start uses (optional: the engine runs without it). Its default
 # features, `peer` and `runtime-tokio`, are the ones the quick start needs.
-rtci-stream-driver = "1.0"
+rtci-stream-driver = "1.1"
 # What the quick start itself uses: the tokio main function, and base64 for copy and paste.
 tokio = { version = "1", features = ["macros", "rt"] }
 base64 = "0.22"
@@ -486,12 +498,15 @@ What can be checked in this repository:
   `SecP384r1MLKEM1024`, `TLS_AES_256_GCM_SHA384`, `SRTP_AEAD_AES_256_GCM`, FIPS 204 `ML-DSA-87`,
   `sha-384` fingerprints, and optional FIPS 140-3 via `crypto-aws-lc-fips`), use
   `SettingEngineBuilder::with_cnsa_2_0` ([docs/cnsa-2.0.md](docs/cnsa-2.0.md)).
-- **Fuzzing.** 169 cargo-fuzz targets in 16 fuzz crates, among them stateful targets for DTLS,
-  SCTP, ICE, TURN, mDNS, SRTP, SFrame, data channels and a whole peer connection. The release
-  gate of `.github/workflows/fuzz.yml` builds and runs every target; `scripts/check-fuzz-registry.py`
-  fails CI when a target is not built or not run; committed crash inputs are replayed by
-  `cargo test`. The OSS-Fuzz project files are in [`oss-fuzz/`](oss-fuzz/); the project is not
-  enrolled in OSS-Fuzz yet.
+- **Fuzzing & Formal Verification.** 170 cargo-fuzz targets in 16 fuzz crates (including stateful
+  targets for DTLS, SCTP, ICE, TURN, mDNS, SRTP, SFrame, data channels, a whole peer connection, and
+  `lean_oracle_diff`), plus 11 machine-checked Lean 4 verification modules (`125` headline theorems,
+  `0 sorry`, `0` custom axioms) with Rust differential oracles across 10 crates and end-to-end
+  session trace conformance ([`formal/lean/`](formal/lean/README.md)) and 17 Kani harnesses. The
+  release gate of `.github/workflows/fuzz.yml` builds and runs every target;
+  `scripts/check-fuzz-registry.py` fails CI when a target is not built or not run; committed crash
+  inputs are replayed by `cargo test`. The OSS-Fuzz project files are in [`oss-fuzz/`](oss-fuzz/);
+  the project is not enrolled in OSS-Fuzz yet.
 - **Dependencies.** `cargo deny` checks advisories, licences and sources on every pull request
   (`.github/workflows/audit.yml`).
 - **Published advisories.**
@@ -501,7 +516,7 @@ What can be checked in this repository:
   | [GHSA-xrh4-9crw-x4p9](https://github.com/Brainwires/rtci/security/advisories/GHSA-xrh4-9crw-x4p9): DTLS 1.2, a forged ChangeCipherSpec ends an established association without keys | `rtci-dtls`, `rtci` 0.1.0 to 0.4.0 | 0.4.1 |
   | [GHSA-qj4c-qcw2-j445](https://github.com/Brainwires/rtci/security/advisories/GHSA-qj4c-qcw2-j445): DTLS 1.3, forged unprotected handshake, alert and ACK records end or stall the handshake without keys | `rtci-dtls`, `rtci` 0.1.0 to 0.6.8 | 0.6.9 |
 
-- **Supported versions.** `1.0.x` (plus `0.9.x` and `0.8.x` during transition) receive fixes; older
+- **Supported versions.** `1.1.x` (plus `1.0.x` during transition) receive fixes; older
   releases do not ([SECURITY.md](SECURITY.md#supported-versions)).
 - **Not done.** There has been no external security audit; the checks above are the project's own.
   [docs/security-review-brief.md](docs/security-review-brief.md) and
@@ -530,14 +545,14 @@ Cargo features are **additive**: enabling both builds, and `ring` is preferred w
 ```toml
 # Default: the ring provider. Like ring, it compiles C and assembly with the `cc` crate, so the
 # build needs a C compiler (cc, clang or MSVC); no CMake and no system library.
-rtci = "1.0"
+rtci = "1.1"
 
 # aws-lc-rs instead: aws-lc-sys builds AWS-LC (C), with a C compiler and, on some targets,
 # CMake (and NASM on Windows); see aws-lc-rs's platform requirements.
-rtci = { version = "1.0", default-features = false, features = ["crypto-aws-lc-rs"] }
+rtci = { version = "1.1", default-features = false, features = ["crypto-aws-lc-rs"] }
 
 # FIPS 140-3 mode via aws-lc-fips-sys (requires CMake, Go, Perl, and Ninja/Make; see docs/cnsa-2.0.md).
-rtci = { version = "1.0", default-features = false, features = ["crypto-aws-lc-fips"] }
+rtci = { version = "1.1", default-features = false, features = ["crypto-aws-lc-fips"] }
 ```
 
 The default graph carries two copies of ring's code. rtci's own cryptography uses
@@ -1152,8 +1167,13 @@ The engine is the root crate, `rtci`; each protocol is a crate of its own, usabl
 | [`rtci-whip`](rtci-whip/README.md) | Sans-I/O WHIP (RFC 9725, incl. ICE restart & DataChannels) and WHEP over `http` types |
 | [`rtci-sfu`](rtci-sfu/README.md) | Sans-I/O multi-room SFU: simulcast RID + SVC routing, Dependency Descriptor rewriting, active speaker, BWE, `DirectApi` cascading |
 | [`rtci-simnet`](rtci-simnet/README.md) | Deterministic virtual-time network simulator: NATs, firewalls, burst loss, AQM + L4S ECN, roaming |
+| [`rtci-c`](rtci-c/README.md) | Panic-safe opaque-handle C11 / C++17 FFI (`RTCI_ABI_VERSION`, `cbindgen` header, CMake & `pkg-config`) |
+| [`rtci-turn-ebpf`](rtci-turn-ebpf/README.md) | Linux XDP / TC eBPF kernel-offload TURN ChannelData relay fast path |
+| [`rtci-record`](rtci-record/README.md) | WebM and fragmented MP4 (fMP4) live A/V recording, timeline sync, and DVR ring |
+| [`rtci-ingest`](rtci-ingest/README.md) | RTMP and SRT live broadcast ingest bridging into WebRTC / SFU tracks |
+| [`rtci-moq`](rtci-moq/README.md) | Pure-Rust sans-I/O IETF Media over QUIC Transport (`draft-ietf-moq-transport`) |
 
-All 25 crates above are published to crates.io ([docs/releasing.md](docs/releasing.md) has the order). Not published:
+All 30 crates above are publishable workspace crates ([docs/releasing.md](docs/releasing.md) has the order). Not published:
 `rtci-signal`, the examples' signalling helper; `rtci-video-interop`, the video interop peer;
 `rtci-sfu-example` ([docs/sfu.md](docs/sfu.md)); the showcase examples; the fuzz crates, the benchmark and the test environment's peers.
 
