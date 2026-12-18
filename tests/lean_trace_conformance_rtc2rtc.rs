@@ -54,9 +54,11 @@ const SFRAME_WINDOW: usize = 128;
 
 /// Locates the `rtci-oracle` Lean 4 binary.
 ///
-/// If `RTCI_LEAN_ORACLE` is set, asserts that the path exists; otherwise falls back to the
-/// standard Lake build output inside `formal/lean/.lake/build/bin/rtci-oracle`.
-fn find_oracle() -> PathBuf {
+/// If `RTCI_LEAN_ORACLE` is set (as in `.github/workflows/formal-lean.yml`), asserts that the
+/// binary exists so CI never silently skips Lean verification. Otherwise falls back to the
+/// standard Lake build output inside `formal/lean/.lake/build/bin/rtci-oracle` and returns
+/// `None` when Lean is not installed (e.g. generic `cargo test --workspace` CI jobs).
+fn find_oracle() -> Option<PathBuf> {
     if let Ok(path) = std::env::var("RTCI_LEAN_ORACLE") {
         let p = PathBuf::from(&path);
         assert!(
@@ -64,16 +66,11 @@ fn find_oracle() -> PathBuf {
             "RTCI_LEAN_ORACLE is set to {}, but that file does not exist",
             p.display()
         );
-        return p;
+        return Some(p);
     }
     let fallback =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("formal/lean/.lake/build/bin/rtci-oracle");
-    assert!(
-        fallback.exists(),
-        "Lean 4 oracle binary not found at {}; set RTCI_LEAN_ORACLE or build formal/lean with `lake build rtci-oracle`",
-        fallback.display()
-    );
-    fallback
+    fallback.exists().then_some(fallback)
 }
 
 /// Runs `rtci-oracle trace-check <win_size>` with `trace_lines` on stdin.
@@ -921,30 +918,7 @@ fn run_clean_session_with_ice_restart() -> Result<(Vec<String>, Vec<String>)> {
 /// traces must pass the Lean 4 `TraceMonitor`.
 #[test]
 fn lean_trace_conformance_rtc2rtc_clean_and_ice_restart() -> Result<()> {
-    let oracle = find_oracle();
     let (offerer_trace, answerer_trace) = run_clean_session_with_ice_restart()?;
-
-    let (ok_offerer, out_offerer) = run_trace_check(&oracle, SFRAME_WINDOW, &offerer_trace);
-    assert!(
-        ok_offerer,
-        "Lean 4 TraceMonitor rejected offerer trace ({} events): {out_offerer}",
-        offerer_trace.len()
-    );
-    assert!(
-        out_offerer.starts_with("ok closed "),
-        "unexpected offerer monitor summary: {out_offerer}"
-    );
-
-    let (ok_answerer, out_answerer) = run_trace_check(&oracle, SFRAME_WINDOW, &answerer_trace);
-    assert!(
-        ok_answerer,
-        "Lean 4 TraceMonitor rejected answerer trace ({} events): {out_answerer}",
-        answerer_trace.len()
-    );
-    assert!(
-        out_answerer.starts_with("ok closed "),
-        "unexpected answerer monitor summary: {out_answerer}"
-    );
 
     // Sanity-check that real protocol events were actually recorded on both peers.
     assert!(
@@ -972,6 +946,35 @@ fn lean_trace_conformance_rtc2rtc_clean_and_ice_restart() -> Result<()> {
         "expected 20 real SFrame decrypted frames on answerer"
     );
 
+    let Some(oracle) = find_oracle() else {
+        eprintln!(
+            "skipping Lean 4 trace-check in lean_trace_conformance_rtc2rtc_clean_and_ice_restart (rtci-oracle not built)"
+        );
+        return Ok(());
+    };
+
+    let (ok_offerer, out_offerer) = run_trace_check(&oracle, SFRAME_WINDOW, &offerer_trace);
+    assert!(
+        ok_offerer,
+        "Lean 4 TraceMonitor rejected offerer trace ({} events): {out_offerer}",
+        offerer_trace.len()
+    );
+    assert!(
+        out_offerer.starts_with("ok closed "),
+        "unexpected offerer monitor summary: {out_offerer}"
+    );
+
+    let (ok_answerer, out_answerer) = run_trace_check(&oracle, SFRAME_WINDOW, &answerer_trace);
+    assert!(
+        ok_answerer,
+        "Lean 4 TraceMonitor rejected answerer trace ({} events): {out_answerer}",
+        answerer_trace.len()
+    );
+    assert!(
+        out_answerer.starts_with("ok closed "),
+        "unexpected answerer monitor summary: {out_answerer}"
+    );
+
     println!(
         "[clean+ice-restart] offerer: {} events -> {out_offerer} | answerer: {} events -> {out_answerer}",
         offerer_trace.len(),
@@ -987,7 +990,6 @@ fn lean_trace_conformance_rtc2rtc_clean_and_ice_restart() -> Result<()> {
 /// by the Lean 4 `TraceMonitor`.
 #[test]
 fn lean_trace_conformance_simnet_impaired_loss_and_reordering() -> Result<()> {
-    let oracle = find_oracle();
     let mut world = SimWorld::new(LinkProfile::IMPAIRED, 0xDEAD_BEEF_1337)?;
 
     let transceiver = world.peers[0].pc.add_transceiver_from_kind(
@@ -1097,6 +1099,23 @@ fn lean_trace_conformance_simnet_impaired_loss_and_reordering() -> Result<()> {
     world.peers[0].record_close()?;
     world.peers[1].record_close()?;
 
+    let offerer_consents = world.peers[0]
+        .trace
+        .iter()
+        .filter(|l| l.starts_with("ice-consent ") && l.ends_with(" 1"))
+        .count();
+    assert!(
+        offerer_consents >= 4,
+        "expected multiple RFC 7675 consent refreshes over 36s virtual time, got {offerer_consents}"
+    );
+
+    let Some(oracle) = find_oracle() else {
+        eprintln!(
+            "skipping Lean 4 trace-check in lean_trace_conformance_simnet_impaired_loss_and_reordering (rtci-oracle not built)"
+        );
+        return Ok(());
+    };
+
     let (ok_offerer, out_offerer) = run_trace_check(&oracle, SFRAME_WINDOW, &world.peers[0].trace);
     assert!(
         ok_offerer,
@@ -1120,16 +1139,6 @@ fn lean_trace_conformance_simnet_impaired_loss_and_reordering() -> Result<()> {
         "unexpected impaired answerer monitor summary: {out_answerer}"
     );
 
-    let offerer_consents = world.peers[0]
-        .trace
-        .iter()
-        .filter(|l| l.starts_with("ice-consent ") && l.ends_with(" 1"))
-        .count();
-    assert!(
-        offerer_consents >= 4,
-        "expected multiple RFC 7675 consent refreshes over 36s virtual time, got {offerer_consents}"
-    );
-
     println!(
         "[impaired loss/reorder/dup] virtual={}ms sent={} dropped={} reordered={} dup={} roc={} consents={} | offerer: {} events -> {out_offerer} | answerer: {} events -> {out_answerer}",
         world.now_ms(),
@@ -1149,7 +1158,12 @@ fn lean_trace_conformance_simnet_impaired_loss_and_reordering() -> Result<()> {
 /// asserting that the formally verified Lean 4 `TraceMonitor` rejects every single one.
 #[test]
 fn lean_trace_monitor_rejects_adversarial_violations() -> Result<()> {
-    let oracle = find_oracle();
+    let Some(oracle) = find_oracle() else {
+        eprintln!(
+            "skipping lean_trace_monitor_rejects_adversarial_violations (rtci-oracle not built)"
+        );
+        return Ok(());
+    };
     let (offerer_trace, answerer_trace) = run_clean_session_with_ice_restart()?;
 
     // Baseline sanity: both unmutated traces pass.
