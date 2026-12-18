@@ -3,18 +3,43 @@
 //! guard against the formally verified Lean 4 specification (`formal/lean/RtciFormal/Dtls.lean`
 //! via `rtci-oracle`).
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::time::Instant;
 
 use bytes::BytesMut;
 
-use crate::dtls13::conn::{EPOCH_APPLICATION, EPOCH_HANDSHAKE};
+use crate::dtls13::conn::{EPOCH_APPLICATION, EPOCH_EARLY, EPOCH_HANDSHAKE, MAX_SEND_EPOCH};
 use crate::dtls13::handshake_test::{
     Pair, client_addr, client_builder, server_addr, server_builder, take,
 };
 use crate::dtls13::messages::{self, alert};
 use crate::dtls13::record::{CONTENT_TYPE_HANDSHAKE, reconstruct_sequence_number};
+
+struct SplitMix64(u64);
+
+impl SplitMix64 {
+    const fn new(seed: u64) -> Self {
+        Self(seed)
+    }
+
+    fn next_u64(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+
+    fn next_bool(&mut self) -> bool {
+        (self.next_u64() & 1) != 0
+    }
+
+    fn gen_range(&mut self, bound: u64) -> u64 {
+        self.next_u64() % bound
+    }
+}
 
 fn find_oracle() -> Option<PathBuf> {
     if let Ok(path) = std::env::var("RTCI_LEAN_ORACLE") {
@@ -38,18 +63,23 @@ fn run_oracle_batch(oracle: &PathBuf, commands: &[String]) -> Vec<String> {
         .spawn()
         .expect("failed to spawn rtci-oracle");
 
-    {
-        let mut stdin = child.stdin.take().expect("stdin");
-        for cmd in commands {
-            writeln!(stdin, "{cmd}").expect("write command");
-        }
-    }
-
+    let stdin = child.stdin.take().expect("stdin");
     let stdout = child.stdout.take().expect("stdout");
-    let lines: Vec<String> = BufReader::new(stdout)
-        .lines()
-        .map(|l| l.expect("read oracle line"))
-        .collect();
+
+    let lines = std::thread::scope(|s| {
+        s.spawn(move || {
+            let mut writer = BufWriter::new(stdin);
+            for cmd in commands {
+                writeln!(writer, "{cmd}").expect("write command");
+            }
+            writer.flush().expect("flush commands");
+        });
+
+        BufReader::new(stdout)
+            .lines()
+            .map(|l| l.expect("read oracle line"))
+            .collect::<Vec<String>>()
+    });
 
     let status = child.wait().expect("wait rtci-oracle");
     assert!(status.success(), "rtci-oracle exited with {status}");
@@ -241,4 +271,170 @@ fn lean_oracle_dtls13_epoch_progression_and_key_update_guard() {
     {
         assert_eq!(r, l, "DTLS 1.3 epoch window mismatch for `{cmd}`");
     }
+}
+
+/// Mirror of `Conn13::on_post_handshake_message(KEY_UPDATE)` + `advance_read_keys`
+/// (`rtci-dtls/src/dtls13/conn.rs:3245-3261, 3420-3425`).
+fn rust_advance_read_epoch_window(epochs: &[u64], msg_epoch: u64) -> Option<Vec<u64>> {
+    if epochs.iter().any(|&e| e > msg_epoch) {
+        return None;
+    }
+    let newest = epochs.iter().copied().max().unwrap_or(EPOCH_APPLICATION) + 1;
+    let mut next = Vec::with_capacity(epochs.len() + 1);
+    next.extend_from_slice(epochs);
+    next.push(newest);
+    next.retain(|&e| e < EPOCH_APPLICATION || e.saturating_add(1) >= newest);
+    Some(next)
+}
+
+/// Mirror of RFC 9147 §4.2.2 2-bit read-epoch selection (`rtci-dtls/src/dtls13/conn.rs:2260-2265`).
+fn rust_select_read_epoch(epochs: &[u64], epoch_bits: u64) -> Option<u64> {
+    let target = epoch_bits & 3;
+    epochs.iter().copied().filter(|&e| (e & 3) == target).max()
+}
+
+#[test]
+fn lean_oracle_randomized_dtls_seq_and_epochs() {
+    let Some(oracle) = find_oracle() else {
+        eprintln!("skipping lean_oracle_randomized_dtls_seq_and_epochs (rtci-oracle not built)");
+        return;
+    };
+
+    let started = Instant::now();
+    let mut rng = SplitMix64::new(0xD715_1303_2026);
+    let mut commands = Vec::with_capacity(10_000);
+    let mut rust_outputs = Vec::with_capacity(10_000);
+
+    // 1. 6,000 random (truncated, bits ∈ {8, 16}, expected) triples across 48-bit space + wrap zones.
+    const SEQ_MASK_48: u64 = (1u64 << 48) - 1;
+    const EXPECTED_ANCHORS: &[u64] = &[
+        0,
+        128,
+        256,
+        32_768,
+        65_536,
+        1u64 << 24,
+        1u64 << 32,
+        (1u64 << 48) - 65_536,
+        (1u64 << 48) - 256,
+        (1u64 << 48) - 1,
+    ];
+
+    for i in 0..6_000 {
+        let bits: u32 = if rng.next_bool() { 8 } else { 16 };
+        let window = 1u64 << bits;
+        let half = window / 2;
+
+        let expected = match i % 5 {
+            0 | 1 => {
+                let anchor =
+                    EXPECTED_ANCHORS[rng.gen_range(EXPECTED_ANCHORS.len() as u64) as usize];
+                let jitter = rng.gen_range(512);
+                if rng.next_bool() {
+                    anchor.saturating_add(jitter).min(SEQ_MASK_48)
+                } else {
+                    anchor.saturating_sub(jitter)
+                }
+            }
+            2 => rng.gen_range(window * 4),
+            _ => rng.next_u64() & SEQ_MASK_48,
+        };
+
+        let truncated = match rng.gen_range(5) {
+            // Near half-window wrap boundaries (-half-2 ..= -half+2 or +half-2 ..= +half+2)
+            0 => {
+                let offset = half.saturating_sub(2) + rng.gen_range(5);
+                let target = if rng.next_bool() {
+                    expected.wrapping_add(offset)
+                } else {
+                    expected.wrapping_sub(offset)
+                };
+                target & (window - 1)
+            }
+            // Small delta around expected
+            1 => {
+                let delta = rng.gen_range(32);
+                let target = if rng.next_bool() {
+                    expected.wrapping_add(delta)
+                } else {
+                    expected.wrapping_sub(delta)
+                };
+                target & (window - 1)
+            }
+            // Unmasked truncated value (> window) to verify masking parity
+            2 => rng.next_u64() & 0xFFFF_FFFF,
+            // Uniform in 0..window
+            _ => rng.gen_range(window),
+        };
+
+        let r = reconstruct_sequence_number(truncated, bits, expected);
+        commands.push(format!(
+            "dtls-reconstruct-seq {truncated} {bits} {expected}"
+        ));
+        rust_outputs.push(r.to_string());
+    }
+
+    // 2. 4,000 random epoch-window advance (2,000) & 2-bit selection (2,000) traces.
+    let fmt_epochs =
+        |eps: &[u64]| -> String { eps.iter().map(u64::to_string).collect::<Vec<_>>().join(" ") };
+
+    for trace in 0..40usize {
+        let mut epochs: Vec<u64> = match trace % 4 {
+            0 => vec![EPOCH_HANDSHAKE, EPOCH_APPLICATION],
+            1 => vec![EPOCH_EARLY, EPOCH_HANDSHAKE, EPOCH_APPLICATION],
+            2 => vec![EPOCH_APPLICATION],
+            _ => {
+                let base = EPOCH_APPLICATION + 1 + rng.gen_range(MAX_SEND_EPOCH - 10_000);
+                vec![EPOCH_HANDSHAKE, base - 1, base]
+            }
+        };
+
+        for _ in 0..50 {
+            let max_ep = epochs.iter().copied().max().unwrap_or(EPOCH_APPLICATION);
+            let msg_epoch = match rng.gen_range(10) {
+                // Legitimate KeyUpdate under current newest read epoch
+                0..=6 => max_ep,
+                // Stale KeyUpdate under older epoch (F-2 KeyUpdateUnderOldKeys)
+                7..=8 => max_ep.saturating_sub(1 + rng.gen_range(4)),
+                // Edge case: ahead epoch
+                _ => max_ep.saturating_add(1),
+            };
+
+            let adv = rust_advance_read_epoch_window(&epochs, msg_epoch);
+            commands.push(format!(
+                "dtls-epoch-advance {msg_epoch} {}",
+                fmt_epochs(&epochs)
+            ));
+            match &adv {
+                Some(next) => {
+                    rust_outputs.push(fmt_epochs(next));
+                    epochs = next.clone();
+                }
+                None => rust_outputs.push("refuse".to_owned()),
+            }
+
+            // 2-bit wire epoch selection against the resulting active read-epoch window.
+            let bits = if rng.gen_range(5) == 0 {
+                rng.gen_range(16)
+            } else {
+                rng.gen_range(4)
+            };
+            let sel = rust_select_read_epoch(&epochs, bits);
+            commands.push(format!("dtls-epoch-select {bits} {}", fmt_epochs(&epochs)));
+            rust_outputs.push(sel.map_or_else(|| "none".to_owned(), |e| e.to_string()));
+        }
+    }
+
+    let oracle_outputs = run_oracle_batch(&oracle, &commands);
+    for (cmd, (r, l)) in commands
+        .iter()
+        .zip(rust_outputs.iter().zip(oracle_outputs.iter()))
+    {
+        assert_eq!(r, l, "randomized DTLS 1.3 oracle mismatch for `{cmd}`");
+    }
+
+    eprintln!(
+        "rtci-dtls randomized oracle: 6,000 seq-reconstruct + 4,000 epoch-advance/select queries verified in {:?}",
+        started.elapsed()
+    );
 }

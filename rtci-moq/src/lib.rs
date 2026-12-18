@@ -87,6 +87,8 @@
 pub mod bridge;
 pub mod cache;
 pub mod error;
+#[cfg(test)]
+mod lean_oracle_test;
 pub mod relay;
 pub mod varint;
 pub mod wire;

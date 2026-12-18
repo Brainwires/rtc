@@ -199,6 +199,8 @@
 
 pub(crate) mod ice_connection_state;
 pub(crate) mod ice_gathering_state;
+#[cfg(test)]
+mod lean_oracle_test;
 pub(crate) mod peer_connection_state;
 pub(crate) mod signaling_state;
 
